@@ -3,7 +3,7 @@ import org.objectweb.asm.tree.*;
 
 import java.nio.file.*;
 
-/** Startbildschirm: Sand-Partikel aus, Icons unten rechts -> EdgeDock-Seitenleiste. Arbeitet auf dem bereits umbenannten Baum. */
+/** Title screen: sand particles off, bottom-right icons -> EdgeDock sidebar. Works on the already renamed tree. */
 public class MenuPatch {
     static final String PKG = "net/caesar/client/gui/mainmenu/";
 
@@ -39,7 +39,7 @@ public class MenuPatch {
     static void dock(ClassNode cn) {
         for (MethodNode m : cn.methods) {
             if (m.name.equals("icon")) {
-                m.access &= ~Opcodes.ACC_PRIVATE; // fuer EdgeDock im selben Paket
+                m.access &= ~Opcodes.ACC_PRIVATE; // for EdgeDock in the same package
                 System.out.println("  DuskMenu.icon -> package-private");
             }
             if (!m.name.equals("render")) continue;
@@ -47,7 +47,7 @@ public class MenuPatch {
             for (AbstractInsnNode n : m.instructions) {
                 if (n instanceof LdcInsnNode l && Float.valueOf(0.7f).equals(l.cst)) { start = n.getPrevious(); break; }
             }
-            if (start == null || start.getOpcode() != Opcodes.ALOAD) throw new IllegalStateException("Icon-Block nicht gefunden");
+            if (start == null || start.getOpcode() != Opcodes.ALOAD) throw new IllegalStateException("icon block not found");
             AbstractInsnNode n = start;
             while (n != null && n.getOpcode() != Opcodes.RETURN) {
                 AbstractInsnNode next = n.getNext();

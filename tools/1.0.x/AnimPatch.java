@@ -2,7 +2,7 @@ import org.objectweb.asm.*;
 import org.objectweb.asm.tree.*;
 import java.nio.file.*;
 
-/** Startbildschirm 1.0.3: eigene Emblem-Animation, Sonnenstrahlen, neue Icons, geaenderte Einblend-Bewegung. */
+/** Title screen 1.0.3: custom emblem animation, sun rays, new icons, changed slide-in motion. */
 public class AnimPatch {
     static final String PKG = "net/caesar/client/gui/mainmenu/";
     static Path root;
@@ -51,7 +51,7 @@ public class AnimPatch {
         throw new IllegalStateException(cn.name + "." + name + " fehlt");
     }
 
-    /** Ersetzt den Rumpf einer statischen Methode durch einen Aufruf mit denselben Parametern. */
+    /** Replaces the body of a static method with a call that takes the same parameters. */
     static void delegate(ClassNode cn, String name, String owner, String target) {
         MethodNode m = method(cn, name);
         m.instructions.clear();

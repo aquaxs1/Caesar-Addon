@@ -5,7 +5,7 @@ import imgui.ImFont;
 import net.caesar.client.gui.EgyptDraw;
 import net.caesar.client.gui.ThemeImages;
 
-/** Caesar-Emblem im Hauptmenue: Kopf mit goldenem Schein, Lorbeer-Glanz, Lichtband von oben nach unten, Name von der Mitte aus. */
+/** Caesar emblem in the main menu: head with a golden halo, laurel glints, a light band from top to bottom, name revealed from the center. */
 final class CaesarEmblem {
     private static final String NAME = "CAESAR CLIENT";
     private static final float NAME_TRACK = 7.0f;
@@ -18,7 +18,7 @@ final class CaesarEmblem {
     private static final float BUTTON_STAGGER = 0.18f;
     private static final float BUTTON_PASS = 1.0f;
     private static final float BREATH = 4.5f;
-    /** Glanzpunkte auf dem Lorbeer (Anteil der Bildbreite/-hoehe) und wann sie im Zyklus aufleuchten. */
+    /** Glint points on the laurel (fraction of image width/height) and when they light up in the cycle. */
     private static final float[][] GLINTS = {{0.655f, 0.05f, 4.6f}, {0.31f, 0.2f, 6.4f}};
     private static final int GOLD = 0xFFF2B23A;
     private static final int WARM = 0xFFFFD27A;
@@ -38,7 +38,7 @@ final class CaesarEmblem {
         return t < FIRST_PASS ? -1.0f : (t - FIRST_PASS) % CYCLE;
     }
 
-    /** Lichtlauf ueber die Buttons: von unten nach oben und von rechts nach links. */
+    /** Light sweep across the buttons: bottom to top and right to left. */
     static float buttonPass(MenuContext c, int n) {
         float cycle = cycle(c.time());
         if (cycle < 0.0f) {
@@ -83,7 +83,7 @@ final class CaesarEmblem {
         }
     }
 
-    /** Waagrechtes Lichtband, das von oben nach unten ueber den Kopf faehrt (nur auf dem Kopf sichtbar). */
+    /** Horizontal light band that moves down over the head (only visible on the head). */
     private static void band(MenuContext c, float x0, float y0, float size, float progress, float alpha) {
         ThemeImages.Texture mask = c.headMask();
         if (mask == null) {
@@ -111,7 +111,7 @@ final class CaesarEmblem {
         dl.popClipRect();
     }
 
-    /** Kleiner vierzackiger Funkelstern. */
+    /** Small four-pointed sparkle. */
     private static void glint(ImDrawList dl, float x, float y, float r, float k, float s) {
         float len = r * (0.6f + 0.4f * k);
         float th = Math.max(1.0f, 1.3f * s);
@@ -121,7 +121,7 @@ final class CaesarEmblem {
         dl.addCircleFilled(x, y, Math.max(1.2f, r * 0.12f), EgyptDraw.col(LIGHT, k), 12);
     }
 
-    /** Buchstaben erscheinen von der Mitte nach aussen und sinken von oben ein; der Glanz laeuft von rechts nach links. */
+    /** Letters appear from the center outwards and drop in from above; the shine runs from right to left. */
     private static void name(MenuContext c, float cx, float y, float cycle) {
         ImDrawList dl = c.bg();
         ImFont font = c.nameFont();

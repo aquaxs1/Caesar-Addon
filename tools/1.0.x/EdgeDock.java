@@ -5,7 +5,7 @@ import java.util.List;
 import imgui.ImDrawList;
 import net.caesar.client.gui.EgyptDraw;
 
-/** Seitenleiste am rechten Rand: faehrt aus, wenn die Maus an den Rand kommt. Icons in drei Gruppen, die nacheinander einschweben. */
+/** Sidebar on the right edge: slides out when the mouse reaches the edge. Icons in three groups that float in one after another. */
 final class EdgeDock {
     private static final List<List<MenuAction>> GROUPS = List.of(
             List.of(MenuAction.CAESAR, MenuAction.MODS),

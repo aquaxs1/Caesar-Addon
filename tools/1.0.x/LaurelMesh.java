@@ -4,7 +4,7 @@ import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 
-/** Lorbeerkranz-Kosmetik (ersetzt den Pharao-Kopfschmuck). Geometrie aus lorbeerkranz.blend. */
+/** Laurel wreath cosmetic (replaces the pharaoh headdress). Geometry from lorbeerkranz.blend. */
 final class LaurelMesh {
     private static final String MODEL = "/assets/caesar/models/laurel_wreath.bin";
 

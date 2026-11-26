@@ -4,7 +4,7 @@ import imgui.ImDrawList;
 import imgui.ImFont;
 import net.caesar.client.gui.EgyptDraw;
 
-/** Hauptmenue-Knopf als roemische Tabula ansata: Tafel mit Doppelrahmen und zwei Schwalbenschwanz-Griffen. */
+/** Main menu button as a Roman tabula ansata: tablet with a double frame and two dovetail handles. */
 final class DuskPill {
     static final int CRIMSON = 0xFFC8404A;
     static final int GOLD = 0xFFF0CB78;

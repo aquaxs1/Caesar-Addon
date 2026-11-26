@@ -3,7 +3,7 @@ import org.objectweb.asm.tree.*;
 import java.nio.file.*;
 import java.util.*;
 
-/** 1.0.5: eigener Caesar-Look. Menue-Schrift Cinzel, roemische Farbpalette in den Menues, Imperial-Standardtheme. */
+/** 1.0.5: custom Caesar look. Menu font Cinzel, Roman color palette in the menus, Imperial default theme. */
 public class LookPatch {
     static final String GUI = "net/caesar/client/gui/";
     static final String MM = GUI + "mainmenu/";
@@ -11,12 +11,12 @@ public class LookPatch {
             MM + "CreditsPopup", MM + "EdgeDock", MM + "DuskMenu", MM + "PlayerFaces", GUI + "LoadingScreens"};
     static final Map<Integer, Integer> PALETTE = new LinkedHashMap<>();
     static {
-        PALETTE.put(0xFFF2B23A, 0xFFC8404A); // Gold-Akzent -> Kaiserrot
-        PALETTE.put(0xFFFFD27A, 0xFFF0CB78); // Hover-Gold -> antikes Gold
-        PALETTE.put(0xFFEBC06A, 0xFFE6BE6E); // Tag-Gold
-        PALETTE.put(0xFFF1E6D2, 0xFFF4F0E9); // Sand-Text -> Marmor
-        PALETTE.put(0xFF8F7F66, 0xFF928BA2); // Braungrau -> Violettgrau
-        PALETTE.put(0xFFB8A588, 0xFFB7AFC6); // Icon-Sand -> Marmorgrau
+        PALETTE.put(0xFFF2B23A, 0xFFC8404A); // gold accent -> imperial red
+        PALETTE.put(0xFFFFD27A, 0xFFF0CB78); // hover gold -> antique gold
+        PALETTE.put(0xFFEBC06A, 0xFFE6BE6E); // tag gold
+        PALETTE.put(0xFFF1E6D2, 0xFFF4F0E9); // sand text -> marble
+        PALETTE.put(0xFF8F7F66, 0xFF928BA2); // brown-gray -> violet-gray
+        PALETTE.put(0xFFB8A588, 0xFFB7AFC6); // icon sand -> marble gray
         PALETTE.put(0xFF0A0705, 0xFF0B0910);
         PALETTE.put(0xFF141316, 0xFF17131F);
         PALETTE.put(0xFF140D08, 0xFF130E1A);

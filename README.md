@@ -1,37 +1,37 @@
-# Caesar Client – Quellcode
+# Caesar Client – Source Code
 
-Caesar Client ist eine geänderte Version von **Anubis Client von 4ldenz** (GPL-3.0, https://github.com/4ldenz/Anubis-client).
-Caesar steht ebenfalls unter der **GPL-3.0** (siehe `LICENSE` und `LICENSE.md`). Die Anubis-Credits dürfen nicht entfernt werden.
+Caesar Client is a modified version of **Anubis Client by 4ldenz** (GPL-3.0, https://github.com/4ldenz/Anubis-client).
+Caesar is also licensed under the **GPL-3.0** (see `LICENSE` and `LICENSE.md`). The Anubis credits must not be removed.
 
-Minecraft 1.21.11, Fabric. Neueste Versionen: **Caesar Client 1.5.6**, **Caesar Addon Classic/Advanced 1.6.6**.
+Minecraft 1.21.11, Fabric. Latest versions: **Caesar Client 1.5.6**, **Caesar Addon Classic/Advanced 1.6.6**.
 
-## Wichtig: wie dieser Code entstanden ist
-Für Anubis gab es keinen Original-Quellcode, deshalb wurde Caesar direkt auf der fertigen Anubis-JAR gebaut
-(Bytecode-Patches mit ASM plus neu geschriebene Klassen). Darum gibt es zwei Arten von Code hier:
+## Important: how this code was made
+There was no original source code for Anubis, so Caesar was built directly on top of the finished Anubis JAR
+(bytecode patches with ASM plus newly written classes). That is why this repo contains two kinds of code:
 
-* **Neu geschriebener Code** (sauber, kompilierbar gegen die Client-JAR): die Addons und alle eigenen Module
+* **Newly written code** (clean, compiles against the client JAR): the addons and all custom modules
   (Base Finder, Pay Mod, Fake Stats `/sb`, Activity Tracker, Shulker Preview, AH Price History, Logout Spots, Death Point).
-* **Dekompilierter Code** (`client/`): der komplette Client-Baum von Version 1.0.6, aus der JAR zurückgewonnen.
-  Gut zum Lesen und Suchen, aber nicht 1:1 mit Gradle baubar.
+* **Decompiled code** (`client/`): the complete client tree of version 1.0.6, recovered from the JAR.
+  Good for reading and searching, but it does not build 1:1 with Gradle.
 
-Ein voll dekompilierter Baum von 1.5.6 ist nicht enthalten. Client 1.5.x entsteht so:
-Anubis 1.0 + Klassen des Advanced-Addons + die Module aus `addons/advanced` → `Rebrand` → `Post10`
-(siehe `tools/anubis-1.0/build.sh` und `tools/anubis-1.0/build-modules.sh`).
+A fully decompiled 1.5.6 tree is not included. Client 1.5.x is produced like this:
+Anubis 1.0 + classes of the Advanced addon + the modules from `addons/advanced` → `Rebrand` → `Post10`
+(see `tools/anubis-1.0/build.sh` and `tools/anubis-1.0/build-modules.sh`).
 
-## Ordner
-| Ordner | Inhalt |
+## Folders
+| Folder | Contents |
 |---|---|
-| `addons/advanced`, `addons/classic` | Quellcode der Addons 1.6.6 (Module, Mixins, `addon.json`, `fabric.mod.json`). Die Module in `advanced` stecken auch im Standalone-Client 1.5.6. |
-| `client/` | Dekompilierter Client 1.0.6 inkl. Ressourcen (Grafiken, Schriften, Mixin-Configs) |
-| `client-patches/1.0.7/` | Geänderte Klassen aus 1.0.7 (HUD-Editor, Target Card, Toasts, Armor Status ...) |
-| `tools/anubis-1.0/` | Build-Werkzeuge für Addons und Client auf Basis Anubis 1.0 (`Merge3`, `Fix10`, `Post10`, `Rebrand`, Build-Skripte), `old/` = ältere Modulstände |
-| `tools/1.0.x/` | Patcher der 1.0.x-Reihe (Rebrand, Menü, Icons, Look, Lorbeerkranz ...) |
-| `tools/1.0.6/` | Paket-Umbau (`Restructure.java`, `map.txt`) und Tests für Share-Codes |
-| `test/` | Test-Mods (Probes) für den Headless-Testlauf |
+| `addons/advanced`, `addons/classic` | Source of the 1.6.6 addons (modules, mixins, `addon.json`, `fabric.mod.json`). The modules in `advanced` are also part of the standalone client 1.5.6. |
+| `client/` | Decompiled client 1.0.6 including resources (graphics, fonts, mixin configs) |
+| `client-patches/1.0.7/` | Classes changed in 1.0.7 (HUD editor, Target Card, toasts, Armor Status ...) |
+| `tools/anubis-1.0/` | Build tools for the addons and the client based on Anubis 1.0 (`Merge3`, `Fix10`, `Post10`, `Rebrand`, build scripts), `old/` = older module versions |
+| `tools/1.0.x/` | Patchers of the 1.0.x series (rebrand, menu, icons, look, laurel wreath ...) |
+| `tools/1.0.6/` | Package restructuring (`Restructure.java`, `map.txt`) and share code tests |
+| `test/` | Test mods (probes) for the headless test run |
 
-Die Build-Skripte enthalten Pfade aus der Entwicklungsumgebung (`/mnt/project-files/...`, `/tmp/...`) und müssen angepasst werden.
+The build scripts contain paths from the development environment (`/mnt/project-files/...`, `/tmp/...`) and need to be adjusted.
 
 ## Credits
 * Anubis Client: 4ldenz – https://github.com/4ldenz/Anubis-client
-* Credits aus Anubis: jeff, autism, Meteor Client (GPL-3.0)
-* Caesar-Änderungen: Sebi
+* Credits from Anubis: jeff, autism, Meteor Client (GPL-3.0)
+* Caesar changes: Sebi

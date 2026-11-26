@@ -2,7 +2,7 @@ package net.caesar.client.gui.mainmenu;
 
 import imgui.ImDrawList;
 
-/** Roemische Standarte (Vexillum) statt des Ankh-Icons. Gleiche Masse wie die anderen MenuIcons: Radius r um (x, y). */
+/** Roman standard (vexillum) instead of the ankh icon. Same size as the other MenuIcons: radius r around (x, y). */
 final class RomanIcons {
     private RomanIcons() {
     }
@@ -21,7 +21,7 @@ final class RomanIcons {
         dl.addCircleFilled(x, y + 0.8f * r, 0.14f * r, col, 12);
     }
 
-    /** Konto: Buste im Medaillon. */
+    /** Account: bust in a medallion. */
     static void person(ImDrawList dl, float x, float y, float r, int col, float th) {
         dl.addCircle(x, y, r * 1.05f, col, 32, th);
         dl.addCircleFilled(x, y - r * 0.32f, r * 0.3f, col, 20);
@@ -30,7 +30,7 @@ final class RomanIcons {
         dl.pathStroke(col, 0, th * 1.4f);
     }
 
-    /** Sprache: Globus mit zwei Breitengraden und schmalem Meridian. */
+    /** Language: globe with two latitude lines and a narrow meridian. */
     static void globe(ImDrawList dl, float x, float y, float r, int col, float th) {
         dl.addCircle(x, y, r, col, 32, th);
         MenuIcons.ellipse(dl, x, y, r * 0.32f, r, col, th);
@@ -39,7 +39,7 @@ final class RomanIcons {
         dl.addLine(x - dx, y + dy, x + dx, y + dy, col, th);
     }
 
-    /** Barrierefreiheit: Figur im Ring. */
+    /** Accessibility: figure in a ring. */
     static void figure(ImDrawList dl, float x, float y, float r, int col, float th) {
         dl.addCircle(x, y, r * 1.05f, col, 32, th);
         float k = 0.68f;
@@ -50,7 +50,7 @@ final class RomanIcons {
         dl.addLine(x, y + r * 0.18f, x + r * 0.38f, y + r * k, col, th);
     }
 
-    /** Mods: Truhe mit gewoelbtem Deckel und Schloss. */
+    /** Mods: chest with a domed lid and a lock. */
     static void folder(ImDrawList dl, float x, float y, float r, int col, float th) {
         float l = x - r, rt = x + r, mid = y - r * 0.15f, bt = y + r * 0.8f, lid = r * 0.6f;
         dl.pathClear();
@@ -63,7 +63,7 @@ final class RomanIcons {
         dl.addRectFilled(x - r * 0.17f, mid - r * 0.08f, x + r * 0.17f, mid + r * 0.3f, col);
     }
 
-    /** Credits: senkrechte Schriftrolle mit runden Staeben. */
+    /** Credits: vertical scroll with round rods. */
     static void scroll(ImDrawList dl, float x, float y, float r, int col, float th) {
         float l = x - r * 0.58f, rt = x + r * 0.58f, tp = y - r * 0.72f, bt = y + r * 0.72f;
         dl.addLine(l, tp, l, bt, col, th);

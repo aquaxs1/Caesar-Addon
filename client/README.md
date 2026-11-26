@@ -1,39 +1,39 @@
-# Caesar Client 1.0.6: Quellcode-Ordnerstruktur
+# Caesar Client 1.0.6: Source Folder Layout
 
-Caesar Client basiert auf Anubis Client 0.9.9.1 von 4ldenz (GPL-3.0, siehe LICENSE.md). Die Anubis-Credits bleiben erhalten.
+Caesar Client is based on Anubis Client 0.9.9.1 by 4ldenz (GPL-3.0, see LICENSE.md). The Anubis credits are kept.
 
-**Wichtig:** Dieser Code ist aus der fertigen JAR zurückgewonnen (dekompiliert), weil es keinen Original-Quellcode gibt. Er zeigt die neue Ordnerstruktur und ist gut zum Lesen und Suchen. Er lässt sich aber nicht 1:1 mit Gradle bauen: Einige Dateien haben Fehler vom Dekompilieren. Die echte, getestete Version ist die JAR.
+**Important:** This code was recovered from the finished JAR (decompiled) because there is no original source code. It shows the new folder layout and is good for reading and searching. It does not build 1:1 with Gradle though: some files have decompilation errors. The real, tested version is the JAR.
 
-## Aufbau `src/main/java/net/caesar/client`
+## Layout of `src/main/java/net/caesar/client`
 
-| Ordner | Inhalt |
+| Folder | Contents |
 |---|---|
-| `CaesarClientMod`, `BuildConfig`, `ClientBrand` | Einstiegspunkt und Version |
-| `account/`, `proxy/` | Accounts und Proxies |
-| `addon/` | Addon-Schnittstelle |
-| `config/` | Einstellungen, Profile, Share-Codes (`ProfileCodes`, `ProfileCodesPacker`), Themes |
-| `discord/` | Discord Rich Presence (`DiscordPresenceConfig` liest `config/caesar/discord.json`) |
-| `event/` | Event-System |
-| `gui/clickgui/` | Client-Menü: Panels, rechte Leiste, Theme- und Panel-Editor, Widgets |
-| `gui/hud/` | HUD: Radar/Kompass, Region Map, Koordinaten, Tränke, Toasts, HUD-Editor |
-| `gui/icons/` | Block-, Item- und Spiel-Icons, GIF-Laden |
-| `gui/mainmenu/` | Hauptmenü: Knöpfe (`ForumPill`), Szene, Kopf mit Lorbeerkranz (`LaurelWreath`) |
-| `gui/mainmenu/panels/` | Accounts/Proxies, Credits, Community-Popup, Multiplayer-Leiste |
-| `gui/render/` | Zeichen-Helfer (`RomanDraw`) |
-| `gui/screen/` | Bildschirme: Titelbild, Ladebildschirm, Vollbild, Dateidialoge |
-| `mixin/` | Mixins in Minecraft |
-| `module/` | Modul-System, `module/setting/` die Einstellungstypen |
-| `module/impl/client/` | HUD-Module (Radar, Region Map, Spotify, Hotkeys) |
-| `module/impl/combat/`, `movement/` | Kampf und Bewegung |
-| `module/impl/misc/automation/` | Automatisierung (Auto Eat, Auto Reconnect, Chat Macro ...) |
-| `module/impl/misc/client/` | Client-Funktionen (Discord Presence, Name Protect, Freecam ...) |
-| `module/impl/misc/donut/` | DonutSMP-spezifische Module |
-| `module/impl/render/esp/` | ESP, Tracers, Nametags, Chunk Finder |
-| `module/impl/render/world/` | Himmel, Atmosphäre, Partikel, Trajectories, Jump Circles |
-| `module/impl/render/view/` | Zoom, FOV, Freelook, Fadenkreuz |
-| `module/impl/render/hand/` | Hand, Messer, Schwung-Animationen |
-| `module/impl/render/cosmetic/` | Kosmetik (Lorbeerkrone statt Pharao-Kopfschmuck) |
-| `module/impl/render/character/` | 3D Character inkl. eigene Modelle hochladen |
-| `util/render`, `util/world`, `util/sim`, `util/perf`, `util/text` | Hilfsklassen nach Thema |
+| `CaesarClientMod`, `BuildConfig`, `ClientBrand` | Entry point and version |
+| `account/`, `proxy/` | Accounts and proxies |
+| `addon/` | Addon API |
+| `config/` | Settings, profiles, share codes (`ProfileCodes`, `ProfileCodesPacker`), themes |
+| `discord/` | Discord Rich Presence (`DiscordPresenceConfig` reads `config/caesar/discord.json`) |
+| `event/` | Event system |
+| `gui/clickgui/` | Client menu: panels, dock, theme and panel editor, widgets |
+| `gui/hud/` | HUD: radar/compass, region map, coordinates, potions, toasts, HUD editor |
+| `gui/icons/` | Block, item and game icons, GIF loading |
+| `gui/mainmenu/` | Main menu: buttons (`ForumPill`), scene, head with laurel wreath (`LaurelWreath`) |
+| `gui/mainmenu/panels/` | Accounts/proxies, credits, community popup, multiplayer bar |
+| `gui/render/` | Drawing helpers (`RomanDraw`) |
+| `gui/screen/` | Screens: title screen, loading screen, fullscreen, file dialogs |
+| `mixin/` | Mixins into Minecraft |
+| `module/` | Module system, `module/setting/` the setting types |
+| `module/impl/client/` | HUD modules (radar, region map, Spotify, hotkeys) |
+| `module/impl/combat/`, `movement/` | Combat and movement |
+| `module/impl/misc/automation/` | Automation (Auto Eat, Auto Reconnect, Chat Macro ...) |
+| `module/impl/misc/client/` | Client features (Discord Presence, Name Protect, Freecam ...) |
+| `module/impl/misc/donut/` | DonutSMP-specific modules |
+| `module/impl/render/esp/` | ESP, tracers, nametags, chunk finder |
+| `module/impl/render/world/` | Sky, atmosphere, particles, trajectories, jump circles |
+| `module/impl/render/view/` | Zoom, FOV, freelook, crosshair |
+| `module/impl/render/hand/` | Hand, knife, swing animations |
+| `module/impl/render/cosmetic/` | Cosmetics (laurel crown instead of the pharaoh headdress) |
+| `module/impl/render/character/` | 3D character incl. uploading your own models |
+| `util/render`, `util/world`, `util/sim`, `util/perf`, `util/text` | Helper classes by topic |
 
-`net/anubis/client/gui/AndroidSystemPicker` behält absichtlich seinen alten Namen, weil der native Android-Code genau diesen Namen erwartet.
+`net/anubis/client/gui/AndroidSystemPicker` deliberately keeps its old name because the native Android code expects exactly that name.

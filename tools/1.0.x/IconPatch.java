@@ -2,7 +2,7 @@ import org.objectweb.asm.*;
 import org.objectweb.asm.tree.*;
 import java.nio.file.*;
 
-/** MenuIcons.ankh -> RomanIcons.standard (Standarte statt Ankh in der Seitenleiste). */
+/** MenuIcons.ankh -> RomanIcons.standard (standard instead of ankh in the sidebar). */
 public class IconPatch {
     public static void main(String[] a) throws Exception {
         String pkg = "net/caesar/client/gui/mainmenu/";

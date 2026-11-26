@@ -8,7 +8,7 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.stream.*;
 
-/** Anubis -> Caesar: Klassen/Pakete umbenennen, Texte ersetzen, Credits + Lorbeerkranz einhaengen. */
+/** Anubis -> Caesar: rename classes/packages, replace texts, hook in credits + laurel wreath. */
 public class Rebrand {
     static final String KEEP_NATIVE = "net/anubis/client/gui/AndroidSystemPicker";
     static final String PROTECT_URL = "https://github.com/4ldenz/Anubis-client";
@@ -118,7 +118,7 @@ public class Rebrand {
 
     static String mapPath(String p) {
         if (p.endsWith(".class")) return mapName(p.substring(0, p.length() - 6)) + ".class";
-        if (p.startsWith("net/anubis/compat/android-picker/")) return p; // native, unveraendert
+        if (p.startsWith("net/anubis/compat/android-picker/")) return p; // native, unchanged
         if (p.equals("LICENSE_anubis")) return "LICENSE";
         return p.replace("assets/anubis/", "assets/caesar/")
                 .replace("META-INF/anubis-compat/", "META-INF/caesar-compat/")

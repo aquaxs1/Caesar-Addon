@@ -3,7 +3,7 @@ package net.caesar.client.gui.mainmenu;
 import imgui.ImDrawList;
 import net.caesar.client.gui.EgyptDraw;
 
-/** Langsam kreisende Sonnenstrahlen hinter der Sonnenscheibe (Sol Invictus). */
+/** Slowly rotating sun rays behind the sun disk (Sol Invictus). */
 final class SunRays {
     private static final int RAYS = 18;
     private static final int COLOR = 0xFFFFC46A;
