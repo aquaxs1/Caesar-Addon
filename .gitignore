@@ -1,0 +1,9 @@
+*.class
+*.jar
+build/
+out/
+.gradle/
+# never commit real configs with tokens
+**/discord.json
+!client/src/main/resources/**/discord.json
+.env

@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "caesar-addon-advanced",
+  "version": "${version}",
+  "name": "Caesar Addon Advanced",
+  "description": "The full Caesar Client look on top of Anubis: Caesar main menu, logos, HUD, ClickGUI style, panel backgrounds and laurel cosmetics, plus custom 3D characters, Caesar share codes and the Activity Tracker base finder. Built on Anubis Client by 4ldenz (GPL-3.0).",
+  "authors": ["Sebi"],
+  "contributors": ["4ldenz (Anubis Client)"],
+  "contact": {
+    "homepage": "https://discord.gg/ujCQB8NZRT"
+  },
+  "license": "GPL-3.0-only",
+  "icon": "assets/caesar/icons/icon_128.png",
+  "environment": "client",
+  "entrypoints": {
+    "anubis": ["net.caesar.addon.advanced.CaesarAdvancedAddon"]
+  },
+  "mixins": ["caesar-advanced.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "anubisplus": ">=1.0 <1.0.1"
+  },
+  "breaks": {
+    "caesar-addon-classic": "*",
+    "caesar": "*"
+  },
+  "custom": {
+    "modmenu": {
+      "links": {
+        "modmenu.discord": "https://discord.gg/ujCQB8NZRT"
+      }
+    }
+  }
+}

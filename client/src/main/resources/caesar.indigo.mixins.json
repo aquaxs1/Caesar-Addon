@@ -1,0 +1,12 @@
+{
+  "required": false,
+  "package": "net.caesar.client.mixin.indigo",
+  "plugin": "net.caesar.client.mixin.indigo.CaesarIndigoMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "MixinAbstractTerrainRenderContext"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "spawner_notify": {
+    "sounds": [
+      "caesar:spawner_notify"
+    ]
+  }
+}

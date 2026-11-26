@@ -1,0 +1,9 @@
+{
+  "package": "net.caesar.addon.classic",
+  "swap_root": "caesar_classic_swap",
+  "patched_dirs": ["swap"],
+  "class_dirs": ["codes"],
+  "mixins_file": "caesar-classic.mixins.json",
+  "version":"1.4.1",
+  "jar": "/mnt/project-files/caesar/build/Caesar-Addon-Classic-1.4.1.jar"
+}

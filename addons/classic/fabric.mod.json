@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "caesar-addon-classic",
+  "version": "${version}",
+  "name": "Caesar Addon Classic",
+  "description": "Caesar features for the original Anubis client, which keeps its own look: own background per ClickGUI panel, background images for HUD elements, uploading your own 3D characters, Caesar share codes and the Activity Tracker base finder. Built on Anubis Client by 4ldenz (GPL-3.0).",
+  "authors": ["Sebi"],
+  "contributors": ["4ldenz (Anubis Client)"],
+  "contact": {
+    "homepage": "https://discord.gg/ujCQB8NZRT"
+  },
+  "license": "GPL-3.0-only",
+  "icon": "assets/caesar_classic/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "anubis": ["net.caesar.addon.classic.CaesarClassicAddon"]
+  },
+  "mixins": ["caesar-classic.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "anubisplus": ">=1.0 <1.0.1"
+  },
+  "breaks": {
+    "caesar-addon-advanced": "*",
+    "caesar": "*"
+  },
+  "custom": {
+    "modmenu": {
+      "links": {
+        "modmenu.discord": "https://discord.gg/ujCQB8NZRT"
+      }
+    }
+  }
+}
