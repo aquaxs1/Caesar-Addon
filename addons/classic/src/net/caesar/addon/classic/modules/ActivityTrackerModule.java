@@ -70,6 +70,9 @@ public final class ActivityTrackerModule extends ClientModule {
     private final NumberSetting vanishRange = this.addSetting("vanish-range", new NumberSetting("Vanish Range", 48.0f, 8.0f, 128.0f).step(1.0f));
     private final BooleanSetting sounds = this.addSetting("sounds", new BooleanSetting("Sounds", true));
     private final BooleanSetting blocks = this.addSetting("block-changes", new BooleanSetting("Block Changes", true));
+    private final BooleanSetting ignoreReveals = this.addSetting("ignore-reveals", new BooleanSetting("Ignore Reveals", true));
+    private final NumberSetting revealBurst = this.addSetting("reveal-burst", new NumberSetting("Reveal Burst", 6.0f, 3.0f, 32.0f).step(1.0f));
+    private final BooleanSetting ignoreTunnels = this.addSetting("ignore-tunnels", new BooleanSetting("Ignore 3x3 Tunnels", true));
     private final BooleanSetting entities = this.addSetting("entities", new BooleanSetting("Entities", true));
     private final ColorSetting chunkColor = this.addSetting("chunk-color", new ColorSetting("Chunk Color", 0x50E0A030));
     private final BooleanSetting tracers = this.addSetting("tracers", new BooleanSetting("Tracers", true));
@@ -90,6 +93,9 @@ public final class ActivityTrackerModule extends ClientModule {
         BooleanSetting notifications = this.usesNotifications();
         this.sound.visibleWhen(notifications::get);
         this.vanishRange.visibleWhen(this.players::get);
+        this.ignoreReveals.visibleWhen(this.blocks::get);
+        this.revealBurst.visibleWhen(() -> this.blocks.get() && this.ignoreReveals.get());
+        this.ignoreTunnels.visibleWhen(this.blocks::get);
         this.addSetting("print", new ActionSetting("Print Hotspots", this::printHotspots));
         this.addSetting("clear", new ActionSetting("Clear", this::reset));
     }
@@ -106,6 +112,7 @@ public final class ActivityTrackerModule extends ClientModule {
     }
 
     private void reset() {
+        this.pending.clear();
         this.spots.clear();
         this.flagged.clear();
         this.shown.clear();
@@ -171,7 +178,73 @@ public final class ActivityTrackerModule extends ClientModule {
         if (Boolean.getBoolean("caesar.activity.debug")) {
             System.out.println("[activity] " + blockId(was) + " -> " + blockId(now) + " @ " + pos.method_10263() + " " + pos.method_10264() + " " + pos.method_10260());
         }
-        this.signal(pos.method_10263() + 0.5, pos.method_10264() + 0.5, pos.method_10260() + 0.5, weight, what);
+        // judged at the end of the tick, once it is clear whether this came in a burst (see flushBlocks)
+        this.pending.add(new Change(pos.method_10263(), pos.method_10264(), pos.method_10260(), weight, what));
+    }
+
+    private record Change(int x, int y, int z, float weight, String what) {
+    }
+
+    private final List<Change> pending = new ArrayList<>();
+
+    /**
+     * Anti-xray servers (DonutSMP) hide the underground and send the real blocks once you get close: many block
+     * changes in one 16x16x16 section within the same tick. Those are reveals of old tunnels and caves, not
+     * someone working there, so a burst like that is dropped. Blocks mined inside a 3x3 tunnel are dropped too:
+     * those tunnels run all over the underground and say nothing about a base.
+     */
+    private void flushBlocks(class_638 level) {
+        if (this.pending.isEmpty()) {
+            return;
+        }
+        List<Change> batch = new ArrayList<>(this.pending);
+        this.pending.clear();
+        Map<Long, Integer> perSection = new HashMap<>();
+        for (Change c : batch) {
+            perSection.merge(sectionKey(c), 1, Integer::sum);
+        }
+        int burst = this.revealBurst.getInt();
+        for (Change c : batch) {
+            if (this.ignoreReveals.get() && perSection.get(sectionKey(c)) >= burst) {
+                continue;
+            }
+            if (this.ignoreTunnels.get() && c.what().equals("block mined") && inTunnel(level, c.x(), c.y(), c.z())) {
+                continue;
+            }
+            this.signal(c.x() + 0.5, c.y() + 0.5, c.z() + 0.5, c.weight(), c.what());
+        }
+    }
+
+    private static long sectionKey(Change c) {
+        return ((long) (c.x() >> 4) & 0x3FFFFFL) << 42 | ((long) (c.z() >> 4) & 0x3FFFFFL) << 20 | ((long) (c.y() >> 4) & 0xFFFFFL);
+    }
+
+    /** True if the block sits in a corridor at least 3 wide and 3 high that runs along X or Z for 3+ blocks. */
+    private static boolean inTunnel(class_638 level, int x, int y, int z) {
+        for (int axis = 0; axis < 2; axis++) {
+            // every 3x3 cross-section that contains the block, centred one step around it
+            for (int du = -1; du <= 1; du++) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    int cy = y + dy;
+                    int cu = (axis == 0 ? z : x) + du;
+                    int along = axis == 0 ? x : z;
+                    boolean open = true;
+                    for (int a = -1; a <= 1 && open; a++) {
+                        for (int u = -1; u <= 1 && open; u++) {
+                            for (int v = -1; v <= 1 && open; v++) {
+                                int bx = axis == 0 ? along + a : cu + u;
+                                int bz = axis == 0 ? cu + u : along + a;
+                                open = level.method_8320(new class_2338(bx, cy + v, bz)).method_26215();
+                            }
+                        }
+                    }
+                    if (open) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /** Fluids and falling blocks change on their own all the time underground. */
@@ -253,6 +326,7 @@ public final class ActivityTrackerModule extends ClientModule {
             this.reset();
             return;
         }
+        this.flushBlocks(level);
         if (++this.ticks % 20 == 0) {
             this.trackPlayers(mc, level);
             this.decay();

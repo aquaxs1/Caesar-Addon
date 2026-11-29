@@ -3,25 +3,25 @@
 Caesar Client is a modified version of **Anubis Client by 4ldenz** (GPL-3.0, https://github.com/4ldenz/Anubis-client).
 Caesar is also licensed under the **GPL-3.0** (see `LICENSE` and `LICENSE.md`). The Anubis credits must not be removed.
 
-Minecraft 1.21.11, Fabric. Latest versions: **Caesar Client 1.5.6**, **Caesar Addon Classic/Advanced 1.6.6**.
+Minecraft 1.21.11, Fabric. Latest versions: **Caesar Client 1.7.1**, **Caesar Addon Classic/Advanced 1.8.1** (see `CHANGELOG.md`).
 
 ## Important: how this code was made
 There was no original source code for Anubis, so Caesar was built directly on top of the finished Anubis JAR
 (bytecode patches with ASM plus newly written classes). That is why this repo contains two kinds of code:
 
 * **Newly written code** (clean, compiles against the client JAR): the addons and all custom modules
-  (Base Finder, Pay Mod, Fake Stats `/sb`, Activity Tracker, Shulker Preview, AH Price History, Logout Spots, Death Point).
+  (Base Finder, Base Outline, New Chunks, Discord Alerts, Show Reasons + `/finds`, Pay Mod, Fake Stats `/sb`, Activity Tracker, Hit Marker, Trails, Player Arrows, Loot Tracker, Shulker Preview, AH Price History, Logout Spots, Death Point).
 * **Decompiled code** (`client/`): the complete client tree of version 1.0.6, recovered from the JAR.
   Good for reading and searching, but it does not build 1:1 with Gradle.
 
 A fully decompiled 1.5.6 tree is not included. Client 1.5.x is produced like this:
 Anubis 1.0 + classes of the Advanced addon + the modules from `addons/advanced` → `Rebrand` → `Post10`
-(see `tools/anubis-1.0/build.sh` and `tools/anubis-1.0/build-modules.sh`).
+(see `tools/anubis-1.0/build.sh`, `tools/anubis-1.0/build-modules.sh`; since 1.7.0 `tools/anubis-1.0/build-1.8.sh` patches the 1.6.7 addons / client 1.5.8).
 
 ## Folders
 | Folder | Contents |
 |---|---|
-| `addons/advanced`, `addons/classic` | Source of the 1.6.6 addons (modules, mixins, `addon.json`, `fabric.mod.json`). The modules in `advanced` are also part of the standalone client 1.5.6. |
+| `addons/advanced`, `addons/classic` | Source of the 1.8.1 addons (modules, mixins, `addon.json`, `fabric.mod.json`). The modules in `advanced` are also part of the standalone client 1.7.1. |
 | `client/` | Decompiled client 1.0.6 including resources (graphics, fonts, mixin configs) |
 | `client-patches/1.0.7/` | Classes changed in 1.0.7 (HUD editor, Target Card, toasts, Armor Status ...) |
 | `tools/anubis-1.0/` | Build tools for the addons and the client based on Anubis 1.0 (`Merge3`, `Fix10`, `Post10`, `Rebrand`, build scripts), `old/` = older module versions |

@@ -1,0 +1,22 @@
+# Changelog
+
+## Caesar Addon 1.8.1 / Caesar Client 1.7.1
+- Base Outline marks a base area as ACTIVE (red box, "BASE · ACTIVE" label, chat message) when Activity Tracker flags it or a neighbouring chunk
+- Base Outline joins the "Why flagged" card, the combined chance, `/finds` and Discord Alerts
+
+## Caesar Addon 1.8.0 / Caesar Client 1.7.0
+- Discord Alerts: posts finds from `/finds` above a chosen percentage to a Discord webhook (URL is not shared in configs, only discord.com webhooks)
+- New Chunks: freshly generated chunks (flowing fluid right after the chunk arrives) in red, chunks that existed before in green
+- Base Outline: one box around each group of player-placed storage, furnaces, beds and signs; skips villages, trial chambers and ancient cities
+- Hit Marker, Trails, Player Arrows (Visuals) and Loot Tracker (Misc)
+
+## Caesar Addon 1.7.1 / Caesar Client 1.6.1
+- Combined chance in the "Why flagged" card when several modules flag the same spot
+- `/finds [count|copy|clear|file]`: list of every flagged spot, also saved to `config/caesar/finds/<server>.csv` (written in the background)
+
+## Caesar Addon 1.7.0 / Caesar Client 1.6.0
+- Activity Tracker ignores anti-xray reveals ("Ignore Reveals", "Reveal Burst") and blocks mined inside 3x3 tunnels ("Ignore 3x3 Tunnels")
+- "Show Reasons" option in Activity Tracker, Sus Chunk Finder, Better Sus Chunk and Chunk Scanner: a card explains why a chunk is flagged
+
+## Caesar Addon 1.6.7 / Caesar Client 1.5.8
+- New Caesar Discord invite (discord.gg/Yn2jKvVUc8), "Anubis Discord" module removed
