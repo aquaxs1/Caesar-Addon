@@ -41,4 +41,7 @@ ls -la "$OUT/Caesar Client $CV.jar" $OUT/Caesar-Addon-*-$AV.jar
 # mobile
 rm -rf b/mob; mkdir -p b/mob; (cd b/mob && unzip -q "$OUT/Caesar Client 1.5.8 Mobile.jar"); cp -r b/cc/cls/. b/mob/
 sed -i "s/\"version\": \"1.5.8+mc1.21.11\"/\"version\": \"$CV+mc1.21.11\"/" b/mob/fabric.mod.json
+# Android keys: record key callbacks and poll through CaesarKeys (lost when the Android parts were grafted onto Anubis 1.0)
+ASMCP=/opt/gradle-8.14.3/lib/asm-9.7.1.jar:/opt/gradle-8.14.3/lib/asm-tree-9.7.1.jar
+mkdir -p b/mobtool && javac -nowarn -cp $ASMCP -d b/mobtool /mnt/project-files/caesar/build/anubis-1.0/tools/MobKeys.java && java -cp b/mobtool:$ASMCP MobKeys b/mob
 J="$OUT/Caesar Client $CV Mobile.jar"; rm -f "$J"; (cd b/mob && zip -9 -qrX -D "$J" META-INF/MANIFEST.MF . -x 'META-INF/MANIFEST.MF'); ls -la "$J"

@@ -1,5 +1,8 @@
 # Changelog
 
+## Caesar Client 1.7.2 Mobile
+- Fix: keybinds did not work on mobile. Key presses are recorded again for Android and keybind polling and the ClickGUI key picker read them through `CaesarKeys` (`tools/anubis-1.0/MobKeys.java`, applied by `build-1.8.sh`)
+
 ## Caesar Addon 1.8.1 / Caesar Client 1.7.1
 - Base Outline marks a base area as ACTIVE (red box, "BASE · ACTIVE" label, chat message) when Activity Tracker flags it or a neighbouring chunk
 - Base Outline joins the "Why flagged" card, the combined chance, `/finds` and Discord Alerts
