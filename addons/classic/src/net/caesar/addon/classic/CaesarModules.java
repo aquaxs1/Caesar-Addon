@@ -18,6 +18,16 @@ import net.caesar.addon.classic.modules.HitMarkerModule;
 import net.caesar.addon.classic.modules.TrailsModule;
 import net.caesar.addon.classic.modules.PlayerArrowsModule;
 import net.caesar.addon.classic.modules.LootTrackerModule;
+import net.caesar.addon.classic.modules.KillEffectModule;
+import net.caesar.addon.classic.modules.HitBubblesModule;
+import net.caesar.addon.classic.modules.SonarModule;
+import net.caesar.addon.classic.modules.ChamsModule;
+import net.caesar.addon.classic.modules.KeystrokesModule;
+import net.caesar.addon.classic.modules.SmoothHotbarModule;
+import net.caesar.addon.classic.modules.PetModule;
+import net.caesar.addon.classic.modules.SatelliteModule;
+import net.caesar.addon.classic.modules.AmbientParticlesModule;
+import net.caesar.addon.classic.modules.FireworkEspModule;
 
 /** Registers the modules this addon adds. */
 final class CaesarModules {
@@ -41,6 +51,16 @@ final class CaesarModules {
         ModuleRegistry.add(new TrailsModule());
         ModuleRegistry.add(new PlayerArrowsModule());
         ModuleRegistry.add(new LootTrackerModule());
+        ModuleRegistry.add(new KillEffectModule());
+        ModuleRegistry.add(new HitBubblesModule());
+        ModuleRegistry.add(new SonarModule());
+        ModuleRegistry.add(new ChamsModule());
+        ModuleRegistry.add(new KeystrokesModule());
+        ModuleRegistry.add(new SmoothHotbarModule());
+        ModuleRegistry.add(new PetModule());
+        ModuleRegistry.add(new SatelliteModule());
+        ModuleRegistry.add(new AmbientParticlesModule());
+        ModuleRegistry.add(new FireworkEspModule());
         FakeStatsCommands.install();
         FlagReasons.install();
         ModuleRegistry.add(new DiscordLinkModule("caesar-discord", "Caesar Discord", "Opens the Caesar Discord invite.", CAESAR_DISCORD));

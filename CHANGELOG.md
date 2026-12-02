@@ -1,5 +1,9 @@
 # Changelog
 
+## Caesar Addon 1.9.0 / Caesar Client 1.8.0 (+ Mobile)
+- New Visuals: Kill Effect (lightning or particles where something you hit dies), Hit Bubbles, Sonar (pulse ring that lights up players), Chams (see-through body shapes, also through walls), Keystrokes (WASD, mouse buttons, CPS), Smooth Hotbar, Pet, Satellite, Ambient Particles, Firework ESP
+- All effects are client-side only
+
 ## Caesar Addon 1.8.2 / Caesar Client 1.7.3 (+ Mobile)
 - Fix: keybinds could only be removed with Esc, and a click while the key picker was open bound "Mouse 1" (on mobile every tap did). Backspace and Delete now remove a bind, the left mouse button (on Android also the right one) is no longer captured, and tapping the bind chip again removes the bind (`tools/anubis-1.0/KeyClear.java` + `keyscan/KeyScan.java`; Classic: `ClickGuiKeyMixin`)
 
