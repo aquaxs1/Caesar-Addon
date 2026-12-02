@@ -1,5 +1,8 @@
 # Changelog
 
+## Caesar Addon 1.8.2 / Caesar Client 1.7.3 (+ Mobile)
+- Fix: keybinds could only be removed with Esc, and a click while the key picker was open bound "Mouse 1" (on mobile every tap did). Backspace and Delete now remove a bind, the left mouse button (on Android also the right one) is no longer captured, and tapping the bind chip again removes the bind (`tools/anubis-1.0/KeyClear.java` + `keyscan/KeyScan.java`; Classic: `ClickGuiKeyMixin`)
+
 ## Caesar Client 1.7.2 Mobile
 - Fix: keybinds did not work on mobile. Key presses are recorded again for Android and keybind polling and the ClickGUI key picker read them through `CaesarKeys` (`tools/anubis-1.0/MobKeys.java`, applied by `build-1.8.sh`)
 
