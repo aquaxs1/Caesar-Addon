@@ -28,6 +28,7 @@ import net.caesar.addon.classic.modules.PetModule;
 import net.caesar.addon.classic.modules.SatelliteModule;
 import net.caesar.addon.classic.modules.AmbientParticlesModule;
 import net.caesar.addon.classic.modules.FireworkEspModule;
+import net.caesar.addon.classic.modules.AfkSellModule;
 
 /** Registers the modules this addon adds. */
 final class CaesarModules {
@@ -61,6 +62,7 @@ final class CaesarModules {
         ModuleRegistry.add(new SatelliteModule());
         ModuleRegistry.add(new AmbientParticlesModule());
         ModuleRegistry.add(new FireworkEspModule());
+        ModuleRegistry.add(new AfkSellModule());
         FakeStatsCommands.install();
         FlagReasons.install();
         ModuleRegistry.add(new DiscordLinkModule("caesar-discord", "Caesar Discord", "Opens the Caesar Discord invite.", CAESAR_DISCORD));

@@ -1,5 +1,8 @@
 # Changelog
 
+## Caesar Addon 1.9.1 / Caesar Client 1.8.1 (+ Mobile)
+- New AFK Sell (Donut Macros): sells on its own while you are away. When sellable items are in your inventory it runs `/sell`, moves them into the menu and closes it ("Close Menu"), or clicks the last slot ("Confirm Slot"), or only runs a command such as `/sell all` ("Command Only"). Settings: Min Stacks, Every (s), Never Sell list, Keep Gear (never sells tools, weapons or armour), and an optional Sell Zone ("Set Zone Here" + radius) so it only sells while you stand at your farm's drop spot
+
 ## Caesar Addon 1.9.0 / Caesar Client 1.8.0 (+ Mobile)
 - New Visuals: Kill Effect (lightning or particles where something you hit dies), Hit Bubbles, Sonar (pulse ring that lights up players), Chams (see-through body shapes, also through walls), Keystrokes (WASD, mouse buttons, CPS), Smooth Hotbar, Pet, Satellite, Ambient Particles, Firework ESP
 - All effects are client-side only

@@ -6,10 +6,10 @@
 # see memory caesar-flag-info), then byte-swaps net/caesar/client -> net/anubis/client for the addons.
 set -e; export JAVA_TOOL_OPTIONS=; W=/tmp/w; cd $W
 A=/mnt/project-files/caesar/build/anubis-1.0/addon-src; OUT=/mnt/project-files/caesar/build
-AV=1.9.0; CV=1.8.0
+AV=1.9.1; CV=1.8.1
 T=/mnt/user-data/uploads/Testserver
 if [ -f $T/minecraft/client-intermediary.jar ]; then CP="$(ls $T/minecraft/*.jar $T/libraries/*.jar | tr '\n' ':')$W/lib/imgui-java-binding-1.90.0.jar"; else CP="$W/stubcls:$W/tools/fastutil.jar:$W/lib/imgui-java-binding-1.90.0.jar"; fi
-FILES="CaesarModules modules/FlagReasons modules/FindLog modules/DiscordLinkModule modules/ActivityTrackerModule modules/DiscordAlertsModule modules/NewChunksModule modules/BaseOutlineModule modules/HitMarkerModule modules/TrailsModule modules/PlayerArrowsModule modules/LootTrackerModule modules/Shapes modules/KillEffectModule modules/HitBubblesModule modules/SonarModule modules/ChamsModule modules/KeystrokesModule modules/SmoothHotbarModule modules/PetModule modules/SatelliteModule modules/AmbientParticlesModule modules/FireworkEspModule"
+FILES="CaesarModules modules/FlagReasons modules/FindLog modules/DiscordLinkModule modules/ActivityTrackerModule modules/DiscordAlertsModule modules/NewChunksModule modules/BaseOutlineModule modules/HitMarkerModule modules/TrailsModule modules/PlayerArrowsModule modules/LootTrackerModule modules/Shapes modules/KillEffectModule modules/HitBubblesModule modules/SonarModule modules/ChamsModule modules/KeystrokesModule modules/SmoothHotbarModule modules/PetModule modules/SatelliteModule modules/AmbientParticlesModule modules/FireworkEspModule modules/AfkSellModule"
 swap() { python3 -c "
 import sys,os
 a,b=sys.argv[1].encode(),sys.argv[2].encode()

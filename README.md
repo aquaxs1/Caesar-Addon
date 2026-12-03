@@ -3,7 +3,7 @@
 Caesar Client is a modified version of **Anubis Client by 4ldenz** (GPL-3.0, https://github.com/4ldenz/Anubis-client).
 Caesar is also licensed under the **GPL-3.0** (see `LICENSE` and `LICENSE.md`). The Anubis credits must not be removed.
 
-Minecraft 1.21.11, Fabric. Latest versions: **Caesar Client 1.8.0** (+ Mobile), **Caesar Addon Classic/Advanced 1.9.0** (see `CHANGELOG.md`).
+Minecraft 1.21.11, Fabric. Latest versions: **Caesar Client 1.8.1** (+ Mobile), **Caesar Addon Classic/Advanced 1.9.1** (see `CHANGELOG.md`).
 
 ## Important: how this code was made
 There was no original source code for Anubis, so Caesar was built directly on top of the finished Anubis JAR
@@ -21,7 +21,7 @@ Anubis 1.0 + classes of the Advanced addon + the modules from `addons/advanced` 
 ## Folders
 | Folder | Contents |
 |---|---|
-| `addons/advanced`, `addons/classic` | Source of the 1.9.0 addons (modules, mixins, `addon.json`, `fabric.mod.json`). The modules in `advanced` are also part of the standalone client 1.8.0. |
+| `addons/advanced`, `addons/classic` | Source of the 1.9.1 addons (modules, mixins, `addon.json`, `fabric.mod.json`). The modules in `advanced` are also part of the standalone client 1.8.1. |
 | `client/` | Decompiled client 1.0.6 including resources (graphics, fonts, mixin configs) |
 | `client-patches/1.0.7/` | Classes changed in 1.0.7 (HUD editor, Target Card, toasts, Armor Status ...) |
 | `tools/anubis-1.0/` | Build tools for the addons and the client based on Anubis 1.0 (`Merge3`, `Fix10`, `Post10`, `Rebrand`, build scripts), `old/` = older module versions |
