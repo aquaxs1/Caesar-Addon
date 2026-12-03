@@ -56,7 +56,7 @@ public final class AfkSellModule extends ClientModule {
     private int menuId = -1, movedThisRound, sold, failures;
 
     public AfkSellModule() {
-        super("afk-sell", "AFK Sell", "Sells your loot on its own while you are away: opens /sell, puts everything in and closes it. Optional sell zone.", ModuleCategory.DONUT_MACROS);
+        super("afk-sell", "Auto Sell AFK", "Sells your loot on its own while you are away: opens /sell, puts everything in and closes it. Optional sell zone.", ModuleCategory.DONUT_MACROS);
         this.addSetting("set-zone", new ActionSetting("Set Zone Here", this::setZone));
         this.radius.visibleWhen(this.zone::get);
         this.zonePos.visibleWhen(this.zone::get);
