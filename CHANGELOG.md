@@ -1,5 +1,9 @@
 # Changelog
 
+## Caesar Addon 1.9.2 / Caesar Client 1.8.2 (+ Mobile)
+- AFK Sell draws the sell zone on the ground (filled circle + outline, brighter while you stand in it; "Show Zone", "Zone Color")
+- AFK Sell works together with AH Sell: items set in AH Sell stay in the inventory for the Auction House ("Keep AH Sell Items"), and AFK Sell waits while AH Sell has menus open
+
 ## Caesar Addon 1.9.1 / Caesar Client 1.8.1 (+ Mobile)
 - New AFK Sell (Donut Macros): sells on its own while you are away. When sellable items are in your inventory it runs `/sell`, moves them into the menu and closes it ("Close Menu"), or clicks the last slot ("Confirm Slot"), or only runs a command such as `/sell all` ("Command Only"). Settings: Min Stacks, Every (s), Never Sell list, Keep Gear (never sells tools, weapons or armour), and an optional Sell Zone ("Set Zone Here" + radius) so it only sells while you stand at your farm's drop spot
 

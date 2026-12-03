@@ -4,7 +4,13 @@ import java.util.Locale;
 import net.anubis.client.chat.ModuleChat;
 import net.anubis.client.event.EventHandler;
 import net.anubis.client.event.Stage;
+import net.anubis.client.event.impl.Render3DEvent;
 import net.anubis.client.event.impl.TickEvent;
+import net.anubis.client.module.ModuleRegistry;
+import net.anubis.client.module.setting.ColorSetting;
+import net.anubis.client.module.setting.Setting;
+import net.anubis.client.util.FoglessLines;
+import net.anubis.client.util.WorldQuads;
 import net.anubis.client.module.ClientModule;
 import net.anubis.client.module.ModuleCategory;
 import net.anubis.client.module.setting.ActionSetting;
@@ -37,11 +43,16 @@ public final class AfkSellModule extends ClientModule {
     private final BooleanSetting zone = this.addSetting("zone", new BooleanSetting("Sell Zone", false));
     private final NumberSetting radius = this.addSetting("zone-radius", new NumberSetting("Zone Radius", 3.0f, 1.0f, 16.0f).step(1.0f));
     private final StringSetting zonePos = this.addSetting("zone-pos", new StringSetting("Zone Position", ""));
+    private final BooleanSetting showZone = this.addSetting("show-zone", new BooleanSetting("Show Zone", true));
+    private final ColorSetting zoneColor = this.addSetting("zone-color", new ColorSetting("Zone Color", 0xFF55D27A));
+    private final BooleanSetting skipAh = this.addSetting("skip-ah-items", new BooleanSetting("Keep AH Sell Items", true));
 
     private enum State { IDLE, OPENING, MOVING, CONFIRMING }
 
     private State state = State.IDLE;
-    private long stateAt, nextRoundAt, nextStepAt;
+    private long stateAt, nextRoundAt, nextStepAt, screenSeenAt;
+    private long ahItemsAt;
+    private java.util.Set<String> ahItems = java.util.Set.of();
     private int menuId = -1, movedThisRound, sold, failures;
 
     public AfkSellModule() {
@@ -49,6 +60,8 @@ public final class AfkSellModule extends ClientModule {
         this.addSetting("set-zone", new ActionSetting("Set Zone Here", this::setZone));
         this.radius.visibleWhen(this.zone::get);
         this.zonePos.visibleWhen(this.zone::get);
+        this.showZone.visibleWhen(this.zone::get);
+        this.zoneColor.visibleWhen(() -> this.zone.get() && this.showZone.get());
     }
 
     @Override
@@ -83,21 +96,83 @@ public final class AfkSellModule extends ClientModule {
         ModuleChat.send(this, ModuleChat.body().text("Sell zone saved at ").value(this.zonePos.get()).text("."));
     }
 
+    private double[] zoneCenter() {
+        String[] p = this.zonePos.get().trim().split("[ ,]+");
+        if (p.length != 3) {
+            return null;
+        }
+        try {
+            return new double[]{Double.parseDouble(p[0]), Double.parseDouble(p[1]), Double.parseDouble(p[2])};
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
     private boolean inZone(class_746 me) {
         if (!this.zone.get()) {
             return true;
         }
-        String[] p = this.zonePos.get().trim().split("[ ,]+");
-        if (p.length != 3) {
+        double[] c = this.zoneCenter();
+        if (c == null) {
             return false;
         }
-        try {
-            double dx = me.method_23317() - Double.parseDouble(p[0]), dy = me.method_23318() - Double.parseDouble(p[1]), dz = me.method_23321() - Double.parseDouble(p[2]);
-            double r = this.radius.get();
-            return dx * dx + dz * dz <= r * r && Math.abs(dy) <= Math.max(2.0, r);
-        } catch (NumberFormatException e) {
-            return false;
+        double dx = me.method_23317() - c[0], dy = me.method_23318() - c[1], dz = me.method_23321() - c[2];
+        double r = this.radius.get();
+        return dx * dx + dz * dz <= r * r && Math.abs(dy) <= Math.max(2.0, r);
+    }
+
+    /** The sell zone as a filled disc with an outline on the ground, like the chunk highlights of Sus Chunk Finder. */
+    @EventHandler
+    public void onRender3D(Render3DEvent event) {
+        if (!this.zone.get() || !this.showZone.get() || class_310.method_1551().field_1687 == null) {
+            return;
         }
+        double[] c = this.zoneCenter();
+        if (c == null) {
+            return;
+        }
+        double r = this.radius.get(), y = Math.floor(c[1]) + 0.02;
+        int rgb = this.zoneColor.rgb();
+        boolean inside = class_310.method_1551().field_1724 != null && this.inZone(class_310.method_1551().field_1724);
+        int fill = (inside ? 0x55 : 0x30) << 24 | rgb;
+        WorldQuads q = WorldQuads.layer(false);
+        int seg = 48;
+        for (int i = 0; i < seg; i++) {
+            double a1 = Math.PI * 2 * i / seg, a2 = Math.PI * 2 * (i + 1) / seg;
+            double x1 = c[0] + Math.cos(a1) * r, z1 = c[2] + Math.sin(a1) * r, x2 = c[0] + Math.cos(a2) * r, z2 = c[2] + Math.sin(a2) * r;
+            q.quad(c[0], y, c[2], x2, y, z2, x1, y, z1, c[0], y, c[2], fill);
+            q.quad(c[0], y, c[2], x1, y, z1, x2, y, z2, c[0], y, c[2], fill); // both windings, seen from above or below
+        }
+        FoglessLines lines = FoglessLines.forFrame(event.partialTick);
+        Shapes.ring(lines, c[0], y + 0.01, c[2], r, 0, 0xE0000000 | rgb, 2.5f, seg);
+    }
+
+    /** Items the AH Sell module is set to list; AFK Sell leaves them in the inventory while AH Sell is on. */
+    private java.util.Set<String> ahSellItems() {
+        long now = System.currentTimeMillis();
+        if (now - this.ahItemsAt < 2000L) {
+            return this.ahItems;
+        }
+        this.ahItemsAt = now;
+        java.util.Set<String> out = new java.util.HashSet<>();
+        ClientModule ah = ModuleRegistry.resolve("ah-sell");
+        if (ah != null && ah.isEnabled()) {
+            for (Setting s : ah.settings()) {
+                if (s instanceof StringSetting str && s.id() != null && s.id().startsWith("item-")) {
+                    String v = str.get().trim().toLowerCase(Locale.ROOT);
+                    if (!v.isEmpty()) {
+                        out.add(v.contains(":") ? v : "minecraft:" + v);
+                    }
+                }
+            }
+        }
+        this.ahItems = out;
+        return out;
+    }
+
+    private boolean ahSellBusy() {
+        ClientModule ah = ModuleRegistry.resolve("ah-sell");
+        return ah != null && ah.isEnabled() && System.currentTimeMillis() - this.screenSeenAt < 4000L;
     }
 
     @EventHandler(stage = Stage.POST)
@@ -109,9 +184,12 @@ public final class AfkSellModule extends ClientModule {
             return;
         }
         long now = System.currentTimeMillis();
+        if (mc.field_1755 != null && this.state == State.IDLE) {
+            this.screenSeenAt = now;
+        }
         switch (this.state) {
             case IDLE -> {
-                if (now < this.nextRoundAt || mc.field_1755 != null || !this.inZone(me) || this.sellableStacks(me) < this.minStacks.getInt()) {
+                if (now < this.nextRoundAt || mc.field_1755 != null || this.ahSellBusy() || !this.inZone(me) || this.sellableStacks(me) < this.minStacks.getInt()) {
                     return;
                 }
                 String cmd = this.command.get().trim();
@@ -224,6 +302,9 @@ public final class AfkSellModule extends ClientModule {
             return false; // tools, weapons and armour: anything that can break
         }
         String id = class_7923.field_41178.method_10221(stack.method_7909()).toString();
+        if (this.skipAh.get() && this.ahSellItems().contains(id)) {
+            return false;
+        }
         for (String raw : this.neverSell.get()) {
             String e = raw.trim().toLowerCase(Locale.ROOT);
             if (e.isEmpty()) {
