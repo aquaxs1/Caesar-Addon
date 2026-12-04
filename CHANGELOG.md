@@ -1,5 +1,11 @@
 # Changelog
 
+## Caesar Addon 2.0.0 / Caesar Client 2.0.0 (+ Mobile)
+- Auto Order Fill (Donut Macros): runs `/order`, picks the best-paying order for your item at or above "Min Price Each", moves the items in and closes (or confirms) the delivery menu; repeats while you have at least "Min Items"
+- AFK Guard (Donut): Discord webhook alerts on low health, death, kick/disconnect (with the reason) and full inventory; optional @everyone ping, cooldown, "Send Test"
+- Earnings (Donut): reads your balance from the server sidebar (ignores Fake Stats) and shows earned per second, minute and hour, spent and session time in a HUD card; posts a report to a Discord webhook every N minutes or with "Send Report Now"
+- Shared `Webhook` helper for the new Discord features (only discord.com webhook URLs, URLs are not shared in configs)
+
 ## Caesar Addon 1.10.0 / Caesar Client 1.9.0 (+ Mobile)
 - Caesar Panel (Client category) with "Panel Mode":
   - Integrated: Caesar modules sit in the normal panels (as before)

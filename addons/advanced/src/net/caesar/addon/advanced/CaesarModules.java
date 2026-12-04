@@ -30,6 +30,9 @@ import net.caesar.addon.advanced.modules.AmbientParticlesModule;
 import net.caesar.addon.advanced.modules.FireworkEspModule;
 import net.caesar.addon.advanced.modules.AfkSellModule;
 import net.caesar.addon.advanced.modules.CaesarPanelModule;
+import net.caesar.addon.advanced.modules.AutoOrderFillModule;
+import net.caesar.addon.advanced.modules.AfkGuardModule;
+import net.caesar.addon.advanced.modules.EarningsModule;
 
 /** Registers the modules this addon adds. */
 final class CaesarModules {
@@ -65,6 +68,9 @@ final class CaesarModules {
         ModuleRegistry.add(new FireworkEspModule());
         ModuleRegistry.add(new AfkSellModule());
         ModuleRegistry.add(new CaesarPanelModule());
+        ModuleRegistry.add(new AutoOrderFillModule());
+        ModuleRegistry.add(new AfkGuardModule());
+        ModuleRegistry.add(new EarningsModule());
         FakeStatsCommands.install();
         FlagReasons.install();
         ModuleRegistry.add(new DiscordLinkModule("caesar-discord", "Caesar Discord", "Opens the Caesar Discord invite.", CAESAR_DISCORD));
