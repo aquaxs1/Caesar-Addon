@@ -1,5 +1,12 @@
 # Changelog
 
+## Caesar Addon 1.10.0 / Caesar Client 1.9.0 (+ Mobile)
+- Caesar Panel (Client category) with "Panel Mode":
+  - Integrated: Caesar modules sit in the normal panels (as before)
+  - Split: a draggable ANUBIS | CAESAR switch in the menu flips between the Anubis and the Caesar modules
+  - Separate: the normal menu key opens the Anubis modules, the Caesar Panel module's own keybind opens the Caesar modules
+- How: `tools/anubis-1.0/PanelHook.java` routes the ClickGUI's `ModuleRegistry.inCategory/revision` (and `all` in search) through `PanelView` and calls `PanelView.frame()` after each menu frame; Classic does the same with `ClickGuiPanelMixin`
+
 ## Caesar Addon 1.9.2 / Caesar Client 1.8.2 (+ Mobile)
 - Auto Sell AFK (renamed from AFK Sell so it shows up when searching "auto") draws the sell zone on the ground (filled circle + outline, brighter while you stand in it; "Show Zone", "Zone Color")
 - AFK Sell works together with AH Sell: items set in AH Sell stay in the inventory for the Auction House ("Keep AH Sell Items"), and AFK Sell waits while AH Sell has menus open
