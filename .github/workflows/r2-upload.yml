@@ -1,6 +1,7 @@
 name: Upload standalone client to R2
 
-# Copies the standalone "Caesar Client <version>.jar" (never the Mobile jar) from a GitHub release into the R2 bucket.
+# Copies the standalone "Caesar Client <version>.jar" (never the Mobile jar) into the R2 bucket, from a push to the
+# "dist" branch (which holds only the latest standalone jar) or from a GitHub release.
 # It overwrites the jar that is already in the bucket under the same key and keeps that object's content type,
 # content disposition, cache control and custom metadata (title, description, icon), so only the file changes.
 #
@@ -9,6 +10,9 @@ name: Upload standalone client to R2
 # non-Mobile .jar already in the bucket.
 
 on:
+  push:
+    branches: [dist]
+    paths: ['*.jar']
   release:
     types: [published]
   workflow_dispatch:
@@ -33,12 +37,20 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
+      - name: Check out the dist branch
+        if: github.event_name == 'push'
+        uses: actions/checkout@v4
+        with:
+          path: dl
+
       - name: Download the standalone jar from the release
         run: |
           set -euo pipefail
           if [ -z "$BUCKET" ]; then echo "::error::Set secret or variable R2_BUCKET to the bucket name"; exit 1; fi
-          mkdir dl
-          if [ -n "$TAG" ]; then
+          mkdir -p dl
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            rm -rf dl/.git
+          elif [ -n "$TAG" ]; then
             gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D dl -p 'Caesar Client *.jar'
           else
             gh release download -R "$GITHUB_REPOSITORY" -D dl -p 'Caesar Client *.jar'
