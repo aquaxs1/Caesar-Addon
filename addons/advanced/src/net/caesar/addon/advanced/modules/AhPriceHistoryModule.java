@@ -175,6 +175,17 @@ public final class AhPriceHistoryModule extends ClientModule {
         return out;
     }
 
+    /** The usual price for one of this item from the recorded listings, or NaN when fewer than minSeen were seen. Game thread. */
+    static double usualPrice(class_1799 stack, int minSeen) {
+        AhPriceHistoryModule module = instance;
+        if (module == null || stack == null || stack.method_7960()) {
+            return Double.NaN;
+        }
+        module.load();
+        Stats stats = module.stats(key(stack));
+        return stats == null || stats.count < minSeen ? Double.NaN : stats.median;
+    }
+
     private Stats stats(String key) {
         long cutoff = System.currentTimeMillis() - (long) this.days.getInt() * DAY_MS;
         Stats cached = this.statsCache.get(key);

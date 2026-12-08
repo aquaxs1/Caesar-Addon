@@ -1,0 +1,1 @@
+{"schemaVersion":1,"id":"fixprobe","version":"1","name":"Fix Probe","environment":"client","entrypoints":{"client":["bftest.FixProbe"]},"depends":{"fabricloader":"*"}}

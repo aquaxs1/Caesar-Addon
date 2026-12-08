@@ -158,6 +158,11 @@ final class FindLog {
         } catch (Throwable ignored) {
             // alerts must never break the list
         }
+        try {
+            RtpHuntModule.offer(e);
+        } catch (Throwable ignored) {
+            // the hunt must never break the list
+        }
         String line = STAMP.format(LocalDateTime.now()) + "," + e.dimension + "," + e.cx + "," + e.cz + "," + e.x() + "," + e.z() + ","
             + e.pct + ",\"" + e.modules.replace("\"", "'") + "\",\"" + e.reasons.replace("\"", "'") + "\"\n";
         this.writer.execute(() -> {

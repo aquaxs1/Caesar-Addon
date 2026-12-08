@@ -22,7 +22,7 @@ public final class CaesarPanelModule extends ClientModule {
     private final NumberSetting switchY = this.addSetting("switch-y", new NumberSetting("Switch Y", 0.02f, 0.0f, 1.0f).step(0.001f));
 
     public CaesarPanelModule() {
-        super("caesar-panel", "Caesar Panel", "Integrated: Caesar modules in the normal panels. Split: a switch flips between Anubis and Caesar. Separate: set a keybind here to open the Caesar panel.", ModuleCategory.CLIENT);
+        super("caesar-panel", "Caesar Panel", "Right-click to change the mode. Integrated: Caesar modules in the normal panels. Split: a switch flips between Anubis and Caesar. Separate: set a keybind here to open the Caesar panel.", ModuleCategory.CLIENT);
         this.switchX.visibleWhen(() -> false);
         this.switchY.visibleWhen(() -> false);
         instance = this;
@@ -76,7 +76,42 @@ public final class CaesarPanelModule extends ClientModule {
                     ModuleChat.send(this, ModuleChat.body().warn("Could not open the Caesar panel."));
                 }
             }
-            default -> ModuleChat.send(this, ModuleChat.body().text("Set Panel Mode to Split or Separate first."));
+            default -> {
+                if (!openSettingsCard(mc, this)) {
+                    ModuleChat.send(this, ModuleChat.body().text("Right-click Caesar Panel in the menu to pick the panel mode."));
+                }
+            }
         }
+    }
+
+    /** Opens the settings card of a module in the open menu, the same as a right-click on its row. */
+    static boolean openSettingsCard(class_310 mc, ClientModule module) {
+        Object screen = mc.field_1755;
+        if (screen == null) {
+            return false;
+        }
+        try {
+            for (Class<?> c = screen.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                    if (!f.getType().getSimpleName().equals("ClickGuiRenderer")) {
+                        continue;
+                    }
+                    f.setAccessible(true);
+                    Object renderer = f.get(screen);
+                    if (renderer == null) {
+                        continue;
+                    }
+                    for (java.lang.reflect.Method m : renderer.getClass().getDeclaredMethods()) {
+                        if (m.getName().equals("openSettings") && m.getParameterCount() == 1 && m.getParameterTypes()[0].isInstance(module)) {
+                            m.setAccessible(true);
+                            m.invoke(renderer, module);
+                            return true;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 }

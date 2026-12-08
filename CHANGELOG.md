@@ -1,5 +1,22 @@
 # Changelog
 
+## Caesar Addon 2.1.6 / Caesar Client 2.1.6 (+ Mobile)
+- Auction Flipper: finds AH listings you can buy and sell again for a profit, and can flip them for you, or buy and hold until the AH pays your profit (Hold mode: Fast or Safe). No item limit, "All" button in Select Items, reads several AH pages, HUD shows what it is scanning
+- AH Watchlist: tells you when one of your items is on the AH for your price, and can buy it
+- Background Look Up: Auction Flipper and AH Watchlist check the AH every few seconds without showing it, so you keep playing
+- RTP Base Hunt: uses /rtp again and again and stops when any base-finding module (Base Finder, Base Outline, Activity Tracker, Sus Chunk, Chunk Scanner) rates a spot as a base
+- Quick Home: keys for /home and /sethome, with the home chat lines hidden
+- Bone Dropper: drops the bones out of the spawner you look at, page by page
+- Base Finder World Seed: enter the seed (or click "Use DonutSMP Seed") and Base Finder compares chunks with the untouched world (dug tunnels, rooms, builds, mined geodes, placed spawners)
+- Base Finder now also flags rotated deepslate, which only players place
+- Base Finder keeps its marks when you move out of render distance ("Keep Far Marks")
+- Custom Sky: picture skies for day and night, built in or your own PNGs from config/caesar/skies (only you see it)
+- Realistic Water: water shaded by depth, clearer shallows and more view underwater (only you see it)
+- AH Sniper Auto Price: works out Buy Below and Sell Price from the AH for you
+- Caesar Panel: a click now opens its settings
+- Config codes from Anubis (CP1:...) can be pasted into Caesar again
+- Build: `tools/anubis-1.0/build-2.1.sh` (starts from the 2.1.0 jars; the seed engine comes from `tools/anubis-1.0/seed/build-seed.sh`, sources in `addons/seed`). `tools/anubis-1.0/ProfileFix.java` puts back the Anubis words the rebrand had replaced in the share-code reader. The DonutSMP seed is filled in at build time from a private file and is not part of this repository.
+
 ## Caesar Addon 2.0.0 / Caesar Client 2.0.0 (+ Mobile)
 - Auto Order Fill (Donut Macros): runs `/order`, picks the best-paying order for your item at or above "Min Price Each", moves the items in and closes (or confirms) the delivery menu; repeats while you have at least "Min Items"
 - AFK Guard (Donut): Discord webhook alerts on low health, death, kick/disconnect (with the reason) and full inventory; optional @everyone ping, cooldown, "Send Test"

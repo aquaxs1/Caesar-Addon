@@ -3,6 +3,7 @@ package net.caesar.addon.advanced.modules;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -40,6 +41,9 @@ import net.anubis.client.module.setting.ActionSetting;
 import net.anubis.client.module.setting.BooleanSetting;
 import net.anubis.client.module.setting.ColorSetting;
 import net.anubis.client.module.setting.NumberSetting;
+import net.anubis.client.module.setting.StringSetting;
+import net.caesar.addon.advanced.seed.SeedDiff;
+import net.caesar.addon.advanced.seed.SeedEngine;
 import net.anubis.client.util.ChunkAreas;
 import net.anubis.client.util.ChunkOverlay;
 import net.anubis.client.util.LevelUtil;
@@ -70,6 +74,8 @@ import net.minecraft.class_2561;
 import net.minecraft.class_2586;
 import net.minecraft.class_2636;
 import net.minecraft.class_2680;
+import net.minecraft.class_2741;
+import net.minecraft.class_2350;
 import net.minecraft.class_2818;
 import net.minecraft.class_2826;
 import net.minecraft.class_310;
@@ -88,6 +94,12 @@ import net.minecraft.class_9848;
  * <p>Growth signs (how far kelp, amethyst, vines, bamboo, cocoa and bee nests have grown, which only
  * happens while a player keeps the area loaded) come from Anubis' own Sus Chunk Finder scan by 4ldenz,
  * run here as a private engine so its DonutSMP handling (amethyst read from light below Y 0) applies.
+ *
+ * <p>With the world seed set, the vanilla world generation is rebuilt in the background ({@link SeedEngine}) and every
+ * nearby chunk the server sent is compared with what the seed generated there: dug tunnels and rooms, placed blocks,
+ * drained or filled water and mined geodes show up, spawners that world generation never placed are flagged, chests
+ * and beds inside generated structures count less, and dug-out slime chunks hint at slime farms. Only blocks the
+ * server really sent are judged; hidden (anti-xray) space is recognised and left alone.
  */
 public final class BaseFinderModule extends ClientModule implements HudOverlayProvider {
     private static final int UNTOUCHED_DELAY = 20;
@@ -102,6 +114,7 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
     private final BooleanSetting spawners = this.addSetting("spawners", new BooleanSetting("Activated Spawners", true));
     private final BooleanSetting storage = this.addSetting("storage", new BooleanSetting("Storage & Utility", true));
     private final BooleanSetting built = this.addSetting("built", new BooleanSetting("Built Blocks", true));
+    private final BooleanSetting rotatedDeepslate = this.addSetting("rotated-deepslate", new BooleanSetting("Rotated Deepslate", true));
     private final BooleanSetting growth = this.addSetting("growth", new BooleanSetting("Growth Signs", true));
     private final NumberSetting growthSensitivity = this.addSetting("growth-sensitivity", new NumberSetting("Growth Sensitivity", 6.0f, 1.0f, 20.0f).step(1.0f));
     private final NumberSetting simDistance = this.addSetting("sim-distance", new NumberSetting("Simulation Distance", 5.0f, 2.0f, 16.0f).step(1.0f));
@@ -109,8 +122,28 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
     private final BooleanSetting sounds = this.addSetting("sounds", new BooleanSetting("Underground Sounds", true));
     private final NumberSetting soundY = this.addSetting("sound-y", new NumberSetting("Sounds Below Y", 0.0f, -64.0f, 64.0f).step(1.0f));
     private final BooleanSetting entities = this.addSetting("entities", new BooleanSetting("Frames & Stands", true));
+    private final StringSetting seedText = this.addSetting("world-seed", new StringSetting("World Seed", "").hint("seed of this world, empty = off"));
+    /** Filled in at build time from a private file; the public source never holds a seed. */
+    private static final String DONUT_SEED = "@DONUT_SEED@";
+    private final ActionSetting donutSeed = this.addSetting("donut-seed", new ActionSetting("Use DonutSMP Seed", () -> {
+        if (DONUT_SEED.isEmpty() || DONUT_SEED.startsWith("@")) {
+            ModuleChat.send(this, ModuleChat.body().warn("This build has no DonutSMP seed").text(", type it into World Seed."));
+            return;
+        }
+        this.seedText.set(DONUT_SEED);
+        ModuleChat.send(this, ModuleChat.body().good("World Seed set to DonutSMP").text(" (only right while you are on DonutSMP)."));
+    }));
+    private final BooleanSetting seedDiff = this.addSetting("seed-diff", new BooleanSetting("Seed Diff", true));
+    private final BooleanSetting geodeDiff = this.addSetting("geode-diff", new BooleanSetting("Geode Diff", true));
+    private final BooleanSetting placedSpawners = this.addSetting("placed-spawners", new BooleanSetting("Placed Spawners", true));
+    private final BooleanSetting structureFilter = this.addSetting("structure-filter", new BooleanSetting("Structure Filter", true));
+    private final BooleanSetting slimeFarms = this.addSetting("slime-farms", new BooleanSetting("Slime Farms", true));
+    private final NumberSetting seedRadius = this.addSetting("seed-radius", new NumberSetting("Seed Radius", 6.0f, 2.0f, 12.0f).step(1.0f));
+    private final NumberSetting seedThreads = this.addSetting("seed-threads", new NumberSetting("Seed Threads", 2.0f, 1.0f, 4.0f).step(1.0f));
     private final ColorSetting chunkColor = this.addSetting("chunk-color", new ColorSetting("Chunk Color", 0x55D23C3C));
     private final ColorSetting spawnerColor = this.addSetting("spawner-color", new ColorSetting("Spawner Color", 0xFFE05050));
+    private final BooleanSetting keepFar = this.addSetting("keep-far", new BooleanSetting("Keep Far Marks", true));
+    private final NumberSetting keepRange = this.addSetting("keep-range", new NumberSetting("Keep Range (chunks)", 64.0f, 8.0f, 256.0f).step(8.0f));
     private final BooleanSetting tracers = this.addSetting("tracers", new BooleanSetting("Tracers", true));
     private final BooleanSetting labels = this.addSetting("labels", new BooleanSetting("Labels", true));
     private final NumberSetting maxLabels = this.addSetting("max-labels", new NumberSetting("Max Labels", 5.0f, 1.0f, 20.0f).step(1.0f));
@@ -154,25 +187,61 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
     private boolean overworld = true;
     private int ticks;
 
+    /** Below this share of matching ground the seed is taken as wrong for this world and its results are not used. */
+    private static final int SEED_MIN_MATCH = 65;
+    private SeedEngine seedEngine;
+    /** Seed text the engine runs for, and the text as typed (applied once it stopped changing). */
+    private String seedFor = "", seedTyped = "";
+    private int seedTypedAt;
+    /** The seed matches this world (enough ground compared, Overworld): seed results count. */
+    private boolean seedTrusted;
+    /** Tick since when the match share is below the limit, or -1. */
+    private int seedBadSince = -1;
+    /** 0 = nothing said, 1 = engine ready, 2 = match result told. */
+    private int seedState;
+    private boolean seedToldTrusted;
+    /** Chunks sent to the engine (forgotten when far), waiting for their report, and changed since they were sent. */
+    private final LongOpenHashSet seedSent = new LongOpenHashSet();
+    private final LongOpenHashSet seedWaiting = new LongOpenHashSet();
+    private final LongOpenHashSet seedDirty = new LongOpenHashSet();
+    private final it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap seedChunkId = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
+    /** Blocks that changed right next to us: our own digging and building is left out of the seed diff. */
+    private final LongOpenHashSet ownEdits = new LongOpenHashSet();
+
     private static final boolean DEBUG = Boolean.getBoolean("caesar.basefinder.debug");
     private static Field delayField;
     private static boolean delayLookupDone;
 
+    /** The Base Finder of this addon, for RTP Base Hunt. */
+    static volatile BaseFinderModule instance;
+
     public BaseFinderModule() {
         super("base-finder", "Base Finder", "Scores loaded chunks by activated spawners, storage, beds, signs, frames and built blocks, and lists the likeliest bases.", ModuleCategory.BASE_RAID);
         BooleanSetting notifications = this.usesNotifications();
+        instance = this;
         this.sound.visibleWhen(notifications::get);
         this.maxY.visibleWhen(this.onlyBelow::get);
         this.maxLabels.visibleWhen(this.labels::get);
+        this.keepRange.visibleWhen(this.keepFar::get);
         this.scale.visibleWhen(this.labels::get);
         this.boxScale.visibleWhen(this.infoBox::get);
         this.boxOpacity.visibleWhen(this.infoBox::get);
         this.growthSensitivity.visibleWhen(this.growth::get);
         this.soundY.visibleWhen(this.sounds::get);
         this.simDistance.visibleWhen(this.growth::get);
+        this.seedText.privateValue();
+        java.util.function.BooleanSupplier seeded = () -> !this.seedText.get().isBlank();
+        this.seedDiff.visibleWhen(seeded);
+        this.geodeDiff.visibleWhen(seeded);
+        this.placedSpawners.visibleWhen(seeded);
+        this.structureFilter.visibleWhen(seeded);
+        this.slimeFarms.visibleWhen(seeded);
+        this.seedRadius.visibleWhen(seeded);
+        this.seedThreads.visibleWhen(seeded);
         this.addSetting("print", new ActionSetting("Print List", this::printList));
         this.addSetting("rescan", new ActionSetting("Rescan", this::rescan));
         this.addSetting("clear", new ActionSetting("Clear", this::reset));
+        this.addSetting("seed-status", new ActionSetting("Seed Status", this::seedStatus)).visibleWhen(seeded);
     }
 
     @Override
@@ -184,6 +253,13 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
     @Override
     protected void onDisable() {
         this.reset();
+        if (this.seedEngine != null) {
+            SeedEngine.stop();
+            this.seedEngine = null;
+        }
+        this.seedFor = "";
+        this.seedState = 0;
+        this.seedTrusted = false;
     }
 
     private void reset() {
@@ -204,6 +280,7 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
         this.heardWhat.clear();
         this.engine = null;
         this.trackedLevel = null;
+        this.clearSeedChunks();
     }
 
     private void rescan() {
@@ -211,6 +288,7 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
         this.queued.clear();
         this.queue.clear();
         this.blockWeights.clear();
+        this.seedDirty.addAll(this.seedSent);
     }
 
     // ---------------------------------------------------------------- scanning
@@ -224,13 +302,23 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
             return;
         }
         if (level != this.trackedLevel) {
+            String was = this.server;
             this.reset();
             this.trackedLevel = level;
             this.server = server(mc);
             this.overworld = LevelUtil.isOverworld(level);
             this.blockWeights.clear();
+            if (!this.server.equals(was)) {
+                // another server: the seed check starts over
+                if (this.seedEngine != null) {
+                    this.seedEngine.resetStats();
+                }
+                this.seedState = Math.min(this.seedState, 1);
+                this.seedToldTrusted = false;
+            }
         }
         this.ticks++;
+        this.tickSeed(mc);
         this.tickGrowth(event);
         if (this.ticks % 20 == 0) {
             this.decaySounds();
@@ -252,13 +340,22 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
         }
         this.shown.clear();
         for (long key : this.flagged.keySet()) {
-            if (LevelUtil.isLoaded(level, class_1923.method_8325(key), class_1923.method_8332(key))) {
+            if (LevelUtil.isLoaded(level, class_1923.method_8325(key), class_1923.method_8332(key)) || this.keptFar(mc, this.flagged.get(key))) {
                 this.shown.add(key);
             }
         }
     }
 
-    /** After a teleport the old hits are far away: forget everything outside the loaded area around us. */
+    /** A flagged chunk outside the loaded area that stays marked (Keep Far Marks). */
+    private boolean keptFar(class_310 mc, Find f) {
+        if (f == null || !this.keepFar.get() || mc.field_1724 == null || mc.field_1687 == null || f.dimension != mc.field_1687.method_27983()) {
+            return false;
+        }
+        int pcx = mc.field_1724.method_31477() >> 4, pcz = mc.field_1724.method_31479() >> 4;
+        return Math.max(Math.abs(f.cx - pcx), Math.abs(f.cz - pcz)) <= this.keepRange.getInt();
+    }
+
+    /** After a teleport the old hits are far away: forget everything outside the loaded area around us (flagged chunks stay with Keep Far Marks). */
     private void dropFar(class_310 mc) {
         int pcx = mc.field_1724.method_31477() >> 4, pcz = mc.field_1724.method_31479() >> 4;
         int keep = Math.max(2, mc.field_1690.method_38521()) + 2;
@@ -266,14 +363,29 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
         while (it.hasNext()) {
             var e = it.next();
             Find f = e.getValue();
-            if (Math.max(Math.abs(f.cx - pcx), Math.abs(f.cz - pcz)) > keep) {
+            if (Math.max(Math.abs(f.cx - pcx), Math.abs(f.cz - pcz)) > keep && !(this.flagged.get(e.getLongKey()) == f && this.keptFar(mc, f))) {
                 long key = e.getLongKey();
                 it.remove();
                 this.flagged.remove(key);
                 this.shown.remove(key);
             }
         }
-        this.flagged.long2ObjectEntrySet().removeIf(e -> Math.max(Math.abs(e.getValue().cx - pcx), Math.abs(e.getValue().cz - pcz)) > keep);
+        this.flagged.long2ObjectEntrySet().removeIf(e -> Math.max(Math.abs(e.getValue().cx - pcx), Math.abs(e.getValue().cz - pcz)) > keep && !this.keptFar(mc, e.getValue()));
+        if (!this.seedSent.isEmpty()) {
+            var sent = this.seedSent.iterator();
+            while (sent.hasNext()) {
+                long key = sent.nextLong();
+                if (Math.max(Math.abs(class_1923.method_8325(key) - pcx), Math.abs(class_1923.method_8332(key) - pcz)) > keep) {
+                    sent.remove();
+                    this.seedDirty.remove(key);
+                    this.seedWaiting.remove(key);
+                    this.seedChunkId.remove(key);
+                    if (this.seedEngine != null) {
+                        this.seedEngine.forget(key);
+                    }
+                }
+            }
+        }
     }
 
     private void enqueueAround(class_310 mc, class_638 level) {
@@ -314,6 +426,7 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
                 this.engineFailed(t);
             }
         }
+        this.noteSeedChange(event);
         if (this.noteLiveGrowth(event)) {
             return;
         }
@@ -340,7 +453,7 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
         if (this.spawners.get() || this.storage.get()) {
             this.scanBlockEntities(mc, chunk, find, limitY);
         }
-        if (this.built.get()) {
+        if (this.built.get() || this.rotatedDeepslate.get()) {
             this.scanBlocks(chunk, find, limitY);
         }
         if (this.entities.get()) {
@@ -348,11 +461,19 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
         }
         this.addGrowth(find, key);
         this.addSounds(find, key);
-        if (this.nearStructure(cx, cz) && find.score > find.strong) {
+        if (this.seedEngine != null && this.overworld && this.seedEngine.ready()) {
+            this.addSeed(mc, chunk, find, key, limitY);
+        }
+        if (find.seedPending) {
+            // a spawner is still being checked against the seed: look again in a second
+            this.scannedAt.put(key, this.ticks - RESCAN_TICKS + 20);
+        }
+        float keep = find.strong + find.seed;
+        if ((find.structure != null || this.nearStructure(cx, cz)) && find.score > keep) {
             // villages, trial chambers and ancient cities bring chests, beds and built blocks of their own
-            float rest = find.score - find.strong;
-            find.score = find.strong + rest * 0.2f;
-            find.why.put("near structure", 0.0f);
+            float rest = find.score - keep;
+            find.score = keep + rest * 0.2f;
+            find.why.put(find.structure != null ? "in " + structureLabel(find.structure) + " (seed)" : "near structure", 0.0f);
         }
         Find old = this.finds.get(key);
         if (find.score <= 0.0f) {
@@ -379,6 +500,270 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
         } else {
             this.flagged.remove(key);
         }
+    }
+
+    // ---------------------------------------------------------------- world seed
+
+    /** Starts, keeps or stops the seed engine for the seed in the settings; reacts to finished reports. */
+    private void tickSeed(class_310 mc) {
+        SeedEngine se = this.seedEngine();
+        if (se == null) {
+            this.seedTrusted = false;
+            return;
+        }
+        int match = se.surfaceMatchPercent();
+        boolean was = this.seedTrusted;
+        this.seedTrusted = se.ready() && this.overworld && match >= SEED_MIN_MATCH;
+        if (this.seedTrusted && !was) {
+            // the seed just proved right: chunks judged before get their seed results now
+            for (long key : this.seedSent) {
+                this.scannedAt.remove(key);
+            }
+        }
+        if (this.ticks % 5 == 0 && !this.seedWaiting.isEmpty()) {
+            // a report came in: score that chunk again right away
+            var it = this.seedWaiting.iterator();
+            while (it.hasNext()) {
+                long key = it.nextLong();
+                if (se.queued(key)) {
+                    continue;
+                }
+                it.remove();
+                this.scannedAt.remove(key);
+                if (!this.queued.contains(key)) {
+                    this.queued.add(key);
+                    this.queue.enqueue(key);
+                }
+            }
+        }
+        if (this.ticks % 20 == 0) {
+            this.seedNotices(se, match);
+        }
+    }
+
+    private SeedEngine seedEngine() {
+        String text = this.seedText.get().trim();
+        if (!text.equals(this.seedTyped)) {
+            this.seedTyped = text;
+            this.seedTypedAt = this.ticks;
+        }
+        if (text.isEmpty()) {
+            if (this.seedEngine != null) {
+                SeedEngine.stop();
+                this.seedEngine = null;
+                this.clearSeedChunks();
+            }
+            this.seedFor = "";
+            this.seedState = 0;
+            return null;
+        }
+        // wait until the seed is typed out (each new seed loads the world generation again)
+        boolean changed = !text.equals(this.seedFor);
+        if (changed && this.ticks - this.seedTypedAt < 40) {
+            return this.seedFor.isEmpty() ? null : this.seedEngine;
+        }
+        if (changed || this.seedEngine == null || this.ticks % 100 == 0) {
+            SeedEngine e = SeedEngine.get(SeedEngine.parseSeed(text), FabricLoader.getInstance().getConfigDir().resolve("caesar").resolve("seed"), this.seedThreads.getInt());
+            if (e != this.seedEngine) {
+                this.clearSeedChunks();
+                this.seedEngine = e;
+                this.seedState = 0;
+                this.seedToldTrusted = false;
+            }
+            this.seedFor = text;
+        }
+        return this.seedEngine;
+    }
+
+    /** Tells once when the seed is loaded and whether it matches this world (and again when that changes). */
+    private void seedNotices(SeedEngine se, int match) {
+        if (this.seedState == 0) {
+            if (se.ready()) {
+                this.seedState = 1;
+            } else if (se.error() != null) {
+                this.seedState = 2;
+                ModuleChat.send(this, "World Seed: " + se.error() + ". Seed checks are off.");
+            }
+            return;
+        }
+        if (!this.overworld || match < 0) {
+            return;
+        }
+        boolean trusted = match >= SEED_MIN_MATCH;
+        if (trusted) {
+            this.seedBadSince = -1;
+        } else if (this.seedBadSince < 0) {
+            this.seedBadSince = this.ticks;
+        }
+        if (this.seedState == 1 || trusted != this.seedToldTrusted) {
+            // spawn and built-up land lower the share at first: only say "no" once it stayed low for 30 s
+            if (!trusted && this.ticks - this.seedBadSince < 600) {
+                return;
+            }
+            this.seedState = 2;
+            this.seedToldTrusted = trusted;
+            ModuleChat.send(this, trusted ? "World Seed fits: " + match + "% of the ground here looks like the seed says. Seed checks are on."
+                    : "World Seed does not fit yet: only " + match + "% of the ground looks like the seed says (needs " + SEED_MIN_MATCH
+                    + "%; spawn and built-up land lower it). Seed checks are off until it fits.");
+        }
+    }
+
+    private void seedStatus() {
+        if (this.seedText.get().isBlank()) {
+            ModuleChat.send(this, "No World Seed set.");
+            return;
+        }
+        SeedEngine se = this.seedEngine;
+        if (se == null) {
+            ModuleChat.send(this, "World Seed is starting...");
+            return;
+        }
+        if (!this.overworld) {
+            ModuleChat.send(this, "Seed checks only work in the Overworld.");
+        }
+        for (String line : se.describe(SEED_MIN_MATCH)) {
+            ModuleChat.send(this, line);
+        }
+    }
+
+    private void clearSeedChunks() {
+        if (this.seedEngine != null) {
+            this.seedEngine.forgetAll();
+        }
+        this.seedSent.clear();
+        this.seedWaiting.clear();
+        this.seedDirty.clear();
+        this.seedChunkId.clear();
+        this.ownEdits.clear();
+    }
+
+    /** A block changed: the chunk's seed diff is out of date; changes right next to us are our own doing. */
+    private void noteSeedChange(BlockUpdateEvent event) {
+        if (this.seedEngine == null) {
+            return;
+        }
+        long key = class_1923.method_8331(event.pos.method_10263() >> 4, event.pos.method_10260() >> 4);
+        if (this.seedSent.contains(key)) {
+            this.seedDirty.add(key);
+        }
+        class_310 mc = class_310.method_1551();
+        if (mc.field_1724 != null) {
+            double dx = event.pos.method_10263() + 0.5 - mc.field_1724.method_23317();
+            double dy = event.pos.method_10264() + 0.5 - mc.field_1724.method_23320();
+            double dz = event.pos.method_10260() + 0.5 - mc.field_1724.method_23321();
+            if (dx * dx + dy * dy + dz * dz <= 7.0 * 7.0) {
+                if (this.ownEdits.size() >= 8192) {
+                    this.ownEdits.clear();
+                }
+                this.ownEdits.add(event.pos.method_10063());
+            }
+        }
+    }
+
+    /**
+     * Sends a nearby chunk to the seed engine when it has no (current) report and adds what the report found:
+     * dug and built differences, mined geodes, the structure the chunk lies in and dug-out slime chunks.
+     */
+    private void addSeed(class_310 mc, class_2818 chunk, Find find, long key, int limitY) {
+        SeedEngine se = this.seedEngine;
+        int pcx = mc.field_1724.method_31477() >> 4, pcz = mc.field_1724.method_31479() >> 4;
+        int dist = Math.max(Math.abs(find.cx - pcx), Math.abs(find.cz - pcz));
+        int id = System.identityHashCode(chunk);
+        if (this.seedSent.contains(key) && this.seedChunkId.get(key) != id) {
+            // the server sent the whole chunk again
+            this.seedDirty.add(key);
+        }
+        // a seed that clearly does not fit this world is not worth the work
+        boolean wrong = se.checked() >= 40 && se.surfaceMatchPercent() >= 0 && se.surfaceMatchPercent() < 40;
+        SeedDiff.Report report = se.report(key);
+        if ((report == null || this.seedDirty.contains(key)) && !wrong && !se.queued(key) && dist <= this.seedRadius.getInt()) {
+            class_2826[] copy = copySections(chunk);
+            if (copy != null) {
+                se.submit(find.cx, find.cz, copy, this.ownEditsIn(find.cx, find.cz), dist);
+                this.seedSent.add(key);
+                this.seedChunkId.put(key, id);
+                this.seedDirty.remove(key);
+                this.seedWaiting.add(key);
+            }
+        }
+        if (report == null || !this.seedTrusted) {
+            return;
+        }
+        if (this.structureFilter.get()) {
+            find.structure = report.structure();
+        }
+        for (SeedDiff.Finding f : report.findings()) {
+            boolean geode = "geode".equals(f.kind());
+            if (f.y() >= limitY || !(geode ? this.geodeDiff.get() : this.seedDiff.get())) {
+                continue;
+            }
+            find.add(f.points(), f.reason() + " (seed)");
+            if (f.strong()) {
+                find.strong += f.points();
+            } else {
+                find.seed += f.points();
+            }
+            int marks = Math.max(1, Math.min(6, Math.round(f.points())));
+            for (int i = 0; i < marks; i++) {
+                find.mark(f.x(), f.y(), f.z());
+            }
+        }
+        // slime farms are dug out of slime chunks, and players build those next to their base
+        if (this.slimeFarms.get() && report.slime() && report.dugBlocks() >= 100) {
+            float pts = 3.0f + Math.min(5.0f, report.dugBlocks() / 150.0f);
+            find.add(pts, "dug-out slime chunk (seed)");
+            find.seed += pts;
+        }
+    }
+
+    /** Copies of the chunk's sections for the background diff, or null when the chunk is not vanilla overworld height. */
+    private static class_2826[] copySections(class_2818 chunk) {
+        class_2826[] src = chunk.method_12006();
+        if (src.length != 24 || chunk.method_31607() != -64) {
+            return null;
+        }
+        class_2826[] out = new class_2826[24];
+        for (int i = 0; i < 24; i++) {
+            out[i] = src[i] == null ? null : src[i].method_61771();
+        }
+        return out;
+    }
+
+    private LongSet ownEditsIn(int cx, int cz) {
+        if (this.ownEdits.isEmpty()) {
+            return null;
+        }
+        LongOpenHashSet in = new LongOpenHashSet();
+        var it = this.ownEdits.iterator();
+        while (it.hasNext()) {
+            long p = it.nextLong();
+            if (class_2338.method_10061(p) >> 4 == cx && class_2338.method_10083(p) >> 4 == cz) {
+                in.add(p);
+            }
+        }
+        return in.isEmpty() ? null : in;
+    }
+
+    /** True/false once the seed answered whether world generation put a spawner here; null without a (trusted) seed or while it works. */
+    private Boolean naturalSpawner(class_2338 pos, Find find) {
+        if (!this.placedSpawners.get() || !this.seedTrusted || this.seedEngine == null) {
+            return null;
+        }
+        Boolean natural = this.seedEngine.naturalSpawner(pos.method_10263(), pos.method_10264(), pos.method_10260());
+        if (natural == null) {
+            find.seedPending = true;
+        }
+        return natural;
+    }
+
+    /** "village_plains" -> "village", "ruined_portal_mountain" -> "ruined portal", "trial_chambers" -> "trial chambers". */
+    private static String structureLabel(String id) {
+        for (String prefix : new String[]{"village", "ruined_portal", "ocean_ruin", "shipwreck"}) {
+            if (id.startsWith(prefix)) {
+                return prefix.replace('_', ' ');
+            }
+        }
+        return id.replace('_', ' ');
     }
 
     // ---------------------------------------------------------------- underground sounds
@@ -692,6 +1077,15 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
                     find.add(14.0f, "activated spawner");
                     find.strong += 14.0f;
                 }
+                Boolean natural = this.naturalSpawner(pos, find);
+                if (Boolean.FALSE.equals(natural)) {
+                    // world generation never put a spawner here: someone placed it
+                    find.placed.add(pos.method_10062());
+                    find.add(12.0f, "placed spawner (seed)");
+                    find.strong += 12.0f;
+                } else if (Boolean.TRUE.equals(natural)) {
+                    find.naturalSpawners++;
+                }
                 continue;
             }
             if (!this.storage.get()) {
@@ -708,10 +1102,11 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
                 find.mark(pos.method_10263(), pos.method_10264(), pos.method_10260());
             }
         }
-        // Several spawners in one chunk almost never generate naturally.
-        if (find.spawners >= 2) {
-            find.add(4.0f * (find.spawners - 1), "spawner cluster");
-            find.strong += 4.0f * (find.spawners - 1);
+        // Several spawners in one chunk almost never generate naturally (the seed knows the dungeons that do).
+        int unexplained = find.spawners - find.naturalSpawners;
+        if (unexplained >= 2) {
+            find.add(4.0f * (unexplained - 1), "spawner cluster");
+            find.strong += 4.0f * (unexplained - 1);
         }
     }
 
@@ -762,16 +1157,18 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
     private void scanBlocks(class_2818 chunk, Find find, int limitY) {
         class_2826[] sections = chunk.method_12006();
         int minY = chunk.method_31607();
+        boolean builtOn = this.built.get();
+        boolean storage = builtOn && this.storage.get();
+        boolean rotated = this.rotatedDeepslate.get();
         float builtScore = 0.0f;
-        int count = 0;
+        int count = 0, turned = 0;
         for (int i = 0; i < sections.length; i++) {
             class_2826 section = sections[i];
             int baseY = minY + i * 16;
             if (section == null || section.method_38292() || baseY >= limitY) {
                 continue;
             }
-            boolean storage = this.storage.get();
-            if (!section.method_19523(s -> this.weight(s) > 0.0f || storage && s.method_31709())) {
+            if (!section.method_19523(s -> builtOn && this.weight(s) > 0.0f || storage && s.method_31709() || rotated && rotatedDeepslate(s))) {
                 continue;
             }
             for (int y = 0; y < 16; y++) {
@@ -783,6 +1180,15 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
                         class_2680 st = section.method_12254(x, y, z);
                         if (storage && st.method_31709()) {
                             this.bareStorage(chunk, find, st, (chunk.method_12004().field_9181 << 4) + x, baseY + y, (chunk.method_12004().field_9180 << 4) + z);
+                        }
+                        if (rotated && rotatedDeepslate(st)) {
+                            if (turned++ < 64) {
+                                find.mark((chunk.method_12004().field_9181 << 4) + x, baseY + y, (chunk.method_12004().field_9180 << 4) + z);
+                            }
+                            continue;
+                        }
+                        if (!builtOn) {
+                            continue;
                         }
                         float w = this.weight(st);
                         if (w > 0.0f) {
@@ -805,6 +1211,22 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
             }
             find.add(Math.min(10.0f, builtScore), count + " built blocks");
         }
+        if (turned > 0) {
+            find.add(Math.min(8.0f, 2.0f + turned * 0.5f), turned + " rotated deepslate");
+        }
+    }
+
+    private static class_2248 deepslate, infestedDeepslate;
+
+    /** Deepslate always generates upright; lying deepslate (axis X or Z) was placed by a player. */
+    private static boolean rotatedDeepslate(class_2680 s) {
+        if (deepslate == null) {
+            deepslate = class_7923.field_41175.method_63535(net.minecraft.class_2960.method_60656("deepslate"));
+            infestedDeepslate = class_7923.field_41175.method_63535(net.minecraft.class_2960.method_60656("infested_deepslate"));
+        }
+        class_2248 b = s.method_26204();
+        return (b == deepslate || b == infestedDeepslate) && s.method_28498(class_2741.field_12496)
+                && !((class_2350.class_2351) s.method_11654(class_2741.field_12496)).method_10178();
     }
 
     /**
@@ -1004,6 +1426,46 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
 
     static final String PREFIX = "[Caesar Addon]";
 
+    /** A find as RTP Base Hunt sees it. */
+    record Hit(long key, int percent, int x, int y, int z, String reasons) {
+    }
+
+    /** Finds in the current dimension at or above the percent, strongest first. Game thread only. */
+    List<Hit> hits(int minPercent) {
+        List<Hit> out = new ArrayList<>();
+        class_310 mc = class_310.method_1551();
+        if (mc.field_1687 == null) {
+            return out;
+        }
+        class_5321<class_1937> dimension = mc.field_1687.method_27983();
+        for (var e : this.finds.long2ObjectEntrySet()) {
+            Find f = e.getValue();
+            if (f.dimension != dimension || f.score <= 0.0f) {
+                continue;
+            }
+            int p = this.percent(f);
+            if (p >= minPercent) {
+                out.add(new Hit(e.getLongKey(), p, f.x(), f.y(), f.z(), f.reasons(4)));
+            }
+        }
+        out.sort((a, b) -> Integer.compare(b.percent(), a.percent()));
+        return out;
+    }
+
+    /** Chunks still waiting for their scan or for a seed report; 0 once the loaded area is done. */
+    int waiting() {
+        int n = this.queue.size();
+        if (this.seedEngine != null && this.seedEngine.ready() && this.seedTrusted) {
+            n += this.seedWaiting.size();
+        }
+        for (Find f : this.finds.values()) {
+            if (f.seedPending) {
+                n++;
+            }
+        }
+        return n;
+    }
+
     /** Chance that this is a real base, from how far the score is above the alert score. */
     private int percent(Find find) {
         double p = 1.0 - Math.exp(-find.score / (this.alertScore.get() * 1.35));
@@ -1183,7 +1645,7 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
         Find hit = null;
         for (Find f : top) {
             class_243 at = f.center();
-            boolean spawner = !f.activated.isEmpty();
+            boolean spawner = !f.activated.isEmpty() || !f.placed.isEmpty();
             if (this.card(event.graphics, mc, eye, at, f, spawner ? spawnerAccent : accent, hx, hy)) {
                 // the nearest label is drawn last and wins
                 hit = f;
@@ -1255,7 +1717,7 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
                 cardIcon = icon("chest");
                 spawnerIcon = icon("spawner");
             }
-            g.method_51445(f.activated.isEmpty() ? cardIcon : spawnerIcon, x0 + 5, y0 + 7);
+            g.method_51445(f.activated.isEmpty() && f.placed.isEmpty() ? cardIcon : spawnerIcon, x0 + 5, y0 + 7);
         }
         g.method_51433(font, title, x0 + 26, y0 + 5, Markers.fade(CARD_TITLE, alpha), true);
         g.method_51433(font, pctText, x0 + 26 + font.method_1727(title), y0 + 5, Markers.fade(pctColor, alpha), true);
@@ -1277,10 +1739,18 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
         final class_5321<class_1937> dimension;
         final Map<String, Float> why = new LinkedHashMap<>();
         final List<class_2338> activated = new ArrayList<>();
+        /** Spawners the world seed did not generate. */
+        final List<class_2338> placed = new ArrayList<>();
         final Map<String, Integer> debug = new HashMap<>();
         float score;
         float strong;
+        /** Points from the seed diff: kept in full near structures (the diff leaves structures out itself). */
+        float seed;
+        /** Generated structure the chunk lies in (seed), or null. */
+        String structure;
         int spawners;
+        int naturalSpawners;
+        boolean seedPending;
         double sx, sy, sz;
         int marks;
         long firstSeen = System.currentTimeMillis();
@@ -1304,23 +1774,28 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
             this.marks++;
         }
 
+        /** The spot the label points at: an activated spawner, else a placed one. */
+        private class_2338 anchor() {
+            return !this.activated.isEmpty() ? this.activated.get(0) : this.placed.isEmpty() ? null : this.placed.get(0);
+        }
+
         int x() {
-            if (!this.activated.isEmpty()) {
-                return this.activated.get(0).method_10263();
+            if (this.anchor() != null) {
+                return this.anchor().method_10263();
             }
             return this.marks > 0 ? (int) Math.floor(this.sx / this.marks) : (this.cx << 4) + 8;
         }
 
         int y() {
-            if (!this.activated.isEmpty()) {
-                return this.activated.get(0).method_10264();
+            if (this.anchor() != null) {
+                return this.anchor().method_10264();
             }
             return this.marks > 0 ? (int) Math.floor(this.sy / this.marks) : 64;
         }
 
         int z() {
-            if (!this.activated.isEmpty()) {
-                return this.activated.get(0).method_10260();
+            if (this.anchor() != null) {
+                return this.anchor().method_10260();
             }
             return this.marks > 0 ? (int) Math.floor(this.sz / this.marks) : (this.cz << 4) + 8;
         }

@@ -1,0 +1,1 @@
+{"schemaVersion":1,"id":"skyprobe","version":"1","name":"Sky Probe","environment":"client","entrypoints":{"client":["bftest.SkyProbe"]},"depends":{"fabricloader":"*"}}

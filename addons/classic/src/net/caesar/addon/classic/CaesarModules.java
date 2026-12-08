@@ -33,6 +33,13 @@ import net.caesar.addon.classic.modules.CaesarPanelModule;
 import net.caesar.addon.classic.modules.AutoOrderFillModule;
 import net.caesar.addon.classic.modules.AfkGuardModule;
 import net.caesar.addon.classic.modules.EarningsModule;
+import net.caesar.addon.classic.modules.BoneDropperModule;
+import net.caesar.addon.classic.modules.QuickHomeModule;
+import net.caesar.addon.classic.modules.RtpHuntModule;
+import net.caesar.addon.classic.modules.AhWatchlistModule;
+import net.caesar.addon.classic.modules.AuctionFlipperModule;
+import net.caesar.addon.classic.modules.RealisticWaterModule;
+import net.caesar.addon.classic.modules.CustomSkyModule;
 
 /** Registers the modules this addon adds. */
 final class CaesarModules {
@@ -71,6 +78,13 @@ final class CaesarModules {
         ModuleRegistry.add(new AutoOrderFillModule());
         ModuleRegistry.add(new AfkGuardModule());
         ModuleRegistry.add(new EarningsModule());
+        ModuleRegistry.add(new BoneDropperModule());
+        ModuleRegistry.add(new QuickHomeModule());
+        ModuleRegistry.add(new RtpHuntModule());
+        ModuleRegistry.add(new AhWatchlistModule());
+        ModuleRegistry.add(new AuctionFlipperModule());
+        ModuleRegistry.add(new RealisticWaterModule());
+        ModuleRegistry.add(new CustomSkyModule());
         FakeStatsCommands.install();
         FlagReasons.install();
         ModuleRegistry.add(new DiscordLinkModule("caesar-discord", "Caesar Discord", "Opens the Caesar Discord invite.", CAESAR_DISCORD));
