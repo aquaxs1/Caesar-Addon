@@ -12,8 +12,9 @@
 - Mod Hider (was Self Destruct): one click switches every module off, closes the menu and clears chat; the Restore key brings back what was on. Nothing is deleted
 - Hide Stream (was Anti Screenshare): keeps the game window out of screen capture (Windows display affinity of this process's own window, reset when turned off)
 - Not part of 2.2.0: Fake Pay and Gambling Rigger (they fake payment proof and take items out of other players' gambling games)
-- Already in the base client and unchanged: Amethyst Bypass, Player Bypass, Netherite Finder (they live in the Anubis jar, not in the addon sources)
-- Build: `tools/anubis-1.0/build-2.2.sh` (starts from the 2.1.6 jars). The new classes compile clean against the 1.5.6 client jar and the 1.21.11 Minecraft jar; they have not been run in the game yet
+- Netherite Seed Finder: type the world seed, it rebuilds the Nether with the game's own world generation in the background and boxes every generated ancient debris (green: still there, orange: generated but your client shows something else, grey with Show Mined: air now). Warns when the seed does not match what you can see. Checked against a vanilla 1.21.11 server (seed -4172144997902289642, 220 debris in the central chunks): all 220 were predicted, 7 extra predictions; a wrong seed predicted 0 of 220. Servers that change world generation are not covered
+- Already in the base client and unchanged: Amethyst Bypass, Player Bypass (they live in the Anubis jar, not in the addon sources)
+- Build: `tools/anubis-1.0/build-2.2.sh` (starts from the 2.1.6 jars). The new classes compile clean against the 1.5.6 client jar and the 1.21.11 Minecraft jar; they have not been run in the game yet (only the Netherite prediction was run, headless, against the vanilla server above). The test jars were assembled on top of the 1.6.6 addon jars because the 2.1.6 jars are not available here
 
 ## Caesar Addon 2.1.6 / Caesar Client 2.1.6 (+ Mobile)
 - Auction Flipper: finds AH listings you can buy and sell again for a profit, and can flip them for you, or buy and hold until the AH pays your profit (Hold mode: Fast or Safe). No item limit, "All" button in Select Items, reads several AH pages, HUD shows what it is scanning

@@ -64,11 +64,11 @@ final class FeatureWorld implements StructureWorldAccess {
     FeatureWorld(SeedWorld seed) {
         this.seed = seed;
         this.biomeAccess = new BiomeAccess(this, seed.hashedSeed);
-        this.dimension = seed.registries.getOrThrow(RegistryKeys.field_41241).getOrThrow(net.minecraft.world.dimension.DimensionTypes.field_37666).comp_349();
+        this.dimension = seed.registries.getOrThrow(RegistryKeys.field_41241).getOrThrow(seed.nether ? net.minecraft.world.dimension.DimensionTypes.THE_NETHER : net.minecraft.world.dimension.DimensionTypes.OVERWORLD).comp_349();
     }
 
     BlockState terrain(int x, int y, int z) {
-        if (y < SeedWorld.MIN_Y || y >= SeedWorld.MIN_Y + SeedWorld.HEIGHT) return Blocks.field_10243.getDefaultState(); // void air
+        if (y < seed.minY || y >= seed.minY + seed.height) return Blocks.field_10243.getDefaultState(); // void air
         ProtoChunk chunk = seed.terrainCached(x >> 4, z >> 4);
         return chunk.getBlockState(new BlockPos(x, y, z));
     }
@@ -86,7 +86,7 @@ final class FeatureWorld implements StructureWorldAccess {
 
     @Override
     public boolean setBlockState(BlockPos pos, BlockState state, int flags, int maxUpdateDepth) {
-        if (pos.getY() < SeedWorld.MIN_Y || pos.getY() >= SeedWorld.MIN_Y + SeedWorld.HEIGHT) return false;
+        if (pos.getY() < seed.minY || pos.getY() >= seed.minY + seed.height) return false;
         long key = pos.asLong();
         changes.put(key, state);
         if (recording != null) recording.add(key);
@@ -134,10 +134,10 @@ final class FeatureWorld implements StructureWorldAccess {
     @Override
     public int getTopY(Heightmap.Type heightmap, int x, int z) {
         Predicate<BlockState> blocks = heightmap.getBlockPredicate();
-        for (int y = SeedWorld.MIN_Y + SeedWorld.HEIGHT - 1; y >= SeedWorld.MIN_Y; y--) {
+        for (int y = seed.minY + seed.height - 1; y >= seed.minY; y--) {
             if (blocks.test(getBlockState(new BlockPos(x, y, z)))) return y + 1;
         }
-        return SeedWorld.MIN_Y;
+        return seed.minY;
     }
 
     @Override

@@ -24,6 +24,8 @@ import net.minecraft.world.gen.feature.util.PlacedFeatureIndexer;
  */
 public final class SeedFeatures {
     static final String[] IDS = {"lake_lava_underground", "lake_lava_surface", "amethyst_geode", "monster_room", "monster_room_deep", "desert_well"};
+    /** Nether: the two ancient debris veins. Their blocks are collected in {@link Result#debris}. */
+    static final String[] NETHER_IDS = {"ore_ancient_debris_large", "ore_debris_small"};
 
     record Sim(int step, int index, PlacedFeature feature, String id) {
     }
@@ -33,7 +35,7 @@ public final class SeedFeatures {
     }
 
     /** Everything the simulated features of one chunk placed (may reach into neighbour chunks). */
-    public record Result(Long2ObjectOpenHashMap<BlockState> changes, List<Geode> geodes, List<BlockPos> spawners, LongOpenHashSet lakes) {
+    public record Result(Long2ObjectOpenHashMap<BlockState> changes, List<Geode> geodes, List<BlockPos> spawners, LongOpenHashSet lakes, LongOpenHashSet debris) {
     }
 
     private final SeedWorld world;
@@ -44,7 +46,7 @@ public final class SeedFeatures {
         List<PlacedFeatureIndexer.IndexedFeatures> indexed = PlacedFeatureIndexer.collectIndexedFeatures(List.copyOf(world.biomeSource.getBiomes()),
                 biome -> world.generator.getGenerationSettings(biome).getFeatures(), true);
         Registry<PlacedFeature> registry = world.registries.getOrThrow(RegistryKeys.PLACED_FEATURE);
-        for (String id : IDS) {
+        for (String id : world.nether ? NETHER_IDS : IDS) {
             PlacedFeature feature = registry.get(Identifier.of("minecraft", id));
             if (feature == null) continue;
             for (int step = 0; step < indexed.size(); step++) {
@@ -65,10 +67,11 @@ public final class SeedFeatures {
         FeatureWorld fw = new FeatureWorld(world);
         ChunkRandom random = new ChunkRandom(new Xoroshiro128PlusPlusRandom(RandomSeed.getSeed()));
         long population = random.setPopulationSeed(world.seed, cx << 4, cz << 4);
-        BlockPos origin = new BlockPos(cx << 4, SeedWorld.MIN_Y, cz << 4);
+        BlockPos origin = new BlockPos(cx << 4, world.minY, cz << 4);
         List<Geode> geodes = new ArrayList<>();
         List<BlockPos> spawners = new ArrayList<>();
         LongOpenHashSet lakes = new LongOpenHashSet();
+        LongOpenHashSet debris = new LongOpenHashSet();
         for (Sim sim : sims) {
             random.setDecoratorSeed(population, sim.index, sim.step);
             fw.recording = new LongArrayList();
@@ -110,11 +113,17 @@ public final class SeedFeatures {
                         }
                     }
                 }
+                case "ore_ancient_debris_large", "ore_debris_small" -> {
+                    for (long key : placed) {
+                        BlockState state = fw.changes.get(key);
+                        if (state != null && state.isOf(net.minecraft.block.Blocks.ANCIENT_DEBRIS)) debris.add(key);
+                    }
+                }
                 default -> {
                     for (long key : placed) lakes.add(key);
                 }
             }
         }
-        return new Result(fw.changes, geodes, spawners, lakes);
+        return new Result(fw.changes, geodes, spawners, lakes, debris);
     }
 }

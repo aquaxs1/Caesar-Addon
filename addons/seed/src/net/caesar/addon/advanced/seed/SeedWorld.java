@@ -72,6 +72,10 @@ public final class SeedWorld {
     public static final long[] TIMES = new long[4];
 
     public final long seed;
+    /** True for the Nether (height 0..128, nether biomes and features), false for the Overworld. */
+    public final boolean nether;
+    public final int minY;
+    public final int height;
     public final DynamicRegistryManager.Immutable registries;
     public final NoiseChunkGenerator generator;
     public final ChunkGeneratorSettings settings;
@@ -79,7 +83,7 @@ public final class SeedWorld {
     public final BiomeSource biomeSource;
     final LifecycledResourceManager resources;
     final Registry<Biome> biomeRegistry;
-    final HeightLimitView heightView = HeightLimitView.create(MIN_Y, HEIGHT);
+    final HeightLimitView heightView;
     final PalettesFactory palettes;
     final AquiferSampler.FluidLevelSampler fluidLevels;
     final BiomeAccess surfaceBiomes;
@@ -103,12 +107,17 @@ public final class SeedWorld {
     /** How many generated chunks / feature runs are kept. */
     public static int terrainCacheSize = 450;
 
-    private SeedWorld(long seed, Path workDir) {
+    private SeedWorld(long seed, Path workDir, boolean nether) {
         this.seed = seed;
+        this.nether = nether;
+        this.minY = nether ? 0 : MIN_Y;
+        this.height = nether ? 128 : HEIGHT;
+        this.heightView = HeightLimitView.create(minY, height);
         this.resources = new LifecycledResourceManagerImpl(ResourceType.field_14190, List.of(VanillaDataPackProvider.createDefaultPack()));
         this.registries = loadRegistries(resources);
-        this.generator = (NoiseChunkGenerator) registries.getOrThrow(RegistryKeys.WORLD_PRESET).getOrThrow(WorldPresets.DEFAULT)
-                .comp_349().getOverworld().orElseThrow().chunkGenerator();
+        net.minecraft.world.gen.WorldPreset preset = registries.getOrThrow(RegistryKeys.WORLD_PRESET).getOrThrow(WorldPresets.DEFAULT).comp_349();
+        this.generator = (NoiseChunkGenerator) (nether ? preset.createDimensionsRegistryHolder().getOrEmpty(net.minecraft.world.dimension.DimensionOptions.NETHER).orElseThrow()
+                : preset.getOverworld().orElseThrow()).chunkGenerator();
         this.settings = generator.getSettings().comp_349();
         this.noise = NoiseConfig.create(settings, registries.getOrThrow(RegistryKeys.NOISE_PARAMETERS), seed);
         this.biomeSource = generator.getBiomeSource();
@@ -120,8 +129,8 @@ public final class SeedWorld {
         this.fluidLevels = (x, y, z) -> y < Math.min(-54, sea) ? lava : fluid;
         long hashed = BiomeAccess.hashSeed(seed);
         this.hashedSeed = hashed;
-        this.minQuart = BiomeCoords.fromBlock(MIN_Y);
-        this.maxQuart = minQuart + BiomeCoords.fromBlock(HEIGHT) - 1;
+        this.minQuart = BiomeCoords.fromBlock(minY);
+        this.maxQuart = minQuart + BiomeCoords.fromBlock(height) - 1;
         // Surface rules read biomes from generated chunks, whose biome storage clamps the height.
         this.surfaceBiomes = new BiomeAccess((x, y, z) -> biomeSource.getBiome(x, MathHelper.clamp(y, minQuart, maxQuart), z, noise.getMultiNoiseSampler()), hashed);
         this.carverBiomes = new BiomeAccess((x, y, z) -> biomeSource.getBiome(x, y, z, noise.getMultiNoiseSampler()), hashed);
@@ -139,7 +148,12 @@ public final class SeedWorld {
 
     /** Loads the vanilla worldgen registries. Heavy (seconds): call from a background thread. */
     public static SeedWorld create(long seed, Path workDir) {
-        SeedWorld world = new SeedWorld(seed, workDir);
+        return create(seed, workDir, false);
+    }
+
+    /** Same, for the Nether when {@code nether} is true. */
+    public static SeedWorld create(long seed, Path workDir, boolean nether) {
+        SeedWorld world = new SeedWorld(seed, workDir, nether);
         world.placements.tryCalculate();
         return world;
     }

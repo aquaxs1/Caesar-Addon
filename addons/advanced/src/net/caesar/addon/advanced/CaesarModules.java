@@ -50,6 +50,7 @@ import net.caesar.addon.advanced.modules.HideStreamModule;
 import net.caesar.addon.advanced.modules.AntiEspBypassModule;
 import net.caesar.addon.advanced.modules.FakeRolesModule;
 import net.caesar.addon.advanced.modules.AutoCartModule;
+import net.caesar.addon.advanced.modules.NetheriteSeedFinderModule;
 
 /** Registers the modules this addon adds. */
 final class CaesarModules {
@@ -105,6 +106,7 @@ final class CaesarModules {
         ModuleRegistry.add(new AntiEspBypassModule());
         ModuleRegistry.add(new FakeRolesModule());
         ModuleRegistry.add(new AutoCartModule());
+        ModuleRegistry.add(new NetheriteSeedFinderModule());
         FakeStatsCommands.install();
         FlagReasons.install();
         ModuleRegistry.add(new DiscordLinkModule("caesar-discord", "Caesar Discord", "Opens the Caesar Discord invite.", CAESAR_DISCORD));
