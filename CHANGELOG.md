@@ -1,5 +1,20 @@
 # Changelog
 
+## Caesar Addon 2.2.0 / Caesar Client 2.2.0 (+ Mobile)
+- Blink: holds your movement packets and sends them in one go (Auto Send by packet count or time, box at the position the server still sees, path of the held packets)
+- BackTrack: delays other players' position updates by a few milliseconds inside a distance window, in order and without dropping anything
+- Silent Aim: the server gets a look at the target when you attack, your own camera does not turn (aim point, jitter, real rotation sent right after)
+- Reach: raises the entity interaction range of your client (range, chance per tick, sprint-only); the server still decides if a hit counts
+- Grim Glide: steers elytra pitch with the vanilla glide equations (look-ahead planner, altitude floor), only rotation, no extra packets
+- Auto Cart: follows every arrow you shoot and places a rail and a TNT minecart where it lands (hotbar needs both)
+- Anti-ESP Bypass: boxes chests, shulkers, spawners and vaults from the block entities the server already sent; "Mismatch" marks containers hidden behind a different block
+- Fake Roles: role badge in front of your own name in the tab list and on your name tag (your screen only)
+- Mod Hider (was Self Destruct): one click switches every module off, closes the menu and clears chat; the Restore key brings back what was on. Nothing is deleted
+- Hide Stream (was Anti Screenshare): keeps the game window out of screen capture (Windows display affinity of this process's own window, reset when turned off)
+- Not part of 2.2.0: Fake Pay and Gambling Rigger (they fake payment proof and take items out of other players' gambling games)
+- Already in the base client and unchanged: Amethyst Bypass, Player Bypass, Netherite Finder (they live in the Anubis jar, not in the addon sources)
+- Build: `tools/anubis-1.0/build-2.2.sh` (starts from the 2.1.6 jars). The new classes compile clean against the 1.5.6 client jar and the 1.21.11 Minecraft jar; they have not been run in the game yet
+
 ## Caesar Addon 2.1.6 / Caesar Client 2.1.6 (+ Mobile)
 - Auction Flipper: finds AH listings you can buy and sell again for a profit, and can flip them for you, or buy and hold until the AH pays your profit (Hold mode: Fast or Safe). No item limit, "All" button in Select Items, reads several AH pages, HUD shows what it is scanning
 - AH Watchlist: tells you when one of your items is on the AH for your price, and can buy it

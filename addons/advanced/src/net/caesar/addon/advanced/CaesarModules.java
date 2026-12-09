@@ -40,6 +40,16 @@ import net.caesar.addon.advanced.modules.AhWatchlistModule;
 import net.caesar.addon.advanced.modules.AuctionFlipperModule;
 import net.caesar.addon.advanced.modules.RealisticWaterModule;
 import net.caesar.addon.advanced.modules.CustomSkyModule;
+import net.caesar.addon.advanced.modules.BlinkModule;
+import net.caesar.addon.advanced.modules.BackTrackModule;
+import net.caesar.addon.advanced.modules.SilentAimModule;
+import net.caesar.addon.advanced.modules.ReachModule;
+import net.caesar.addon.advanced.modules.GrimGlideModule;
+import net.caesar.addon.advanced.modules.ModHiderModule;
+import net.caesar.addon.advanced.modules.HideStreamModule;
+import net.caesar.addon.advanced.modules.AntiEspBypassModule;
+import net.caesar.addon.advanced.modules.FakeRolesModule;
+import net.caesar.addon.advanced.modules.AutoCartModule;
 
 /** Registers the modules this addon adds. */
 final class CaesarModules {
@@ -85,6 +95,16 @@ final class CaesarModules {
         ModuleRegistry.add(new AuctionFlipperModule());
         ModuleRegistry.add(new RealisticWaterModule());
         ModuleRegistry.add(new CustomSkyModule());
+        ModuleRegistry.add(new BlinkModule());
+        ModuleRegistry.add(new BackTrackModule());
+        ModuleRegistry.add(new SilentAimModule());
+        ModuleRegistry.add(new ReachModule());
+        ModuleRegistry.add(new GrimGlideModule());
+        ModuleRegistry.add(new ModHiderModule());
+        ModuleRegistry.add(new HideStreamModule());
+        ModuleRegistry.add(new AntiEspBypassModule());
+        ModuleRegistry.add(new FakeRolesModule());
+        ModuleRegistry.add(new AutoCartModule());
         FakeStatsCommands.install();
         FlagReasons.install();
         ModuleRegistry.add(new DiscordLinkModule("caesar-discord", "Caesar Discord", "Opens the Caesar Discord invite.", CAESAR_DISCORD));
