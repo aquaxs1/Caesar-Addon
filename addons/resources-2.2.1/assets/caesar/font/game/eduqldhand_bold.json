@@ -1,0 +1,15 @@
+{
+  "providers": [
+    {
+      "type": "ttf",
+      "file": "caesar:game/eduqldhand-bold.ttf",
+      "size": 9.69,
+      "oversample": 4.0,
+      "shift": [0.0, 1.0]
+    },
+    {
+      "type": "reference",
+      "id": "minecraft:default"
+    }
+  ]
+}

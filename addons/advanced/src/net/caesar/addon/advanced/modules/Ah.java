@@ -73,8 +73,31 @@ final class Ah {
 
     /** A plain copy of the item: no custom name, enchantments or stored items. */
     static boolean plain(class_1799 stack, class_1792 item) {
-        return !stack.method_7960() && stack.method_31574(item) && !stack.method_57826(class_9334.field_49631) && !stack.method_7942()
+        return !stack.method_7960() && stack.method_31574(item) && !renamed(stack, item) && !stack.method_7942()
             && !stack.method_57826(class_9334.field_49611) && !stack.method_57826(class_9334.field_49622) && !extraGlint(stack, item);
+    }
+
+    /**
+     * Has a custom name other than the item's own. Servers like DonutSMP give AH items their normal name as a custom
+     * name (often coloured), so only a name that reads differently counts as renamed.
+     */
+    /** The last name {@link #renamed} turned down, for the Flipper's report. */
+    static volatile String lastRenamed;
+
+    static boolean renamed(class_1799 stack, class_1792 item) {
+        net.minecraft.class_2561 name = stack.method_58694(class_9334.field_49631);
+        if (name == null) {
+            return false;
+        }
+        String own = AhText.key(new class_1799(item).method_7964().getString());
+        String shown = AhText.key(name.getString());
+        // the English name from the item id (totem_of_undying -> totemofundying), for games in another language
+        String english = AhText.key(net.minecraft.class_7923.field_41178.method_10221(item).method_12832().replace('_', ' '));
+        boolean other = !shown.equals(own) && !shown.equals(english);
+        if (other) {
+            lastRenamed = name.getString();
+        }
+        return other;
     }
 
     /** Glints although the plain item does not (enchanted golden apples and nether stars always glint). */

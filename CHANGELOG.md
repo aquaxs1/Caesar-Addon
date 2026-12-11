@@ -1,5 +1,18 @@
 # Changelog
 
+## Caesar Addon 2.2.1 / Caesar Client 2.2.1 (+ Mobile)
+- Font Changer: 15 font families for chat, HUD and menus, with weight choice (fonts under their own licenses, see FONT-LICENSES.txt)
+- Anticheat Status: live ON/OFF state of the DonutSMP anticheat per region (status card, overworld beams, sound and chat alert on change)
+- Custom Totems: 97 totem styles for hand, hotbar and pop animation (client side only)
+- Wings & Crown: wings and a gold crown on your own player (client side only)
+- Capes: animated Caesar capes in 10 styles (client side only). Hidden while the 3D Character module replaces the player model
+- Jelly Blocks: placed blocks wobble in
+- Freelook Animations: smooth glide out and back for Freelook, distance and scroll zoom
+- Menu Animations: ClickGUI panels open with Bounce, Slide Up, Drop, Cascade or Side Slide
+- Credits: "SoberClient by Violet" added to the credits popup. The eight modules above are ported from SoberClient Free 1.0.0 (GPL-3.0), see addons/resources-2.2.1/NOTICE-SoberClient.md. Skin Changer was not ported: Caesar already has the same module
+- Includes the unpublished 2.1.7-2.1.9 AH fixes (DonutSMP custom names, Flipper "Nonstop", faster purchase refresh)
+- Build: `tools/anubis-1.0/build-2.2.1.sh` starts from the 2.1.9 jars (the 2.2.0 test jars were assembled on an old base and missed client patches such as KeyScan, the panel hook, the Anubis config-code strings and the new Discord link) and adds the 2.2.0 seed classes. In-game test (offline, vanilla 1.21.11 world): all new modules switch on without errors, screenshots checked for fonts, totems, wings, crown, capes, jelly blocks, freelook and menu animations
+
 ## Caesar Addon 2.2.0 / Caesar Client 2.2.0 (+ Mobile)
 - Blink: holds your movement packets and sends them in one go (Auto Send by packet count or time, box at the position the server still sees, path of the held packets)
 - BackTrack: delays other players' position updates by a few milliseconds inside a distance window, in order and without dropping anything

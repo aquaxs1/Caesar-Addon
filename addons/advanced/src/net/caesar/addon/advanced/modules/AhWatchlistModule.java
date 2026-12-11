@@ -333,7 +333,7 @@ public final class AhWatchlistModule extends ClientModule {
         long maxUnit = (long) Math.floor(w.max());
         long perListing = maxUnit * 64L;
         Predicate<class_1799> filter = s -> matches(s, w.item()) && AhPurchase.unitPrice(s) <= w.max();
-        AhPurchase purchase = m.call(() -> AhPurchase.startAny(this, w.item(), w.label(), Ah.search(w.item()), filter, amount, perListing, 3000L, limited ? left : 0L));
+        AhPurchase purchase = m.call(() -> AhPurchase.startAny(this, w.item(), w.label(), Ah.search(w.item()), filter, amount, perListing, AuctionFlipperModule.REFRESH_MS, limited ? left : 0L));
         long until = System.currentTimeMillis() + 30000L;
         try {
             while (purchase.status() == AhPurchase.Status.RUNNING && System.currentTimeMillis() < until) {

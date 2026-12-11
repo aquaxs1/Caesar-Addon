@@ -51,6 +51,14 @@ import net.caesar.addon.classic.modules.AntiEspBypassModule;
 import net.caesar.addon.classic.modules.FakeRolesModule;
 import net.caesar.addon.classic.modules.AutoCartModule;
 import net.caesar.addon.classic.modules.NetheriteSeedFinderModule;
+import net.caesar.addon.classic.modules.GameFontModule;
+import net.caesar.addon.classic.modules.AnticheatStatusModule;
+import net.caesar.addon.classic.modules.CustomTotemsModule;
+import net.caesar.addon.classic.modules.JellyBlocksModule;
+import net.caesar.addon.classic.modules.WingsCrownModule;
+import net.caesar.addon.classic.modules.CapesModule;
+import net.caesar.addon.classic.modules.FreelookAnimModule;
+import net.caesar.addon.classic.modules.MenuAnimationModule;
 
 /** Registers the modules this addon adds. */
 final class CaesarModules {
@@ -107,6 +115,14 @@ final class CaesarModules {
         ModuleRegistry.add(new FakeRolesModule());
         ModuleRegistry.add(new AutoCartModule());
         ModuleRegistry.add(new NetheriteSeedFinderModule());
+        ModuleRegistry.add(new GameFontModule());
+        ModuleRegistry.add(new AnticheatStatusModule());
+        ModuleRegistry.add(new CustomTotemsModule());
+        ModuleRegistry.add(new JellyBlocksModule());
+        ModuleRegistry.add(new WingsCrownModule());
+        ModuleRegistry.add(new CapesModule());
+        ModuleRegistry.add(new FreelookAnimModule());
+        ModuleRegistry.add(new MenuAnimationModule());
         FakeStatsCommands.install();
         FlagReasons.install();
         ModuleRegistry.add(new DiscordLinkModule("caesar-discord", "Caesar Discord", "Opens the Caesar Discord invite.", CAESAR_DISCORD));

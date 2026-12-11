@@ -49,6 +49,7 @@ public final class AuctionFlipperModule extends ClientModule implements HudOverl
     private final BooleanSetting capUsual = this.addSetting("cap-usual", new BooleanSetting("Cap At Usual Price", true));
     private final NumberSetting buyTime = this.addSetting("buy-time", new NumberSetting("Buy Time (s)", 20.0f, 5.0f, 60.0f).step(1.0f));
     private final NumberSetting repeat = this.addSetting("repeat-sec", new NumberSetting("Repeat Every (s, 0 = once)", 0.0f, 0.0f, 600.0f).step(5.0f));
+    private final BooleanSetting nonstop = this.addSetting("nonstop", new BooleanSetting("Nonstop", false));
     private final NumberSetting pages = this.addSetting("pages", new NumberSetting("Pages Per Item", 2.0f, 1.0f, 5.0f).step(1.0f));
     private final BooleanSetting background = this.addSetting("background", new BooleanSetting("Background Look Up", true));
     private final BooleanSetting allItems = this.addSetting("all-items", new BooleanSetting("All Items", false));
@@ -71,6 +72,9 @@ public final class AuctionFlipperModule extends ClientModule implements HudOverl
     private int rounds;
     private static final int MIN_LISTINGS = 3;
     private static final long MIN_REPEAT_MS = 5000L;
+    /** How soon a purchase looks at the AH again when its listing was bought by someone else. */
+    static final long REFRESH_MS = 700L;
+    private static final double FAST_SLACK = 1.05;
 
     /** Buy the first "buy" listings (items in total) and list them at sellUnit each. */
     record Plan(int buy, int items, double cost, double maxUnit, double sellUnit, double profit, double pct, double next) {
@@ -80,6 +84,7 @@ public final class AuctionFlipperModule extends ClientModule implements HudOverl
         super("auction-flipper", "Auction Flipper", "Finds AH listings you can buy and list again for a profit, and can flip them for you.", ModuleCategory.DONUT_MACROS);
         this.maxHold.visibleWhen(() -> this.mode.is("Hold"));
         this.holdBuy.visibleWhen(() -> this.mode.is("Hold"));
+        this.repeat.visibleWhen(() -> !this.nonstop.get());
         this.capUsual.visibleWhen(() -> !this.mode.is("Hold"));
         this.items.visibleWhen(() -> !this.allItems.get());
         this.boxScale.visibleWhen(this.hud::get);
@@ -227,7 +232,7 @@ public final class AuctionFlipperModule extends ClientModule implements HudOverl
         }
         Settings s = new Settings(flip, this.tax.get(), this.undercut.get(), this.minPct.get(), orZero(Ah.money(this.minProfit.get())), orZero(Ah.money(this.maxEach.get())),
             flip ? money : 0.0, this.maxBuys.getInt(), this.capUsual.get(), (long) (this.buyTime.get() * 1000.0f), mc.field_1724.method_7334() == null ? "" : mc.field_1724.method_7334().name(),
-            this.pages.getInt(), this.background.get(), this.allItems.get() || this.rounds > 0, hold, (long) (this.maxHold.get() * 3600000.0f), this.holdBuy.is("Safe"));
+            this.pages.getInt(), this.background.get(), list.size() > 20 || this.nonstop.get() && this.rounds > 0, hold, (long) (this.maxHold.get() * 3600000.0f), this.holdBuy.is("Safe"));
         if (hold) {
             this.loadHoldings();
             for (String id : this.holdings.keySet()) {
@@ -244,7 +249,10 @@ public final class AuctionFlipperModule extends ClientModule implements HudOverl
                 if (!this.isEnabled()) {
                     return;
                 }
-                if (this.repeat.getInt() <= 0) {
+                if (this.nonstop.get()) {
+                    // straight into the next round, no wait
+                    this.nextRunAt = System.currentTimeMillis() + 300L;
+                } else if (this.repeat.getInt() <= 0) {
                     this.setEnabled(false);
                 } else {
                     this.nextRunAt = System.currentTimeMillis() + Math.max(MIN_REPEAT_MS, this.repeat.getInt() * 1000L);
@@ -289,6 +297,9 @@ public final class AuctionFlipperModule extends ClientModule implements HudOverl
                 }
             }
             if (all == null) {
+                if (!s.quiet()) {
+                    m.run(() -> ModuleChat.send(this, ModuleChat.body().name(label).text(": could not read the AH (a menu of yours was open), skipped.")));
+                }
                 continue;
             }
             checked++;
@@ -313,6 +324,10 @@ public final class AuctionFlipperModule extends ClientModule implements HudOverl
                 m.run(Menus::closeScreen);
             }
             if (s.hold()) {
+                if (listings.isEmpty() && !s.quiet()) {
+                    // nothing Hold could buy or price against: say why
+                    this.report(m, label, all.size(), listings, null, usual, enchanted, named, own);
+                }
                 double paid = this.hold(m, item, label, listings, usual, s, budgetLeft, mine);
                 budgetLeft -= paid;
                 if (paid > 0.0) {
@@ -358,9 +373,9 @@ public final class AuctionFlipperModule extends ClientModule implements HudOverl
         if (list.size() > 5) {
             int n = checked, f = found;
             m.run(() -> ModuleChat.send(this, ModuleChat.body().text("Checked ").value(n).text(n == 1 ? " item" : " items").text(", ")
-                .value(f).text(f == 1 ? " flip" : " flips").text(" worth it." + (this.repeat.getInt() > 0 ? " Looking again in " + Math.max(5, this.repeat.getInt()) + " s." : ""))));
+                .value(f).text(f == 1 ? " flip" : " flips").text(" worth it." + (this.nonstop.get() ? "" : this.repeat.getInt() > 0 ? " Looking again in " + Math.max(5, this.repeat.getInt()) + " s." : ""))));
         }
-        if (s.flip()) {
+        if (s.flip() && (flips > 0 || !this.nonstop.get())) {
             int done = flips;
             m.run(() -> ModuleChat.send(this, ModuleChat.body().text("Round done: ").value(done).text(done == 1 ? " flip" : " flips").text(", spent ")
                 .value(AhText.money(this.spent)).text(", listed ").value(AhText.money(this.listedValue)).text(", sold ").value(AhText.money(this.sold)).text(" so far.")));
@@ -452,7 +467,8 @@ public final class AuctionFlipperModule extends ClientModule implements HudOverl
                         left.add(enchanted + " enchanted");
                     }
                     if (named > 0) {
-                        left.add(named + " renamed or with contents");
+                        String example = Ah.lastRenamed;
+                        left.add(named + " renamed or with contents" + (example == null ? "" : " (e.g. \"" + example + "\")"));
                     }
                     if (own > 0) {
                         left.add(own + " your own");
@@ -667,13 +683,15 @@ public final class AuctionFlipperModule extends ClientModule implements HudOverl
             m.waitFor(() -> !Ah.playerMenuOpen(), 60000L);
         }
         this.hudNow = "Buying";
-        double top = maxUnit;
+        // Fast: busy items (totems) are often gone before the click lands, so the next ones up to 5 % dearer are fine too
+        double slack = s.onlyBelowUsual() ? 1.0 : FAST_SLACK;
+        double top = s.maxEach() > 0.0 ? Math.min(maxUnit * slack, Math.max(maxUnit, s.maxEach())) : maxUnit * slack;
         String ignKey = AhText.key(s.ign());
         Predicate<class_1799> filter = st -> Ah.plain(st, item) && !ownListing(st, ignKey) && AhPurchase.unitPrice(st) <= top + 0.5;
-        long perListing = (long) Math.ceil(maxUnit * 64.0);
-        long cap = (long) Math.ceil(cost * 1.01) + 1L;
+        long perListing = (long) Math.ceil(top * 64.0);
+        long cap = (long) Math.ceil(cost * slack * 1.01) + 1L;
         int want = items;
-        AhPurchase purchase = m.call(() -> AhPurchase.startAny(this, item, label, Ah.search(item), filter, want, perListing, 3000L, cap));
+        AhPurchase purchase = m.call(() -> AhPurchase.startAny(this, item, label, Ah.search(item), filter, want, perListing, REFRESH_MS, cap));
         long until = System.currentTimeMillis() + s.buyMs();
         try {
             while (purchase.status() == AhPurchase.Status.RUNNING && System.currentTimeMillis() < until) {
@@ -762,7 +780,7 @@ public final class AuctionFlipperModule extends ClientModule implements HudOverl
         Predicate<class_1799> filter = st -> Ah.plain(st, item) && !ownListing(st, ignKey) && AhPurchase.unitPrice(st) <= maxUnit + 0.5;
         long perListing = (long) Math.ceil(maxUnit * 64.0);
         long cap = (long) Math.ceil(plan.cost() * 1.01) + 1L;
-        AhPurchase purchase = m.call(() -> AhPurchase.startAny(this, item, label, Ah.search(item), filter, plan.items(), perListing, 3000L, cap));
+        AhPurchase purchase = m.call(() -> AhPurchase.startAny(this, item, label, Ah.search(item), filter, plan.items(), perListing, REFRESH_MS, cap));
         long until = System.currentTimeMillis() + s.buyMs();
         try {
             while (purchase.status() == AhPurchase.Status.RUNNING && System.currentTimeMillis() < until) {
