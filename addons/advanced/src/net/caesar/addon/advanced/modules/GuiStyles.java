@@ -745,7 +745,7 @@ public final class GuiStyles {
         return (abgr & 0x00FFFFFF) | (al << 24);
     }
 
-    static int lerp(int a, int b, float t) {
+    public static int lerp(int a, int b, float t) {
         t = Math.max(0, Math.min(1, t));
         int r = 0;
         for (int sh = 0; sh < 32; sh += 8) {
