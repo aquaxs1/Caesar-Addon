@@ -8,7 +8,7 @@ discord.gg/soberclient). Caesar is GPL-3.0 as well, so the code is used under th
 | Font Changer (`GameFontModule`, `GameFontMixin`) | "Game Font" option of the Click GUI, `TextRendererMixin` | Own module, Consolas left out |
 | Anticheat Status (`AnticheatStatusModule`) | Anti Cheat module, `AcOffFeed`, `AcStatusCard` | Caesar HUD card, beams drawn with Caesar's world quads |
 | Custom Totems (`CustomTotemsModule`, `TotemModelMixin`) | Custom Totems module, `ItemModelManagerMixin`, totem textures and models | Style picker as a Caesar mode setting |
-| Freelook Animations (`FreelookAnimModule`, `FreelookAnimMixin`, `FreelookScrollMixin`) | Freelook module (glide in/out, scroll zoom, smoothness) | Works on top of Caesar's own Freelook |
+| Freelook Animations (`FreelookAnim`, `FreelookAnimMixin`, `FreelookScrollMixin`) | Freelook module (glide in/out, scroll zoom, smoothness) | Since 2.2.2 built into Caesar's own Freelook module as extra settings |
 | Menu Animations (`MenuAnimationModule`, `MenuAnimationMixin`) | Panel open animation curves (`WheelMenuAnim`, `PanelScreen`) | Rebuilt for Caesar's ImGui menu |
 | Wings & Crown (`WingsCrownModule`, `AccessoryMesh`, `AccessoryLayer`) | Custom Accessories module, `AccessoryMesh`, `AccessoryFeature` | Gold/red Caesar colours |
 | Capes (`CapesModule`, `CapeTexture`) | Capes module, `CapeTexture` | Caesar eagle, wordmark and laurel artwork instead of the Sober logo |

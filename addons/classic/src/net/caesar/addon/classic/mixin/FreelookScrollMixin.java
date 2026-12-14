@@ -1,6 +1,6 @@
 package net.caesar.addon.classic.mixin;
 
-import net.caesar.addon.classic.modules.FreelookAnimModule;
+import net.caesar.addon.classic.modules.FreelookAnim;
 import net.minecraft.class_310;
 import net.minecraft.class_312;
 import org.spongepowered.asm.mixin.Mixin;
@@ -14,7 +14,7 @@ public abstract class FreelookScrollMixin {
     @Inject(method = "method_1598", at = @At("HEAD"), cancellable = true, require = 0)
     private void caesar$freelookScroll(long window, double horizontal, double vertical, CallbackInfo ci) {
         class_310 mc = class_310.method_1551();
-        if (mc.field_1755 == null && mc.field_1724 != null && FreelookAnimModule.scroll(vertical)) {
+        if (mc.field_1755 == null && mc.field_1724 != null && FreelookAnim.scroll(vertical)) {
             ci.cancel();
         }
     }
