@@ -22,18 +22,31 @@ MIXIN="$LIBS/sponge-mixin-0.17.2+mixin.0.8.7.jar:$LIBS/mixinextras-common-0.5.0-
 ASM=$(ls /opt/gradle-*/lib/asm-9.7.1.jar | head -1); ASM="$ASM:${ASM%asm-9.7.1.jar}asm-tree-9.7.1.jar"
 RES=$REPO/addons/resources-2.2.1
 RES2=$REPO/addons/resources-2.2.2
-CREDITS=${CREDITS:-"Lyrics Cord by polishtraps85"}
+CREDITS=${CREDITS:-"Lyrics Cord by polishtraps85
+MCEF Modern by DimasKama"}
 # build-2.2.sh list + the 2.2.1 modules
 FILES="CaesarModules modules/SniperAutoPrice modules/ItemPickerAll modules/CaesarPanelModule modules/HiddenMenus modules/FindLog modules/BaseFinderModule modules/AhPriceHistoryModule modules/Ah modules/Macro modules/Menus modules/BoneDropperModule modules/QuickHomeModule modules/RtpHuntModule modules/AhWatchlistModule modules/AuctionFlipperModule modules/SkyPainter modules/CustomSkyModule modules/RealisticWaterModule modules/BlinkModule modules/BackTrackModule modules/SilentAimModule modules/ReachModule modules/GrimGlideModule modules/ModHiderModule modules/HideStreamModule modules/AntiEspBypassModule modules/FakeRolesModule modules/AutoCartModule modules/NetheriteSeedFinderModule"
-FILES="$FILES modules/GameFontModule modules/AnticheatStatusModule modules/CustomTotemsModule modules/JellyBlocksModule modules/WingsCrownModule modules/CapesModule modules/CapeTexture modules/AccessoryMesh modules/AccessoryLayer modules/FreelookAnim modules/MenuAnimationModule modules/GuiStyleModule modules/GuiStyles modules/SettingPreviews modules/PerformanceModeModule modules/PerformanceTitleButton modules/AutoMineModule modules/AreaMinerExtras modules/EmotesModule"
+FILES="$FILES modules/GameFontModule modules/AnticheatStatusModule modules/CustomTotemsModule modules/JellyBlocksModule modules/WingsCrownModule modules/CapesModule modules/CapeTexture modules/AccessoryMesh modules/AccessoryLayer modules/FreelookAnim modules/MenuAnimationModule modules/GuiStyleModule modules/GuiStyles modules/SettingPreviews modules/PerformanceModeModule modules/PerformanceTitleButton modules/AutoMineModule modules/AreaMinerExtras modules/EmotesModule modules/BrowserModule modules/BrowserScreen"
 MIXINS="HiddenMenuMixin AhSniperAutoPriceMixin ItemPickerAllMixin StringListLimitMixin CustomSkyMixin CustomSkyFogMixin RealisticWaterRendererMixin RealisticWaterBiomeMixin RealisticWaterFogMixin ReachMixin FakeRolesNameMixin FakeRolesTabMixin"
-MIXINS="$MIXINS GameFontMixin TotemModelMixin AccessoryLayerMixin FreelookAnimMixin FreelookScrollMixin MenuAnimationMixin GuiStyleMixin SettingPreviewMixin PerformanceModeMixin PerformanceTitleMixin EmotePoseMixin"
+MIXINS="$MIXINS GameFontMixin TotemModelMixin AccessoryLayerMixin FreelookAnimMixin FreelookScrollMixin MenuAnimationMixin GuiStyleMixin SettingPreviewMixin PerformanceModeMixin PerformanceTitleMixin EmotePoseMixin ChatCaptureMixin BrowserHudMixin"
 
 rm -rf "$W"; mkdir -p "$W"; cd "$W"
 MCCP="$MC/client-intermediary.jar:$(ls $MC/lib/*.jar | tr '\n' ':')$MC/fabric-loader-0.18.2.jar"
 mkdir -p nested && (cd nested && unzip -q -o "$PREV_CLIENT" 'META-INF/jars/*')
 NESTED=$(ls nested/META-INF/jars/*.jar | sed "s#^#$W/#" | tr '\n' ':')
-CP="$MCCP:$NESTED$MIXIN"
+# MCEF Modern (LGPL-2.1, by DimasKama): the in-game browser's Chromium library, nested into the standalone client only.
+# Its "fabric-api" dependency is dropped (Caesar bundles the Fabric API modules it uses); see NOTICE-MCEF.md.
+MCEF_URL=https://cdn.modrinth.com/data/YJFfu5pH/versions/NfheQM6w/mcef-modern-0.3.3%2Bmc1.21.11.jcef146.0.10.jar
+MCEF_SHA1=b858ac0e6ca436a72018dfc061900db23e9645ec
+MCEF_JAR=${MCEF_JAR:-/tmp/w/mcef-modern-0.3.3.jar}
+[ -f "$MCEF_JAR" ] || curl -sL -o "$MCEF_JAR" "$MCEF_URL"
+echo "$MCEF_SHA1  $MCEF_JAR" | sha1sum -c --quiet
+mkdir -p mcef/x && (cd mcef/x && unzip -q -o "$MCEF_JAR")
+python3 -c "
+import json,sys; p=sys.argv[1]; j=json.load(open(p)); j['depends'].pop('fabric-api',None); json.dump(j,open(p,'w'),indent=2)" mcef/x/fabric.mod.json
+(cd mcef/x && zip -qrX ../mcef-modern-0.3.3-caesar.jar .)
+MCEFCP="$MCEF_JAR:$(ls mcef/x/META-INF/jars/*.jar | sed "s#^#$W/#" | tr '\n' ':')"
+CP="$MCCP:$NESTED$MIXIN:$MCEFCP"
 
 swap() { python3 -c "
 import sys,os
@@ -70,6 +83,11 @@ stale cc/full; cp -r cc/cls/. cc/full/; resources cc/full
 mixjson cc/full/caesar-modules.mixins.json $MIXINS
 credits cc/full/net/caesar/client/gui/mainmenu/CreditsPopup.class
 sed -i -E "s/\"version\": \"[0-9.]+\+mc1.21.11\"/\"version\": \"$V+mc1.21.11\"/" cc/full/fabric.mod.json
+cp mcef/mcef-modern-0.3.3-caesar.jar cc/full/META-INF/jars/
+python3 -c "
+import json,sys; p=sys.argv[1]; j=json.load(open(p)); e={'file':'META-INF/jars/mcef-modern-0.3.3-caesar.jar'}
+j.setdefault('jars',[]); j['jars']=[x for x in j['jars'] if 'mcef' not in x['file']]+[e]; json.dump(j,open(p,'w'),indent=2)" cc/full/fabric.mod.json
+cp $RES2/NOTICE-MCEF.md cc/full/ 2>/dev/null || true
 jarup cc/full "$OUT/Caesar Client $V.jar"
 
 # mobile
