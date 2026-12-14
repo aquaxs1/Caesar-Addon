@@ -141,6 +141,11 @@ final class CapeTexture {
       return image;
    }
 
+   /** Still picture of a cape's back for the style picker. */
+   static BufferedImage preview(CapesModule.Style style) {
+      return face(style, 100, 160, 0.0);
+   }
+
    private static BufferedImage face(CapesModule.Style style, int w, int h, double t) {
       BufferedImage img = new BufferedImage(w, h, 2);
       Graphics2D g = img.createGraphics();

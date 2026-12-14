@@ -20,7 +20,7 @@ public final class CapesModule extends ClientModule {
     private static volatile CapesModule instance;
     private static boolean broken;
 
-    private final ModeSetting style = this.addSetting("style", new ModeSetting("Style", Style.CaesarShine.label, Style.labels()));
+    final ModeSetting style = this.addSetting("style", new ModeSetting("Style", Style.CaesarShine.label, Style.labels()));
     private final BooleanSetting effects = this.addSetting("effects", new BooleanSetting("Effects", true));
     private final BooleanSetting alwaysShow = this.addSetting("always-show", new BooleanSetting("Always Show", true));
 

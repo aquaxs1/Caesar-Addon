@@ -14,7 +14,7 @@ import net.minecraft.class_2960;
 public final class CustomTotemsModule extends ClientModule {
     private static final class_2960 VANILLA = class_2960.method_60656("totem_of_undying");
     /** Texture id, then the name shown in the menu. */
-    private static final String[][] STYLES = {
+    static final String[][] STYLES = {
         {"shadow", "Shadow"},
         {"frost_ghost", "Frost Ghost"},
         {"xkisses_pink_blue", "Xkisses Pink Blue"},
@@ -115,7 +115,7 @@ public final class CustomTotemsModule extends ClientModule {
     };
     private static volatile CustomTotemsModule instance;
 
-    private final ModeSetting style = this.addSetting("style", new ModeSetting("Style", STYLES[0][1], titles()));
+    final ModeSetting style = this.addSetting("style", new ModeSetting("Style", STYLES[0][1], titles()));
     private String cachedTitle;
     private class_2960 cachedModel;
 
