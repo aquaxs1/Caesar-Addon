@@ -25,9 +25,9 @@ RES2=$REPO/addons/resources-2.2.2
 CREDITS=${CREDITS:-}
 # build-2.2.sh list + the 2.2.1 modules
 FILES="CaesarModules modules/SniperAutoPrice modules/ItemPickerAll modules/CaesarPanelModule modules/HiddenMenus modules/FindLog modules/BaseFinderModule modules/AhPriceHistoryModule modules/Ah modules/Macro modules/Menus modules/BoneDropperModule modules/QuickHomeModule modules/RtpHuntModule modules/AhWatchlistModule modules/AuctionFlipperModule modules/SkyPainter modules/CustomSkyModule modules/RealisticWaterModule modules/BlinkModule modules/BackTrackModule modules/SilentAimModule modules/ReachModule modules/GrimGlideModule modules/ModHiderModule modules/HideStreamModule modules/AntiEspBypassModule modules/FakeRolesModule modules/AutoCartModule modules/NetheriteSeedFinderModule"
-FILES="$FILES modules/GameFontModule modules/AnticheatStatusModule modules/CustomTotemsModule modules/JellyBlocksModule modules/WingsCrownModule modules/CapesModule modules/CapeTexture modules/AccessoryMesh modules/AccessoryLayer modules/FreelookAnim modules/MenuAnimationModule"
+FILES="$FILES modules/GameFontModule modules/AnticheatStatusModule modules/CustomTotemsModule modules/JellyBlocksModule modules/WingsCrownModule modules/CapesModule modules/CapeTexture modules/AccessoryMesh modules/AccessoryLayer modules/FreelookAnim modules/MenuAnimationModule modules/GuiStyleModule modules/GuiStyles"
 MIXINS="HiddenMenuMixin AhSniperAutoPriceMixin ItemPickerAllMixin StringListLimitMixin CustomSkyMixin CustomSkyFogMixin RealisticWaterRendererMixin RealisticWaterBiomeMixin RealisticWaterFogMixin ReachMixin FakeRolesNameMixin FakeRolesTabMixin"
-MIXINS="$MIXINS GameFontMixin TotemModelMixin AccessoryLayerMixin FreelookAnimMixin FreelookScrollMixin MenuAnimationMixin"
+MIXINS="$MIXINS GameFontMixin TotemModelMixin AccessoryLayerMixin FreelookAnimMixin FreelookScrollMixin MenuAnimationMixin GuiStyleMixin"
 
 rm -rf "$W"; mkdir -p "$W"; cd "$W"
 MCCP="$MC/client-intermediary.jar:$(ls $MC/lib/*.jar | tr '\n' ':')$MC/fabric-loader-0.18.2.jar"
@@ -53,7 +53,7 @@ sources() { # $1 = addon name (advanced/classic), $2 = target dir; anubis names 
   local P=$REPO/addons/$1/src/net/caesar/addon/$1
   mkdir -p $2/modules $2/mixin
   for f in $FILES; do sed -e 's/net\.anubis\.client\./net.caesar.client./g' -e "s/@DONUT_SEED@/$DONUT/" $P/$f.java > $2/$f.java; done
-  for m in $MIXINS; do sed 's/net\.anubis\.client\./net.caesar.client./g' $P/mixin/$m.java > $2/mixin/$m.java; done
+  for m in $MIXINS; do sed -e 's/net\.anubis\.client\./net.caesar.client./g' -e 's#net/anubis/client/#net/caesar/client/#g' $P/mixin/$m.java > $2/mixin/$m.java; done
 }
 resources() { cp -r $RES/assets/. $1/assets/; cp $RES/FONT-LICENSES.txt $RES/NOTICE-SoberClient.md $1/
   [ -d $RES2/assets ] && cp -r $RES2/assets/. $1/assets/; for n in $RES2/NOTICE-*.md; do [ -f "$n" ] && cp "$n" $1/; done; true; }

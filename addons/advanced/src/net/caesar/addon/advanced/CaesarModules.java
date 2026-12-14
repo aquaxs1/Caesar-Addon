@@ -58,6 +58,7 @@ import net.caesar.addon.advanced.modules.JellyBlocksModule;
 import net.caesar.addon.advanced.modules.WingsCrownModule;
 import net.caesar.addon.advanced.modules.CapesModule;
 import net.caesar.addon.advanced.modules.FreelookAnim;
+import net.caesar.addon.advanced.modules.GuiStyleModule;
 import net.caesar.addon.advanced.modules.MenuAnimationModule;
 
 /** Registers the modules this addon adds. */
@@ -122,6 +123,7 @@ final class CaesarModules {
         ModuleRegistry.add(new WingsCrownModule());
         ModuleRegistry.add(new CapesModule());
         FreelookAnim.attach();
+        ModuleRegistry.add(new GuiStyleModule());
         ModuleRegistry.add(new MenuAnimationModule());
         FakeStatsCommands.install();
         FlagReasons.install();
