@@ -7,6 +7,7 @@ import java.util.function.Consumer;
 import net.anubis.client.module.ClientModule;
 import net.anubis.client.module.ModuleCategory;
 import net.anubis.client.module.setting.BooleanSetting;
+import net.anubis.client.module.setting.ModeSetting;
 import net.anubis.client.module.setting.ColorSetting;
 import net.anubis.client.module.setting.NumberSetting;
 import net.minecraft.class_10055;
@@ -35,12 +36,14 @@ public final class WingsCrownModule extends ClientModule {
     private final NumberSetting wingSize = this.addSetting("wing-size", new NumberSetting("Wing Size (%)", 100.0f, 60.0f, 140.0f).step(5.0f));
     private final BooleanSetting animate = this.addSetting("wing-animation", new BooleanSetting("Wing Animation", true));
     private final BooleanSetting crown = this.addSetting("crown", new BooleanSetting("Crown", true));
+    private final ModeSetting crownStyle = this.addSetting("crown-style", new ModeSetting("Crown Style", "Caesar", "Caesar", "Royal", "Halo"));
     private final ColorSetting crownColor = this.addSetting("crown-color", new ColorSetting("Crown Color", 0xFFE6B84A));
     private final ColorSetting gemColor = this.addSetting("gem-color", new ColorSetting("Gem Color", 0xFFD4373F));
 
     private final AccessoryMesh mesh = new AccessoryMesh();
     private final Map<Integer, Baked[]> wingCache = new HashMap<>();
     private Baked crownMesh;
+    private String bakedStyle;
     private float bakedSize = -1.0f;
     private int bakedAccent, crownAccent, crownMetal;
 
@@ -49,6 +52,7 @@ public final class WingsCrownModule extends ClientModule {
         this.wingSize.visibleWhen(this.wings::get);
         this.animate.visibleWhen(this.wings::get);
         this.crownColor.visibleWhen(this.crown::get);
+        this.crownStyle.visibleWhen(this.crown::get);
         instance = this;
     }
 
@@ -98,10 +102,18 @@ public final class WingsCrownModule extends ClientModule {
         }
         if (module.crown.get()) {
             int metal = 0xFF000000 | module.crownColor.rgb();
-            if (module.crownMesh == null || module.crownAccent != accent || module.crownMetal != metal) {
-                module.crownMesh = Baked.of(new AccessoryMesh(), m -> m.crown(new Matrix4f(), accent, metal));
+            String style = module.crownStyle.get();
+            if (module.crownMesh == null || module.crownAccent != accent || module.crownMetal != metal || !style.equals(module.bakedStyle)) {
+                float[] tris = "Royal".equals(style) ? AccessoryMesh.load("models/hats/crown.bin") : "Halo".equals(style) ? AccessoryMesh.load("models/hats/halo.bin") : null;
+                if (tris != null) {
+                    boolean halo = "Halo".equals(style);
+                    module.crownMesh = Baked.of(new AccessoryMesh(), m -> m.triangles(tris, metal, halo));
+                } else {
+                    module.crownMesh = Baked.of(new AccessoryMesh(), m -> m.crown(new Matrix4f(), accent, metal));
+                }
                 module.crownAccent = accent;
                 module.crownMetal = metal;
+                module.bakedStyle = style;
             }
             matrices.method_22903();
             model.field_3398.method_22703(matrices);

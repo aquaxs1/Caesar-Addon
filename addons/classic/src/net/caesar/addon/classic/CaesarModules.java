@@ -62,6 +62,7 @@ import net.caesar.addon.classic.modules.GuiStyleModule;
 import net.caesar.addon.classic.modules.PerformanceModeModule;
 import net.caesar.addon.classic.modules.AutoMineModule;
 import net.caesar.addon.classic.modules.AreaMinerExtras;
+import net.caesar.addon.classic.modules.EmotesModule;
 import net.caesar.addon.classic.modules.MenuAnimationModule;
 
 /** Registers the modules this addon adds. */
@@ -130,6 +131,7 @@ final class CaesarModules {
         ModuleRegistry.add(new PerformanceModeModule());
         ModuleRegistry.add(new AutoMineModule());
         AreaMinerExtras.attach();
+        ModuleRegistry.add(new EmotesModule());
         ModuleRegistry.add(new MenuAnimationModule());
         FakeStatsCommands.install();
         FlagReasons.install();

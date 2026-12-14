@@ -133,4 +133,50 @@ final class AccessoryMesh {
       Matrix4f gem = new Matrix4f(m).translate(0.0F, (top + bottom) / 2.0F, -r - t - 0.2F).rotateZ((float) (Math.PI / 4));
       this.box(gem, -1.15F, -1.15F, -0.4F, 1.15F, 1.15F, 0.4F, accent, true);
    }
+
+   /**
+    * Adds a triangle mesh in the NLM1 layout (per triangle: three xyz corners, then the face normal, then two unused
+    * floats; y up, head centre at the origin, pixel units), turned into head space (y down). Each triangle goes in as
+    * a quad with its last corner doubled.
+    */
+   public void triangles(float[] data, int color, boolean bright) {
+      int tris = data.length / 14;
+      this.ensure(tris);
+      for (int t = 0; t < tris; t++) {
+         int o = t * 14;
+         for (int k = 0; k < 4; k++) {
+            int v = Math.min(k, 2);
+            this.positions[this.quads * 12 + k * 3] = data[o + v * 3];
+            this.positions[this.quads * 12 + k * 3 + 1] = -4.0F - data[o + v * 3 + 1];
+            this.positions[this.quads * 12 + k * 3 + 2] = data[o + v * 3 + 2];
+         }
+         this.normals[this.quads * 3] = data[o + 9];
+         this.normals[this.quads * 3 + 1] = -data[o + 10];
+         this.normals[this.quads * 3 + 2] = data[o + 11];
+         this.colors[this.quads] = color;
+         this.glow[this.quads] = bright;
+         this.quads++;
+      }
+   }
+
+   /** Reads an NLM1 mesh from the jar ("models/hats/crown.bin"); null when it is missing or broken. */
+   public static float[] load(String path) {
+      try (java.io.InputStream in = AccessoryMesh.class.getResourceAsStream("/assets/caesar/" + path)) {
+         if (in == null) {
+            return null;
+         }
+         java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(in.readAllBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+         if (b.getInt() != 0x314D4C4E) {
+            return null;
+         }
+         int tris = b.getInt();
+         float[] out = new float[tris * 14];
+         for (int i = 0; i < out.length; i++) {
+            out[i] = b.getFloat();
+         }
+         return out;
+      } catch (Exception e) {
+         return null;
+      }
+   }
 }
