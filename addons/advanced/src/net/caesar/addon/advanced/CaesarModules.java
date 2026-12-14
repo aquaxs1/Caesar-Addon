@@ -60,6 +60,8 @@ import net.caesar.addon.advanced.modules.CapesModule;
 import net.caesar.addon.advanced.modules.FreelookAnim;
 import net.caesar.addon.advanced.modules.GuiStyleModule;
 import net.caesar.addon.advanced.modules.PerformanceModeModule;
+import net.caesar.addon.advanced.modules.AutoMineModule;
+import net.caesar.addon.advanced.modules.AreaMinerExtras;
 import net.caesar.addon.advanced.modules.MenuAnimationModule;
 
 /** Registers the modules this addon adds. */
@@ -126,6 +128,8 @@ final class CaesarModules {
         FreelookAnim.attach();
         ModuleRegistry.add(new GuiStyleModule());
         ModuleRegistry.add(new PerformanceModeModule());
+        ModuleRegistry.add(new AutoMineModule());
+        AreaMinerExtras.attach();
         ModuleRegistry.add(new MenuAnimationModule());
         FakeStatsCommands.install();
         FlagReasons.install();
