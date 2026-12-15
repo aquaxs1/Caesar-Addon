@@ -147,7 +147,7 @@ public final class CustomSkyModule extends ClientModule {
     }
 
     /** The Atmosphere settings, drawn in the Custom Sky card right under Sky Type. */
-    public void renderAtmosphereSettings(net.caesar.addon.advanced.mixin.ClickGuiInvoker g, float x, float w) {
+    public void renderAtmosphereSettings(GuiCalls g, float x, float w) {
         AtmosphereModule atm = atmosphere();
         if (atm == null || !this.skyType.is(ATMOSPHERE)) {
             return;
@@ -155,7 +155,7 @@ public final class CustomSkyModule extends ClientModule {
         for (net.anubis.client.module.setting.Setting st : atm.settings()) {
             if (st.isVisible()) {
                 imgui.ImGui.pushID("atmosphere_" + st.id());
-                g.caesar$renderSetting(atm, st, x, w);
+                g.renderSetting(atm, st, x, w);
                 imgui.ImGui.popID();
             }
         }

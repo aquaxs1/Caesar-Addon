@@ -32,7 +32,7 @@ public final class SettingPreviews {
             CapesModule capes = ModuleRegistry.get(CapesModule.class);
             CustomSkyModule sky = ModuleRegistry.get(CustomSkyModule.class);
             if (sky != null && setting == sky.skyType()) {
-                sky.renderAtmosphereSettings((net.caesar.addon.advanced.mixin.ClickGuiInvoker) renderer, x, w);
+                sky.renderAtmosphereSettings(new GuiCalls(renderer), x, w);
             } else if (totems != null && setting == totems.style) {
                 String[] ids = new String[CustomTotemsModule.STYLES.length], names = new String[ids.length];
                 for (int i = 0; i < ids.length; i++) {

@@ -10,7 +10,6 @@ import net.anubis.client.event.impl.TickEvent;
 import net.anubis.client.module.ClientModule;
 import net.anubis.client.module.ModuleRegistry;
 import net.anubis.client.module.setting.Setting;
-import net.caesar.addon.advanced.mixin.ClickGuiInvoker;
 
 /**
  * The "Settings" and "Browser" tabs of the menu dock (the tabs themselves are added to the client's Tab enum at build
@@ -127,17 +126,17 @@ public final class SettingsTab {
                 b.onClick();
             }
         } else if ("SETTINGS".equals(tab)) {
-            render((ClickGuiInvoker) renderer);
+            render(new GuiCalls(renderer));
         }
     }
 
-    private static void render(ClickGuiInvoker g) {
-        float[] card = g.caesar$beginCard("##caesar_settings_card", 1.0f, 1.0f);
+    private static void render(GuiCalls g) {
+        float[] card = g.beginCard("##caesar_settings_card", 1.0f, 1.0f);
         try {
             float w = card[0], h = card[1], top = card[2];
             float u = Math.max(0.75f, ImGui.getIO().getDisplaySizeY() / 720.0f);
             float pad = 24 * u, head = 32 * u;
-            ClickGuiInvoker.caesar$title("Settings", pad, top + head * 0.5f, false);
+            g.title("Settings", pad, top + head * 0.5f);
             float bodyY = top + head + 8 * u;
             ImGui.setCursorPos(0, bodyY);
             if (ImGui.beginChild("##caesar_settings_body", w, Math.max(1, h - bodyY - 10 * u), false, 24)) {
@@ -152,18 +151,18 @@ public final class SettingsTab {
             }
             ImGui.endChild();
         } finally {
-            g.caesar$endCard();
+            g.endCard();
         }
     }
 
-    private static void section(ClickGuiInvoker g, String title, ClientModule toggle, ClientModule settings, float x, float w) {
+    private static void section(GuiCalls g, String title, ClientModule toggle, ClientModule settings, float x, float w) {
         if (settings == null && toggle == null) {
             return;
         }
-        g.caesar$sectionLabel(title, x);
+        g.sectionLabel(title, x);
         if (toggle != null) {
             ImGui.pushID("toggle_" + toggle.id());
-            g.caesar$moduleToggle(toggle, x, w);
+            g.moduleToggle(toggle, x, w);
             ImGui.popID();
         }
         if (settings != null) {
@@ -171,15 +170,15 @@ public final class SettingsTab {
         }
     }
 
-    private static void performance(ClickGuiInvoker g, float x, float w) {
+    private static void performance(GuiCalls g, float x, float w) {
         ClientModule mode = byId("performance-mode"), core = byId("performance");
         if (mode == null && core == null) {
             return;
         }
-        g.caesar$sectionLabel("Performance", x);
+        g.sectionLabel("Performance", x);
         if (mode != null) {
             ImGui.pushID("toggle_performance");
-            g.caesar$moduleToggle(mode, x, w);
+            g.moduleToggle(mode, x, w);
             ImGui.popID();
             rows(g, mode.settings(), x, w, "set_performance_mode");
         }
@@ -188,22 +187,22 @@ public final class SettingsTab {
         }
     }
 
-    private static void rows(ClickGuiInvoker g, List<Setting> settings, float x, float w, String id) {
+    private static void rows(GuiCalls g, List<Setting> settings, float x, float w, String id) {
         List<Setting> shown = new ArrayList<>(settings);
         if (shown.isEmpty()) {
             return;
         }
         ImGui.pushID(id);
-        g.caesar$settingRows(x, w, shown.toArray(new Setting[0]));
+        g.settingRows(x, w, shown.toArray(new Setting[0]));
         ImGui.popID();
     }
 
-    private static void discord(ClickGuiInvoker g, float x, float w, float u) {
+    private static void discord(GuiCalls g, float x, float w, float u) {
         ClientModule link = byId("caesar-discord");
         if (link == null) {
             return;
         }
-        g.caesar$sectionLabel("Discord", x);
+        g.sectionLabel("Discord", x);
         float y = ImGui.getCursorPosY() + 6 * u, bh = 40 * u;
         ImGui.setCursorPos(x, y);
         ImGui.pushStyleVar(imgui.flag.ImGuiStyleVar.FrameRounding, 10 * u);

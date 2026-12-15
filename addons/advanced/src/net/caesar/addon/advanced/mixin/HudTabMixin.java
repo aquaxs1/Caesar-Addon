@@ -1,5 +1,6 @@
 package net.caesar.addon.advanced.mixin;
 
+import net.caesar.addon.advanced.modules.GuiCalls;
 import java.lang.reflect.Constructor;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,10 +26,10 @@ public abstract class HudTabMixin {
     private void caesar$hudSwitch(float x, float w, CallbackInfo ci) {
         ClientModule hud = SettingsTab.available() ? SettingsTab.byId("hud") : null;
         if (hud != null) {
-            ClickGuiInvoker g = (ClickGuiInvoker) this;
-            g.caesar$sectionLabel("HUD", x);
+            GuiCalls g = new GuiCalls(this);
+            g.sectionLabel("HUD", x);
             imgui.ImGui.pushID("caesar_hud_toggle");
-            g.caesar$moduleToggle(hud, x, w);
+            g.moduleToggle(hud, x, w);
             imgui.ImGui.popID();
         }
     }
@@ -42,13 +43,13 @@ public abstract class HudTabMixin {
         if (m == null) {
             return;
         }
-        ClickGuiInvoker g = (ClickGuiInvoker) this;
+        GuiCalls g = new GuiCalls(this);
         imgui.ImGui.pushID("caesar_el_" + id);
-        g.caesar$sectionLabel("Module", x);
-        g.caesar$moduleToggle(m, x, w);
+        g.sectionLabel("Module", x);
+        g.moduleToggle(m, x, w);
         if (!m.settings().isEmpty()) {
-            g.caesar$sectionLabel("Settings", x);
-            g.caesar$settingRows(x, w, m.settings().toArray(new Setting[0]));
+            g.sectionLabel("Settings", x);
+            g.settingRows(x, w, m.settings().toArray(new Setting[0]));
         }
         imgui.ImGui.popID();
     }
