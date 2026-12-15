@@ -14,6 +14,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class SettingPreviewMixin {
     @Inject(method = "renderSetting", at = @At("RETURN"), require = 0)
     private void caesar$preview(ClientModule module, Setting setting, float x, float w, CallbackInfo ci) {
-        SettingPreviews.after(module, setting, x, w);
+        SettingPreviews.after(this, module, setting, x, w);
     }
 }

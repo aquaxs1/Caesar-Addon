@@ -9,6 +9,7 @@ import net.anubis.client.module.ClientModule;
 import net.anubis.client.module.ModuleCategory;
 import net.anubis.client.module.ModuleRegistry;
 import net.caesar.addon.advanced.modules.CaesarPanelModule;
+import net.caesar.addon.advanced.modules.SettingsTab;
 
 /**
  * Splits the ClickGUI into an Anubis panel and a Caesar panel. The ClickGUI calls inCategory/all/revision/frame here
@@ -46,12 +47,16 @@ public final class PanelView {
     }
 
     private static List<ClientModule> filter(List<ClientModule> in) {
-        if (mode() == CaesarPanelModule.INTEGRATED) {
+        boolean tabs = SettingsTab.available();
+        if (mode() == CaesarPanelModule.INTEGRATED && !tabs) {
             return in;
         }
         List<ClientModule> out = new ArrayList<>(in.size());
         for (ClientModule m : in) {
-            if (m instanceof CaesarPanelModule || isCaesar(m) == caesarView) {
+            if (tabs && SettingsTab.movedOut(m)) {
+                continue;
+            }
+            if (mode() == CaesarPanelModule.INTEGRATED || m instanceof CaesarPanelModule || isCaesar(m) == caesarView) {
                 out.add(m);
             }
         }

@@ -94,6 +94,31 @@ public final class GuiStyles {
         }
     }
 
+    /** Dock icons for the Settings and Browser tabs; false for the client's own tabs. Colours are ImGui ABGR. */
+    public static boolean dockIcon(ImDrawList dl, String tab, float cx, float cy, float r, int color, int accent) {
+        float t = Math.max(1.2f, r * 0.16f);
+        if ("SETTINGS".equals(tab)) {
+            int teeth = 8;
+            for (int i = 0; i < teeth; i++) {
+                double a = Math.PI * 2 * i / teeth;
+                float ox = (float) Math.cos(a), oy = (float) Math.sin(a);
+                dl.addLine(cx + ox * r * 0.62f, cy + oy * r * 0.62f, cx + ox * r * 0.98f, cy + oy * r * 0.98f, color, t * 1.6f);
+            }
+            dl.addCircle(cx, cy, r * 0.66f, color, 20, t);
+            dl.addCircleFilled(cx, cy, r * 0.26f, accent, 14);
+            return true;
+        }
+        if ("BROWSER".equals(tab)) {
+            dl.addCircle(cx, cy, r * 0.92f, color, 24, t);
+            dl.addLine(cx - r * 0.92f, cy, cx + r * 0.92f, cy, color, t);
+            dl.addBezierCubic(cx, cy - r * 0.92f, cx - r * 0.55f, cy - r * 0.45f, cx - r * 0.55f, cy + r * 0.45f, cx, cy + r * 0.92f, color, t);
+            dl.addBezierCubic(cx, cy - r * 0.92f, cx + r * 0.55f, cy - r * 0.45f, cx + r * 0.55f, cy + r * 0.45f, cx, cy + r * 0.92f, color, t);
+            dl.addLine(cx, cy - r * 0.92f, cx, cy + r * 0.92f, accent, t);
+            return true;
+        }
+        return false;
+    }
+
     // ---- backgrounds ----
 
     private static void background(float sw, float sh, float alpha) {

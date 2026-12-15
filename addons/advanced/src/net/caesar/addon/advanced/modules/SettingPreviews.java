@@ -11,6 +11,7 @@ import javax.imageio.ImageIO;
 import net.anubis.client.gui.GuiPalette;
 import net.anubis.client.gui.ThemeImages;
 import net.anubis.client.module.ClientModule;
+import net.anubis.client.module.ModuleRegistry;
 import net.anubis.client.module.setting.ModeSetting;
 import net.anubis.client.module.setting.Setting;
 
@@ -25,16 +26,21 @@ public final class SettingPreviews {
     private SettingPreviews() {
     }
 
-    public static void after(ClientModule module, Setting setting, float x, float w) {
+    public static void after(Object renderer, ClientModule module, Setting setting, float x, float w) {
         try {
-            if (module instanceof CustomTotemsModule totems && setting == totems.style) {
+            CustomTotemsModule totems = ModuleRegistry.get(CustomTotemsModule.class);
+            CapesModule capes = ModuleRegistry.get(CapesModule.class);
+            CustomSkyModule sky = ModuleRegistry.get(CustomSkyModule.class);
+            if (sky != null && setting == sky.skyType()) {
+                sky.renderAtmosphereSettings((net.caesar.addon.advanced.mixin.ClickGuiInvoker) renderer, x, w);
+            } else if (totems != null && setting == totems.style) {
                 String[] ids = new String[CustomTotemsModule.STYLES.length], names = new String[ids.length];
                 for (int i = 0; i < ids.length; i++) {
                     ids[i] = "totem:" + CustomTotemsModule.STYLES[i][0];
                     names[i] = CustomTotemsModule.STYLES[i][1];
                 }
                 grid(totems.style, ids, names, x, w, 42, 42);
-            } else if (module instanceof CapesModule capes && setting == capes.style) {
+            } else if (capes != null && setting == capes.style) {
                 CapesModule.Style[] all = CapesModule.Style.values();
                 String[] ids = new String[all.length], names = new String[all.length];
                 for (int i = 0; i < all.length; i++) {

@@ -30,6 +30,12 @@ public final class CapesModule extends ClientModule {
     }
 
     /** Called by AccessoryLayerMixin after the player's render state was filled. */
+    /** The cape stays visible on top of a 3D Character. */
+    public static boolean showsOnCharacter() {
+        CapesModule module = instance;
+        return module != null && module.isEnabled();
+    }
+
     public static void apply(class_11890 entity, class_10055 state) {
         CapesModule module = instance;
         if (module == null || !module.isEnabled() || entity != class_310.method_1551().field_1724) {

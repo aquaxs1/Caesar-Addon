@@ -23,12 +23,14 @@ ASM=$(ls /opt/gradle-*/lib/asm-9.7.1.jar | head -1); ASM="$ASM:${ASM%asm-9.7.1.j
 RES=$REPO/addons/resources-2.2.1
 RES2=$REPO/addons/resources-2.2.2
 CREDITS=${CREDITS:-"Lyrics Cord by polishtraps85
-MCEF Modern by DimasKama"}
+MCEF Modern by DimasKama
+Robot model by Quaternius (CC0)
+Aiko model by pixiv Inc. (VRM Public License)"}
 # build-2.2.sh list + the 2.2.1 modules
 FILES="CaesarModules modules/SniperAutoPrice modules/ItemPickerAll modules/CaesarPanelModule modules/HiddenMenus modules/FindLog modules/BaseFinderModule modules/AhPriceHistoryModule modules/Ah modules/Macro modules/Menus modules/BoneDropperModule modules/QuickHomeModule modules/RtpHuntModule modules/AhWatchlistModule modules/AuctionFlipperModule modules/SkyPainter modules/CustomSkyModule modules/RealisticWaterModule modules/BlinkModule modules/BackTrackModule modules/SilentAimModule modules/ReachModule modules/GrimGlideModule modules/ModHiderModule modules/HideStreamModule modules/AntiEspBypassModule modules/FakeRolesModule modules/AutoCartModule modules/NetheriteSeedFinderModule"
-FILES="$FILES modules/GameFontModule modules/AnticheatStatusModule modules/CustomTotemsModule modules/JellyBlocksModule modules/WingsCrownModule modules/CapesModule modules/CapeTexture modules/AccessoryMesh modules/AccessoryLayer modules/FreelookAnim modules/MenuAnimationModule modules/GuiStyleModule modules/GuiStyles modules/SettingPreviews modules/PerformanceModeModule modules/PerformanceTitleButton modules/AutoMineModule modules/AreaMinerExtras modules/EmotesModule modules/BrowserModule modules/BrowserScreen"
+FILES="$FILES modules/GameFontModule modules/AnticheatStatusModule modules/CustomTotemsModule modules/JellyBlocksModule modules/WingsCrownModule modules/CapesModule modules/CapeTexture modules/AccessoryMesh modules/AccessoryLayer modules/FreelookAnim modules/MenuAnimationModule modules/GuiStyleModule modules/GuiStyles modules/SettingPreviews modules/PerformanceModeModule modules/PerformanceTitleButton modules/AutoMineModule modules/AreaMinerExtras modules/EmotesModule modules/BrowserModule modules/BrowserScreen modules/SettingsTab PanelView modules/FireworkEspModule modules/BundledCharacters"
 MIXINS="HiddenMenuMixin AhSniperAutoPriceMixin ItemPickerAllMixin StringListLimitMixin CustomSkyMixin CustomSkyFogMixin RealisticWaterRendererMixin RealisticWaterBiomeMixin RealisticWaterFogMixin ReachMixin FakeRolesNameMixin FakeRolesTabMixin"
-MIXINS="$MIXINS GameFontMixin TotemModelMixin AccessoryLayerMixin FreelookAnimMixin FreelookScrollMixin MenuAnimationMixin GuiStyleMixin SettingPreviewMixin PerformanceModeMixin PerformanceTitleMixin EmotePoseMixin ChatCaptureMixin BrowserHudMixin"
+MIXINS="$MIXINS GameFontMixin TotemModelMixin AccessoryLayerMixin FreelookAnimMixin FreelookScrollMixin MenuAnimationMixin GuiStyleMixin SettingPreviewMixin PerformanceModeMixin PerformanceTitleMixin EmotePoseMixin ChatCaptureMixin BrowserHudMixin ClickGuiInvoker HudTabMixin PerformanceDockMixin DisplayInvoker BlockDisplayInvoker JellyHideMixin CapeOnCharacterMixin"
 
 rm -rf "$W"; mkdir -p "$W"; cd "$W"
 MCCP="$MC/client-intermediary.jar:$(ls $MC/lib/*.jar | tr '\n' ':')$MC/fabric-loader-0.18.2.jar"
@@ -68,20 +70,25 @@ sources() { # $1 = addon name (advanced/classic), $2 = target dir; anubis names 
   for f in $FILES; do sed -e 's/net\.anubis\.client\./net.caesar.client./g' -e "s/@DONUT_SEED@/$DONUT/" $P/$f.java > $2/$f.java; done
   for m in $MIXINS; do sed -e 's/net\.anubis\.client\./net.caesar.client./g' -e 's#net/anubis/client/#net/caesar/client/#g' $P/mixin/$m.java > $2/mixin/$m.java; done
 }
+chars() { mkdir -p $1/assets/caesar-addon/characters; cp $RES2/characters/*.glb $1/assets/caesar-addon/characters/; cp $RES2/NOTICE-Characters.md $1/; }
 resources() { cp -r $RES/assets/. $1/assets/; cp $RES/FONT-LICENSES.txt $RES/NOTICE-SoberClient.md $1/
   [ -d $RES2/assets ] && cp -r $RES2/assets/. $1/assets/; for n in $RES2/NOTICE-*.md; do [ -f "$n" ] && cp "$n" $1/; done; true; }
 stale() { find "$1" -name 'FreelookAnimModule*.class' -delete; }
 credits() { mkdir -p cf; [ -f cf/CreditsFix.class ] || javac -nowarn -cp "$ASM" -d cf $TL/CreditsFix.java
   for f in "$@"; do [ -f "$f" ] || continue; while IFS= read -r c; do [ -n "$c" ] && java -cp "cf:$ASM" CreditsFix "$f" "$c"; done <<< "$CREDITS"; done; true; }
+# Settings and Browser tabs in the menu dock (Caesar Client only; the Anubis addons keep the client's own dock)
+tabs() { mkdir -p tf; [ -f tf/TabFix.class ] || javac -nowarn -cp "$ASM" -d tf $TL/TabFix.java
+  java -cp "tf:$ASM" TabFix "$1/net/caesar/client/gui/ClickGuiRenderer\$Tab.class" "${@:2}"; }
 jarup() { rm -f "$2"; (cd "$1" && zip ${3:-} -qrX -D "$2" META-INF/MANIFEST.MF . -x 'META-INF/MANIFEST.MF'); }
 
 # standalone client
 mkdir -p cc/full cc/cls; (cd cc/full && unzip -q "$PREV_CLIENT" && unzip -oq "$SEED_CLIENT" 'net/caesar/addon/advanced/seed/*')
 sources advanced cc/src
 javac --release 21 -nowarn -proc:none -encoding UTF-8 -cp "cc/full:$CP" -d cc/cls $(find cc/src -name '*.java')
-stale cc/full; cp -r cc/cls/. cc/full/; resources cc/full
+stale cc/full; cp -r cc/cls/. cc/full/; resources cc/full; chars cc/full
 mixjson cc/full/caesar-modules.mixins.json $MIXINS
 credits cc/full/net/caesar/client/gui/mainmenu/CreditsPopup.class
+tabs cc/full
 sed -i -E "s/\"version\": \"[0-9.]+\+mc1.21.11\"/\"version\": \"$V+mc1.21.11\"/" cc/full/fabric.mod.json
 cp mcef/mcef-modern-0.3.3-caesar.jar cc/full/META-INF/jars/
 python3 -c "
@@ -93,9 +100,10 @@ jarup cc/full "$OUT/Caesar Client $V.jar"
 # mobile
 # (MobKeys is already in the Mobile jar; none of the recompiled classes is one it patches)
 mkdir -p mob; (cd mob && unzip -q "$PREV_MOBILE" && unzip -oq "$SEED_CLIENT" 'net/caesar/addon/advanced/seed/*')
-stale mob; cp -r cc/cls/. mob/; resources mob
+stale mob; cp -r cc/cls/. mob/; resources mob; chars mob
 mixjson mob/caesar-modules.mixins.json $MIXINS
 credits mob/net/caesar/client/gui/mainmenu/CreditsPopup.class
+tabs mob MODULES:Modules HUD:HUD THEME:Theme SETTINGS:Settings CONFIG:Config FRIENDS:Friends
 sed -i -E "s/\"version\": \"[0-9.]+\+mc1.21.11\"/\"version\": \"$V+mc1.21.11\"/" mob/fabric.mod.json
 jarup mob "$OUT/Caesar Client $V Mobile.jar" -9
 

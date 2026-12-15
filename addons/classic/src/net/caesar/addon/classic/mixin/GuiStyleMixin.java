@@ -2,7 +2,10 @@ package net.caesar.addon.classic.mixin;
 
 import net.anubis.client.gui.ClickGuiRenderer;
 import net.anubis.client.module.ClientModule;
+import imgui.ImDrawList;
 import net.caesar.addon.classic.modules.GuiStyles;
+import net.caesar.addon.classic.modules.SettingsTab;
+import org.spongepowered.asm.mixin.injection.Coerce;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -25,9 +28,18 @@ public abstract class GuiStyleMixin {
 
     @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/anubis/client/gui/ClickGuiRenderer;renderDock(FF)V"), require = 0)
     private void caesar$behindCard(CallbackInfo ci) {
+        SettingsTab.frame(this);
         if (this.settingsModule != null) {
             GuiStyles.renderer(ClickGuiRenderer.class);
             GuiStyles.behindCard(this, this.settingsModule);
+        }
+    }
+
+    /** Icons for the tabs the build adds to the dock (a gear for Settings, a globe for Browser). */
+    @Inject(method = "drawDockIcon", at = @At("HEAD"), cancellable = true, require = 0)
+    private static void caesar$dockIcon(ImDrawList dl, @Coerce Object tab, float cx, float cy, float r, int color, int accent, CallbackInfo ci) {
+        if (GuiStyles.dockIcon(dl, ((Enum<?>) tab).name(), cx, cy, r, color, accent)) {
+            ci.cancel();
         }
     }
 }

@@ -29,7 +29,7 @@ import org.lwjgl.glfw.GLFW;
  * settings, or let Auto Emotes play one after a kill, a totem pop or when you join. Only you see it (it is drawn on
  * your own model, nothing is sent to the server). The poses are Caesar's own.
  */
-public final class EmotesModule extends ClientModule {
+public final class EmotesModule extends ClientModule implements net.anubis.client.module.HudOverlayProvider {
     static final String[] EMOTES = {"Wave", "Clap", "Dance", "Cheer", "Salute", "Bow", "Facepalm", "Zombie"};
     private static final float[] LENGTH = {3.0f, 3.0f, 5.0f, 3.0f, 2.5f, 2.5f, 2.5f, 3.0f};
     private static volatile EmotesModule instance;
@@ -189,6 +189,128 @@ public final class EmotesModule extends ClientModule {
         }
     }
 
+    private long overlayFrame;
+    private final float[] grow = new float[EMOTES.length];
+
+    @Override
+    public boolean isHudOverlayEnabled() {
+        return this.wheelOpen;
+    }
+
+    /** The wheel in the style of a weapon wheel: a ring of segments, the hovered one lit and pushed out. */
+    @Override
+    public void renderHudOverlay(imgui.ImDrawList dl, float sw, float sh) {
+        class_310 mc = class_310.method_1551();
+        if (!this.wheelOpen || mc.field_1755 != null) {
+            return;
+        }
+        this.overlayFrame = System.nanoTime();
+        double[] px = new double[1], py = new double[1];
+        GLFW.glfwGetCursorPos(mc.method_22683().method_4490(), px, py);
+        float k = sw / Math.max(1, mc.method_22683().method_4480());
+        float cx = sw / 2, cy = sh / 2;
+        float mx = (float) px[0] * k - cx, my = (float) py[0] * k - cy;
+        int n = EMOTES.length;
+        float u = Math.max(0.75f, sh / 720.0f);
+        float inner = 70 * u, outer = 175 * u, gap = 0.035f;
+        this.hovered = -1;
+        if (mx * mx + my * my > (inner * 0.45f) * (inner * 0.45f)) {
+            double a = Math.atan2(my, mx) + Math.PI / 2 + Math.PI / n;
+            this.hovered = (int) Math.floor(((a % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI / n));
+        }
+        float dt = Math.min(0.1f, imgui.ImGui.getIO().getDeltaTime());
+        dl.addRectFilled(0, 0, sw, sh, 0x66000000);
+        dl.addCircleFilled(cx, cy, outer + 26 * u, 0x40000000, 64);
+        int accent = net.anubis.client.gui.GuiPalette.accent() | 0xFF000000;
+        for (int i = 0; i < n; i++) {
+            boolean sel = i == this.hovered;
+            this.grow[i] += ((sel ? 1.0f : 0.0f) - this.grow[i]) * Math.min(1.0f, dt * 14.0f);
+            float g = this.grow[i];
+            float a0 = (float) (-Math.PI / 2 + (i - 0.5) * 2 * Math.PI / n) + gap, a1 = (float) (-Math.PI / 2 + (i + 0.5) * 2 * Math.PI / n) - gap;
+            float push = 10 * u * g, ro = outer + 8 * u * g;
+            float mid = (a0 + a1) / 2, ox = (float) Math.cos(mid) * push, oy = (float) Math.sin(mid) * push;
+            int fill = GuiStyles.lerp(0xD0181414, GuiStyles.lerp(0xD0181414, accent & 0xE0FFFFFF, 0.85f), g);
+            int steps = 16;
+            for (int j = 0; j < steps; j++) {
+                float b0 = a0 + (a1 - a0) * j / steps, b1 = a0 + (a1 - a0) * (j + 1) / steps;
+                float c0 = (float) Math.cos(b0), s0 = (float) Math.sin(b0), c1 = (float) Math.cos(b1), s1 = (float) Math.sin(b1);
+                dl.addQuadFilled(cx + ox + c0 * ro, cy + oy + s0 * ro, cx + ox + c1 * ro, cy + oy + s1 * ro,
+                    cx + ox + c1 * inner, cy + oy + s1 * inner, cx + ox + c0 * inner, cy + oy + s0 * inner, fill);
+            }
+            dl.pathClear();
+            dl.pathArcTo(cx + ox, cy + oy, ro, a0, a1, 24);
+            dl.pathArcTo(cx + ox, cy + oy, inner, a1, a0, 12);
+            dl.pathStroke(sel ? 0xFFFFFFFF : 0x40FFFFFF, imgui.flag.ImDrawFlags.Closed, sel ? 2.0f * u : 1.0f);
+            if (g > 0.02f) {
+                dl.pathClear();
+                dl.pathArcTo(cx + ox, cy + oy, ro + 5 * u, a0, a1, 24);
+                dl.pathStroke(GuiStyles.lerp(0x00FFFFFF, accent, g), 0, 3 * u);
+            }
+            float lr = (inner + ro) / 2;
+            float lx = cx + ox + (float) Math.cos(mid) * lr, ly = cy + oy + (float) Math.sin(mid) * lr;
+            icon(dl, i, lx, ly - 7 * u, 9 * u, sel ? 0xFFFFFFFF : 0xFFCFC8C8);
+            String name = EMOTES[i];
+            float tw = imgui.ImGui.calcTextSizeX(name);
+            dl.addText(lx - tw / 2, ly + 6 * u, sel ? 0xFFFFFFFF : 0xFFB8B0B0, name);
+        }
+        dl.addCircleFilled(cx, cy, inner - 8 * u, 0xE0100C0D, 48);
+        dl.addCircle(cx, cy, inner - 8 * u, 0x50FFFFFF, 48, 1.0f);
+        String title = this.hovered >= 0 ? EMOTES[this.hovered] : "Emotes";
+        String hint = this.hovered >= 0 ? "Release to play" : "Move the mouse";
+        float tw = imgui.ImGui.calcTextSizeX(title), hw = imgui.ImGui.calcTextSizeX(hint), fh = imgui.ImGui.getFontSize();
+        dl.addText(cx - tw / 2, cy - fh, 0xFFFFFFFF, title);
+        dl.addText(cx - hw / 2, cy + 2 * u, 0xFF9C9494, hint);
+    }
+
+    /** Small line icons for the emotes. */
+    private static void icon(imgui.ImDrawList dl, int i, float x, float y, float r, int c) {
+        float t = Math.max(1.2f, r * 0.18f);
+        switch (i) {
+            case 0 -> { // wave: raised hand
+                dl.addRect(x - r * 0.45f, y - r * 0.1f, x + r * 0.45f, y + r * 0.8f, c, r * 0.2f, 0, t);
+                for (int f = 0; f < 4; f++) {
+                    float fx = x - r * 0.36f + f * r * 0.24f;
+                    dl.addLine(fx, y - r * 0.1f, fx, y - r * 0.85f + (f == 0 || f == 3 ? r * 0.25f : 0), c, t);
+                }
+            }
+            case 1 -> { // clap: two palms
+                dl.addLine(x - r * 0.25f, y + r * 0.8f, x - r * 0.05f, y - r * 0.8f, c, t * 1.4f);
+                dl.addLine(x + r * 0.25f, y + r * 0.8f, x + r * 0.05f, y - r * 0.8f, c, t * 1.4f);
+                dl.addLine(x - r * 0.75f, y - r * 0.6f, x - r * 0.45f, y - r * 0.4f, c, t);
+                dl.addLine(x + r * 0.75f, y - r * 0.6f, x + r * 0.45f, y - r * 0.4f, c, t);
+            }
+            case 2 -> { // dance: music note
+                dl.addCircleFilled(x - r * 0.35f, y + r * 0.55f, r * 0.3f, c, 12);
+                dl.addLine(x - r * 0.08f, y + r * 0.55f, x - r * 0.08f, y - r * 0.8f, c, t);
+                dl.addLine(x - r * 0.08f, y - r * 0.8f, x + r * 0.6f, y - r * 0.5f, c, t);
+            }
+            case 3 -> { // cheer: star
+                for (int k = 0; k < 5; k++) {
+                    double a = -Math.PI / 2 + k * 2 * Math.PI / 5, b = a + 2 * Math.PI * 2 / 5;
+                    dl.addLine(x + (float) Math.cos(a) * r, y + (float) Math.sin(a) * r, x + (float) Math.cos(b) * r, y + (float) Math.sin(b) * r, c, t);
+                }
+            }
+            case 4 -> { // salute: flag
+                dl.addLine(x - r * 0.5f, y + r * 0.9f, x - r * 0.5f, y - r * 0.9f, c, t);
+                dl.addTriangleFilled(x - r * 0.5f, y - r * 0.9f, x + r * 0.7f, y - r * 0.5f, x - r * 0.5f, y - r * 0.1f, c);
+            }
+            case 5 -> { // bow: arc
+                dl.addBezierCubic(x - r * 0.8f, y + r * 0.6f, x - r * 0.4f, y - r * 0.9f, x + r * 0.4f, y - r * 0.9f, x + r * 0.8f, y + r * 0.6f, c, t);
+                dl.addCircleFilled(x + r * 0.8f, y + r * 0.6f, r * 0.18f, c, 10);
+            }
+            case 6 -> { // facepalm: face + hand
+                dl.addCircle(x, y, r * 0.75f, c, 20, t);
+                dl.addRectFilled(x - r * 0.55f, y - r * 0.35f, x + r * 0.55f, y + r * 0.05f, c, r * 0.15f);
+            }
+            default -> { // zombie: outstretched arms
+                dl.addCircle(x - r * 0.45f, y - r * 0.45f, r * 0.3f, c, 12, t);
+                dl.addLine(x - r * 0.45f, y - r * 0.15f, x - r * 0.45f, y + r * 0.9f, c, t);
+                dl.addLine(x - r * 0.45f, y + r * 0.1f, x + r * 0.9f, y + r * 0.1f, c, t);
+                dl.addLine(x - r * 0.45f, y + r * 0.35f, x + r * 0.9f, y + r * 0.35f, c, t);
+            }
+        }
+    }
+
     @EventHandler
     public void onRender(Render2DEvent event) {
         if (!this.wheelOpen) {
@@ -198,6 +320,9 @@ public final class EmotesModule extends ClientModule {
         if (mc.field_1755 != null) {
             this.closeWheel(false);
             return;
+        }
+        if (System.nanoTime() - this.overlayFrame < 200_000_000L) {
+            return; // the HUD draws the wheel
         }
         class_332 g = event.graphics;
         int sw = mc.method_22683().method_4486(), sh = mc.method_22683().method_4502();

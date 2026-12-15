@@ -28,7 +28,7 @@ public final class FireworkEspModule extends ClientModule {
     private final Map<Integer, ArrayDeque<class_243>> paths = new HashMap<>();
 
     public FireworkEspModule() {
-        super("firework-esp", "Firework ESP", "Boxes and trails on firework rockets through walls, to spot elytra flyers.", ModuleCategory.VISUALS);
+        super("firework-esp", "Firework ESP", "Boxes and trails on firework rockets through walls, to spot elytra flyers.", ModuleCategory.RENDER);
     }
 
     @Override

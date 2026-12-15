@@ -83,6 +83,9 @@ public final class CustomSkyModule extends ClientModule {
     private static volatile CustomSkyModule active;
     private static RenderPipeline pipeline;
 
+    static final String ATMOSPHERE = "Atmosphere", PICTURES = "Pictures";
+    private final ModeSetting skyType = this.addSetting("sky-type", new ModeSetting("Sky Type", ATMOSPHERE, ATMOSPHERE, PICTURES));
+    private final BooleanSetting shaderFixed = this.addSetting("atmosphere-shader-fixed", new BooleanSetting("Atmosphere Shader Fixed", false));
     private final ModeSetting daySky = this.addSetting("day-sky", new ModeSetting("Day Sky", SkyPainter.CLEAR_DAY, modes(SkyPainter.CLEAR_DAY)));
     private final ModeSetting nightSky = this.addSetting("night-sky", new ModeSetting("Night Sky", SkyPainter.STARRY_NIGHT, modes(SkyPainter.STARRY_NIGHT)));
     private final NumberSetting brightness = this.addSetting("brightness", new NumberSetting("Brightness (%)", 100.0f, 30.0f, 150.0f).step(5.0f));
@@ -110,24 +113,98 @@ public final class CustomSkyModule extends ClientModule {
     private int sunrise;
     private float sunSide = 1.0f;
     private volatile boolean atmosphereTurnedOn;
+    private boolean ownsAtmosphere;
 
     public CustomSkyModule() {
-        super("custom-sky", "Custom Sky", "Picture skies for day and night, built in or your own PNGs (only you see it).", ModuleCategory.VISUALS);
+        super("custom-sky", "Custom Sky", "Atmosphere: the Caesar sky with stars, milky way, aurora and glowing sun and moon. Pictures: panorama skies for day and night, built in or your own PNGs. Only you see it.", ModuleCategory.VISUALS);
+        this.shaderFixed.visibleWhen(() -> false);
+        for (Object o : this.settings()) {
+            if (o != this.skyType && o != this.shaderFixed && o instanceof net.anubis.client.module.setting.Setting st) {
+                st.visibleWhen(() -> this.skyType.is(PICTURES));
+            }
+        }
+        this.skyType.onChange(this::applyType);
+    }
+
+    public ModeSetting skyType() {
+        return this.skyType;
+    }
+
+    private static AtmosphereModule atmosphere() {
+        return net.anubis.client.module.ModuleRegistry.get(AtmosphereModule.class);
+    }
+
+    private void applyType() {
+        if (this.isEnabled()) {
+            this.onEnable();
+        }
+    }
+
+    /** The old separate Atmosphere module is on: Custom Sky takes it over in Atmosphere mode (Caesar Client). */
+    public void adoptAtmosphere() {
+        this.skyType.set(ATMOSPHERE);
+        this.setEnabled(true);
+    }
+
+    /** The Atmosphere settings, drawn in the Custom Sky card right under Sky Type. */
+    public void renderAtmosphereSettings(net.caesar.addon.classic.mixin.ClickGuiInvoker g, float x, float w) {
+        AtmosphereModule atm = atmosphere();
+        if (atm == null || !this.skyType.is(ATMOSPHERE)) {
+            return;
+        }
+        for (net.anubis.client.module.setting.Setting st : atm.settings()) {
+            if (st.isVisible()) {
+                imgui.ImGui.pushID("atmosphere_" + st.id());
+                g.caesar$renderSetting(atm, st, x, w);
+                imgui.ImGui.popID();
+            }
+        }
+    }
+
+    /** The sky shaders draw nothing on many PCs, which hid the stars and the aurora: start once on the own sky. */
+    private void fixShader(AtmosphereModule atm) {
+        if (this.shaderFixed.get()) {
+            return;
+        }
+        for (net.anubis.client.module.setting.Setting st : atm.settings()) {
+            if ("sky-shader".equals(st.id()) && st instanceof ModeSetting mode) {
+                mode.set("Off");
+            }
+        }
+        this.shaderFixed.set(true);
     }
 
     @Override
     protected void onEnable() {
         this.atmosphereTurnedOn = false;
-        AtmosphereModule atmosphere = AtmosphereModule.get();
-        if (atmosphere != null) {
-            atmosphere.setEnabled(false);
-            ModuleChat.send(this, ModuleChat.body().text("Atmosphere is off while ").name("Custom Sky").text(" is on."));
+        AtmosphereModule atm = atmosphere();
+        if (this.skyType.is(ATMOSPHERE)) {
+            active = null;
+            if (atm != null) {
+                this.fixShader(atm);
+                if (!atm.isEnabled()) {
+                    atm.setEnabled(true);
+                }
+                this.ownsAtmosphere = true;
+            }
+            return;
         }
+        if (atm != null && atm.isEnabled()) {
+            atm.setEnabled(false);
+        }
+        this.ownsAtmosphere = false;
         active = this;
     }
 
     @Override
     protected void onDisable() {
+        if (this.ownsAtmosphere) {
+            AtmosphereModule atm = atmosphere();
+            if (atm != null && atm.isEnabled()) {
+                atm.setEnabled(false);
+            }
+            this.ownsAtmosphere = false;
+        }
         active = null;
         for (Sky sky : this.skies.values()) {
             sky.close();
@@ -145,7 +222,7 @@ public final class CustomSkyModule extends ClientModule {
 
     @EventHandler
     public void onToggle(ModuleToggleEvent event) {
-        if (event.enabled && event.module instanceof AtmosphereModule) {
+        if (event.enabled && event.module instanceof AtmosphereModule && this.skyType.is(PICTURES)) {
             this.atmosphereTurnedOn = true;
         }
     }
@@ -153,9 +230,9 @@ public final class CustomSkyModule extends ClientModule {
     @EventHandler(stage = Stage.POST)
     public void onTick(TickEvent event) {
         if (this.atmosphereTurnedOn) {
+            // Atmosphere was switched on by hand (Anubis addon): Custom Sky follows it
             this.atmosphereTurnedOn = false;
-            ModuleChat.send(this, ModuleChat.body().text("Atmosphere is on, so ").name("Custom Sky").text(" turned off."));
-            this.setEnabled(false);
+            this.skyType.set(ATMOSPHERE);
         }
     }
 
