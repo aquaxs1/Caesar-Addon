@@ -27,7 +27,7 @@ public final class BrowserModule extends ClientModule {
     final StringSetting home = this.addSetting("home", new StringSetting("Home Page", "https://duckduckgo.com"));
     final StringListSetting sites = this.addSetting("sites", new StringListSetting("Quick Sites"));
     final BooleanSetting showChat = this.addSetting("show-chat", new BooleanSetting("Show Chat", true));
-    final BooleanSetting keepOpen = this.addSetting("keep-page", new BooleanSetting("Keep Page When Closed", true));
+    final BooleanSetting keepOpen = this.addSetting("keep-page", new BooleanSetting("Keep Page On Esc", true));
 
     public BrowserModule() {
         super("browser", "Browser", "A web browser inside the game, with the chat beside it so you can talk and run commands while you browse. PC only; downloads Chromium once (about 150 MB). Add your own sites under Quick Sites.", ModuleCategory.MISC);

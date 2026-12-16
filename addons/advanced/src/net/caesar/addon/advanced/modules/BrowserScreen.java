@@ -25,6 +25,7 @@ import org.lwjgl.glfw.GLFW;
 /** The in-game browser: address bar and quick sites on top, the page on the left, the chat on the right. */
 public final class BrowserScreen extends class_437 {
     private static MCEFBrowser browser;
+    private boolean closeForGood;
     private static String lastUrl;
     private final class_437 parent;
     private final ImString address = new ImString(2048);
@@ -57,7 +58,7 @@ public final class BrowserScreen extends class_437 {
         BrowserModule m = BrowserModule.instance();
         if (browser != null) {
             browser.setFocus(false);
-            if (m == null || !m.keepOpen.get()) {
+            if (this.closeForGood || m == null || !m.keepOpen.get()) {
                 browser.close();
                 browser = null;
             }
@@ -180,6 +181,8 @@ public final class BrowserScreen extends class_437 {
                 x += w + 4 * u;
             }
             if (button("X", sw - closeW - 8 * u, by, closeW, bh)) {
+                // the X really closes the browser (page, sound, video); Esc keeps the page if "Keep Page When Closed" is on
+                this.closeForGood = true;
                 class_310.method_1551().method_1507(this.parent);
             }
             // page
