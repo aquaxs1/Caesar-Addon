@@ -197,8 +197,10 @@ public final class GuiStyles {
             ImDrawList dl = ImGui.getWindowDrawList();
             dl.addRectFilled(0, 0, side, sh, 0xF60D0A0B, 0);
             dl.addLine(side - 1, 0, side - 1, sh, LINE);
-            laurelMark(dl, 30 * u, 30 * u);
-            text(dl, ImGuiManager.getInstance().titleFont(), 52 * u, 20 * u, TEXT, "CAESAR");
+            if (!logo(dl, "caesar_wordmark", 14 * u, 12 * u, side - 28 * u, 40 * u)) {
+                laurelMark(dl, 30 * u, 30 * u);
+                text(dl, ImGuiManager.getInstance().titleFont(), 52 * u, 20 * u, TEXT, "CAESAR");
+            }
             searchBox(14 * u, 62 * u, side - 28 * u);
             float iy = 104 * u;
             iy = sideLabel(dl, "MODULES", iy);
@@ -671,7 +673,34 @@ public final class GuiStyles {
         }
     }
 
+    private static final Map<String, net.anubis.client.gui.ThemeImages.Texture> LOGOS = new HashMap<>();
+
+    // Draws a bundled Caesar logo (assets/caesar/textures/gui/<name>.png) fitted into the box, centred.
+    private static boolean logo(ImDrawList dl, String name, float x, float y, float w, float h) {
+        net.anubis.client.gui.ThemeImages.Texture t = LOGOS.get(name);
+        if (t == null && !LOGOS.containsKey(name)) {
+            try (java.io.InputStream in = GuiStyles.class.getResourceAsStream("/assets/caesar/textures/gui/" + name + ".png")) {
+                t = in == null ? null : net.anubis.client.gui.ThemeImages.decode(in.readAllBytes(), "logo " + name, false);
+            } catch (Throwable ignored) {
+                t = null;
+            }
+            LOGOS.put(name, t);
+        }
+        if (t == null) {
+            return false;
+        }
+        float scale = Math.min(w / t.width(), h / t.height());
+        float dw = t.width() * scale, dh = t.height() * scale;
+        float ix = x + (w - dw) / 2, iy = y + (h - dh) / 2;
+        dl.addImage(t.id(), ix, iy, ix + dw, iy + dh);
+        return true;
+    }
+
     private static void laurelMark(ImDrawList dl, float cx, float cy) {
+        float s = 30 * u;
+        if (logo(dl, "caesar_mark", cx - s / 2, cy - s / 2, s, s)) {
+            return;
+        }
         int col = GuiPalette.accent() | 0xFF000000;
         float r = 11 * u;
         for (int side = -1; side <= 1; side += 2) {

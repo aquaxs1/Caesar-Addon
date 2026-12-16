@@ -298,9 +298,22 @@ public final class BrowserScreen extends class_437 {
             return;
         }
         if (text.startsWith("/")) {
+            allowTypedPay(text);
             mc.field_1724.field_3944.method_45730(text.substring(1));
         } else {
             mc.field_1724.field_3944.method_45729(text);
+        }
+    }
+
+    // The client's PayGuard blocks /pay that was not typed by the player.
+    // This input field is typed by the player, so register it like the chat screen does.
+    private static void allowTypedPay(String text) {
+        for (String cls : new String[]{"net.caesar.client.security.PayGuard", "net.anubis.client.security.PayGuard"}) {
+            try {
+                Class.forName(cls).getMethod("allowTyped", String.class).invoke(null, text);
+                return;
+            } catch (Throwable ignored) {
+            }
         }
     }
 
