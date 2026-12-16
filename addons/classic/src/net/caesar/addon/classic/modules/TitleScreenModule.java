@@ -7,21 +7,26 @@ import net.anubis.client.module.setting.ModeSetting;
 
 /**
  * Picks the title screen. Every style except "Forum (Picture)" is drawn completely in code by {@link TitleScreens}
- * (no pictures): Saturnalia, Imperium, Villa, Mare Nostrum and Classic.
+ * (no pictures): Saturnalia, Imperium, Villa, Mare Nostrum and Classic. Snowy Forest, Vanilla Plus, Sakura Home and
+ * Island are ports of the SoberClient title screens by Violet (GPL-3.0), see {@link TitleSober}.
  */
 public final class TitleScreenModule extends ClientModule {
     public static final String SATURNALIA = "Saturnalia", IMPERIUM = "Imperium", VILLA = "Villa", MARE = "Mare Nostrum",
-        CLASSIC = "Classic", PICTURE = "Forum (Picture)";
+        CLASSIC = "Classic", PICTURE = "Forum (Picture)", SNOWY = "Snowy Forest", VANILLA_PLUS = "Vanilla Plus", SAKURA = "Sakura Home",
+        ISLAND = "Island";
     private static TitleScreenModule instance;
 
-    final ModeSetting style = this.addSetting("style", new ModeSetting("Style", SATURNALIA, SATURNALIA, IMPERIUM, VILLA, MARE, CLASSIC, PICTURE));
+    final ModeSetting style = this.addSetting("style", new ModeSetting("Style", SATURNALIA, SATURNALIA, IMPERIUM, VILLA, MARE, CLASSIC,
+        SNOWY, VANILLA_PLUS, SAKURA, ISLAND, PICTURE));
+    final BooleanSetting widgets = this.addSetting("widgets", new BooleanSetting("Glass Widgets", true));
     final BooleanSetting weather = this.addSetting("weather", new BooleanSetting("Snow and Particles", true));
     final BooleanSetting quickJoin = this.addSetting("quick-join", new BooleanSetting("DonutSMP Quick Join", true));
 
     public TitleScreenModule() {
-        super("title-screen", "Title Screen", "How the title screen looks. Saturnalia, Imperium, Villa, Mare Nostrum and Classic are drawn by the client itself; Forum (Picture) is the old picture background.", ModuleCategory.CLIENT);
+        super("title-screen", "Title Screen", "How the title screen looks. Saturnalia, Imperium, Villa, Mare Nostrum and Classic are drawn by the client itself, Snowy Forest, Vanilla Plus, Sakura Home and Island come from SoberClient by Violet; Forum (Picture) is the old picture background.", ModuleCategory.CLIENT);
         this.weather.visibleWhen(() -> !this.style.is(PICTURE));
-        this.quickJoin.visibleWhen(() -> this.style.is(VILLA));
+        this.quickJoin.visibleWhen(() -> this.style.is(VILLA) || this.style.is(SAKURA));
+        this.widgets.visibleWhen(() -> !this.style.is(PICTURE));
         instance = this;
     }
 

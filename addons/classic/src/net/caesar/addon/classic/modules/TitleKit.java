@@ -1,0 +1,256 @@
+package net.caesar.addon.classic.modules;
+
+import static net.caesar.addon.classic.modules.TitleScreens.c;
+
+import imgui.ImDrawList;
+import imgui.ImFont;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import net.anubis.client.gui.mainmenu.MenuContext;
+import net.minecraft.class_156;
+import net.minecraft.class_310;
+import net.minecraft.class_641;
+import net.minecraft.class_642;
+
+/** Glass widgets and the extra effects of the title screens (see {@link TitleScreens}). */
+final class TitleKit {
+    static final String DISCORD = "https://discord.gg/Yn2jKvVUc8";
+    private static final String[] NEWS = {"Five new title screens", "Official Caesar logos", "Browser chat with colours"};
+    private static List<String[]> servers = List.of();
+    private static long serversAt;
+
+    private TitleKit() {
+    }
+
+    // ------------------------------------------------------------------ widgets
+
+    static boolean widgets() {
+        TitleScreenModule m = TitleScreenModule.instance();
+        return m == null || m.widgets.get();
+    }
+
+    /** Stacks the named widgets (clock, servers, news, discord) from y downwards. */
+    static void column(MenuContext ctx, float x, float y, float w, float alpha, String... kinds) {
+        if (!widgets()) {
+            return;
+        }
+        float gap = 12 * ctx.scale();
+        for (int i = 0; i < kinds.length; i++) {
+            float a = alpha * ctx.intro(0.45f + i * 0.08f);
+            y += switch (kinds[i]) {
+                case "clock" -> clock(ctx, x, y, w, a);
+                case "servers" -> servers(ctx, x, y, w, a);
+                case "news" -> news(ctx, x, y, w, a);
+                default -> discord(ctx, x, y, w, a);
+            } + gap;
+        }
+    }
+
+    static float clock(MenuContext ctx, float x, float y, float w, float a) {
+        ImDrawList dl = ctx.bg();
+        float u = ctx.scale(), h = 92 * u;
+        TitleScreens.glass(dl, x, y, w, h, 16 * u, a);
+        LocalDateTime now = LocalDateTime.now();
+        String time = now.format(DateTimeFormatter.ofPattern("HH:mm"));
+        String date = now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH));
+        ImFont big = ctx.nameFont();
+        ctx.text(dl, big, x + 18 * u, y + 16 * u, 0xFFFFFFFF, a, time);
+        float tw = ctx.textWidth(big, time);
+        float blink = (now.getSecond() % 2 == 0) ? 1.0f : 0.35f;
+        dl.addCircleFilled(x + 26 * u + tw, y + 16 * u + ctx.textHeight(big) * 0.55f, 3 * u, c(0xFFFFD27A, a * blink), 10);
+        ctx.text(dl, ctx.tagFont(), x + 18 * u, y + h - 18 * u - ctx.textHeight(ctx.tagFont()), 0xFFFFFFFF, 0.65f * a, date);
+        return h;
+    }
+
+    static float servers(MenuContext ctx, float x, float y, float w, float a) {
+        ImDrawList dl = ctx.bg();
+        float u = ctx.scale(), row = 40 * u, head = 30 * u;
+        List<String[]> list = serverList();
+        float h = head + list.size() * row + 8 * u;
+        TitleScreens.glass(dl, x, y, w, h, 16 * u, a);
+        ctx.text(dl, ctx.tagFont(), x + 16 * u, y + 11 * u, 0xFFFFFFFF, 0.6f * a, "QUICK JOIN");
+        float ry = y + head;
+        for (String[] s : list) {
+            boolean over = a > 0.5f && ctx.inside(x + 6 * u, ry, w - 12 * u, row - 4 * u);
+            if (over) {
+                dl.addRectFilled(x + 6 * u, ry, x + w - 6 * u, ry + row - 4 * u, c(0x26FFFFFF, a), 10 * u);
+            }
+            dl.addCircleFilled(x + 20 * u, ry + (row - 4 * u) / 2, 4 * u, c(0xFF55E07A, a), 10);
+            ctx.text(dl, ctx.bodyFont(), x + 32 * u, ry + 3 * u, 0xFFFFFFFF, a, fit(ctx, ctx.bodyFont(), s[0], w - 90 * u));
+            ctx.text(dl, ctx.tagFont(), x + 32 * u, ry + row - 8 * u - ctx.textHeight(ctx.tagFont()), 0xFFFFFFFF, 0.55f * a, fit(ctx, ctx.tagFont(), s[1], w - 90 * u));
+            String go = "JOIN";
+            ctx.text(dl, ctx.tagFont(), x + w - 18 * u - ctx.textWidth(ctx.tagFont(), go), ry + (row - 4 * u - ctx.textHeight(ctx.tagFont())) / 2, 0xFFFFD27A, (over ? 1.0f : 0.5f) * a, go);
+            if (over && ctx.clicked() && !TitleScreens.wasClicked && ctx.enabled(net.anubis.client.gui.mainmenu.MenuAction.MULTIPLAYER)) {
+                TitleScreens.join(s[0], s[1]);
+            }
+            ry += row;
+        }
+        return h;
+    }
+
+    static float news(MenuContext ctx, float x, float y, float w, float a) {
+        ImDrawList dl = ctx.bg();
+        float u = ctx.scale(), line = 24 * u, h = 40 * u + NEWS.length * line;
+        TitleScreens.glass(dl, x, y, w, h, 16 * u, a);
+        ctx.text(dl, ctx.tagFont(), x + 16 * u, y + 11 * u, 0xFFFFFFFF, 0.6f * a, "WHAT'S NEW  ·  2.2.2");
+        float ly = y + 34 * u;
+        for (String n : NEWS) {
+            dl.addCircleFilled(x + 20 * u, ly + ctx.textHeight(ctx.bodyFont()) / 2, 2.5f * u, c(0xFFFFD27A, a), 8);
+            ctx.text(dl, ctx.bodyFont(), x + 30 * u, ly, 0xFFFFFFFF, 0.9f * a, fit(ctx, ctx.bodyFont(), n, w - 44 * u));
+            ly += line;
+        }
+        return h;
+    }
+
+    static float discord(MenuContext ctx, float x, float y, float w, float a) {
+        ImDrawList dl = ctx.bg();
+        float u = ctx.scale(), h = 60 * u;
+        boolean over = a > 0.5f && ctx.inside(x, y, w, h);
+        TitleScreens.glass(dl, x, y, w, h, 16 * u, a * (over ? 1.5f : 1.0f));
+        float r = 17 * u, cx = x + 16 * u + r, cy = y + h / 2;
+        dl.addCircleFilled(cx, cy, r, c(0xFF5865F2, a), 32);
+        dl.addCircleFilled(cx - r * 0.33f, cy, r * 0.16f, c(0xFFFFFFFF, a), 10);
+        dl.addCircleFilled(cx + r * 0.33f, cy, r * 0.16f, c(0xFFFFFFFF, a), 10);
+        ctx.text(dl, ctx.bodyFont(), cx + r + 12 * u, y + 11 * u, 0xFFFFFFFF, a, "Caesar Discord");
+        ctx.text(dl, ctx.tagFont(), cx + r + 12 * u, y + h - 12 * u - ctx.textHeight(ctx.tagFont()), 0xFFFFFFFF, 0.6f * a, "discord.gg/Yn2jKvVUc8");
+        if (over && ctx.clicked() && !TitleScreens.wasClicked) {
+            class_156.method_668().method_670(DISCORD);
+        }
+        return h;
+    }
+
+    private static String fit(MenuContext ctx, ImFont f, String s, float max) {
+        if (s == null) {
+            return "";
+        }
+        if (ctx.textWidth(f, s) <= max) {
+            return s;
+        }
+        while (s.length() > 1 && ctx.textWidth(f, s + "...") > max) {
+            s = s.substring(0, s.length() - 1);
+        }
+        return s + "...";
+    }
+
+    /** DonutSMP plus the first saved servers of the multiplayer list (re-read every 10 seconds). */
+    private static List<String[]> serverList() {
+        long now = System.currentTimeMillis();
+        if (now - serversAt > 10_000) {
+            serversAt = now;
+            List<String[]> l = new ArrayList<>();
+            l.add(new String[]{"DonutSMP", "donutsmp.net"});
+            try {
+                class_641 list = new class_641(class_310.method_1551());
+                list.method_2981();
+                for (int i = 0; i < list.method_2984() && l.size() < 4; i++) {
+                    class_642 s = list.method_2982(i);
+                    if (s != null && s.field_3761 != null && !s.field_3761.toLowerCase(Locale.ROOT).contains("donutsmp")) {
+                        l.add(new String[]{s.field_3752, s.field_3761});
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            servers = l;
+        }
+        return servers;
+    }
+
+    // ------------------------------------------------------------------ effects
+
+    /** A shooting star every few seconds across the upper sky. */
+    static void shootingStars(ImDrawList dl, float w, float h, float t, float u) {
+        for (int i = 0; i < 2; i++) {
+            float period = 7.0f + i * 4.3f, local = (t + i * 3.1f) % period;
+            if (local > 1.1f) {
+                continue;
+            }
+            float p = local / 1.1f;
+            float seed = (float) Math.floor((t + i * 3.1f) / period) * 0.37f + i;
+            float sx = w * (0.15f + (float) frac(Math.sin(seed * 12.9898) * 43758.5)) * 0.8f, sy = h * (0.05f + 0.2f * (float) frac(Math.sin(seed * 78.233) * 12345.6));
+            float len = 160 * u, dx = 0.86f, dy = 0.5f;
+            float hx = sx + p * 420 * u * dx, hy = sy + p * 420 * u * dy;
+            float fade = (float) Math.sin(p * Math.PI);
+            for (int k = 0; k < 10; k++) {
+                float a0 = k / 10f, a1 = (k + 1) / 10f;
+                dl.addLine(hx - dx * len * a0, hy - dy * len * a0, hx - dx * len * a1, hy - dy * len * a1, c(0xFFFFFFFF, fade * (1 - a0) * 0.9f), Math.max(1, 2.2f * u * (1 - a0)));
+            }
+            dl.addCircleFilled(hx, hy, 2.4f * u, c(0xFFFFFFFF, fade), 10);
+        }
+    }
+
+    /** Slowly waving aurora ribbons. */
+    static void aurora(ImDrawList dl, float w, float h, float t, float u, int col1, int col2) {
+        int n = 90;
+        for (int band = 0; band < 2; band++) {
+            int col = band == 0 ? col1 : col2;
+            float base = h * (0.16f + band * 0.07f);
+            for (int i = 0; i < n; i++) {
+                float x0 = w * i / n, x1 = w * (i + 1) / n;
+                float y0 = base + (float) Math.sin(x0 / w * 6.0 + t * 0.25 + band) * 34 * u;
+                float y1 = base + (float) Math.sin(x1 / w * 6.0 + t * 0.25 + band) * 34 * u;
+                float k = 0.5f + 0.5f * (float) Math.sin(x0 / w * 11 + t * 0.6 + band * 2);
+                float hgt = (60 + 50 * k) * u;
+                int top = c(col, 0.0f), bot = c(col, 0.20f * k);
+                dl.addRectFilledMultiColor(x0, Math.min(y0, y1) - hgt, x1 + 1, Math.max(y0, y1), top, top, bot, bot);
+            }
+        }
+    }
+
+    /** Sparks rising from a flame at (x, y). */
+    static void sparks(ImDrawList dl, float x, float y, float t, float u, int count) {
+        for (int i = 0; i < count; i++) {
+            float life = 1.6f + (i % 3) * 0.4f;
+            float p = (float) ((t * 0.9f + i * 0.37f) % life) / life;
+            float px = x + (float) Math.sin(i * 2.1f + t * 1.7f) * 14 * u * p;
+            float py = y - p * 90 * u;
+            dl.addCircleFilled(px, py, (1.8f - p) * u, c(0xFFFFB347, (1 - p) * 0.9f), 6);
+        }
+    }
+
+    /** Soft god rays fanning down from (cx, cy). */
+    static void rays(ImDrawList dl, float cx, float cy, float len, float t, int col, float alpha) {
+        int n = 9;
+        for (int i = 0; i < n; i++) {
+            float a = (float) (Math.PI * (0.2 + 0.6 * i / (n - 1)) + Math.sin(t * 0.2 + i) * 0.05);
+            float spread = 0.05f + 0.03f * (float) Math.sin(t * 0.5 + i * 1.7);
+            float k = 0.5f + 0.5f * (float) Math.sin(t * 0.7 + i * 2.3);
+            float x1 = cx + (float) Math.cos(a - spread) * len, y1 = cy + (float) Math.sin(a - spread) * len;
+            float x2 = cx + (float) Math.cos(a + spread) * len, y2 = cy + (float) Math.sin(a + spread) * len;
+            dl.addTriangleFilled(cx, cy, x1, y1, x2, y2, c(col, alpha * (0.4f + 0.6f * k)));
+        }
+    }
+
+    /** Fireflies drifting between y0 and y1. */
+    static void fireflies(ImDrawList dl, float w, float y0, float y1, float t, float u, int count) {
+        for (int i = 0; i < count; i++) {
+            float bx = (float) frac(Math.sin(i * 12.9898) * 43758.5453), by = (float) frac(Math.sin(i * 78.233) * 12345.678);
+            float x = (float) (bx * w + Math.sin(t * 0.4 + i) * 40 * u);
+            float y = y0 + by * (y1 - y0) + (float) Math.cos(t * 0.6 + i * 1.3) * 18 * u;
+            float glow = (float) Math.pow(Math.max(0, Math.sin(t * (0.8 + bx) + i)), 3);
+            dl.addCircleFilled(x, y, 7 * u, c(0xFFFFE27A, 0.15f * glow), 12);
+            dl.addCircleFilled(x, y, 2 * u, c(0xFFFFF4B0, 0.9f * glow), 8);
+        }
+    }
+
+    /** Sun glints twinkling on water between top and bottom. */
+    static void glints(ImDrawList dl, float w, float top, float bottom, float t, float u, int count) {
+        for (int i = 0; i < count; i++) {
+            float bx = (float) frac(Math.sin(i * 91.7) * 4375.85), by = (float) frac(Math.sin(i * 33.1) * 9187.3);
+            float depth = (float) Math.pow(by, 1.4);
+            float tw = (float) Math.pow(Math.max(0, Math.sin(t * (0.6 + bx * 1.4) + i)), 14);
+            if (tw < 0.02f) {
+                continue;
+            }
+            float x = bx * w, y = top + 3 + depth * (bottom - top - 6), r = (0.8f + 2.6f * depth) * u;
+            dl.addCircleFilled(x, y, r * 2.2f, c(0xFFFFFFFF, tw * 0.45f), 10);
+            dl.addCircleFilled(x, y, r, c(0xFFFFFFFF, tw), 8);
+        }
+    }
+
+    static double frac(double v) {
+        return v - Math.floor(v);
+    }
+}

@@ -33,7 +33,30 @@ public final class CreditsFix {
                 if (insn instanceof MethodInsnNode call && call.getOpcode() == Opcodes.INVOKESTATIC && call.owner.equals("java/util/List") && call.name.equals("of")) {
                     int count = org.objectweb.asm.Type.getArgumentTypes(call.desc).length;
                     if (count >= 10) {
-                        throw new IllegalStateException("List.of with " + count + " entries");
+                        // List.of has no fixed-arity overload past 10: copy into an ArrayList, add, and freeze again.
+                        AbstractInsnNode store = call.getNext();
+                        while (store != null && store.getOpcode() != Opcodes.PUTSTATIC) {
+                            store = store.getNext();
+                        }
+                        if (store == null) {
+                            throw new IllegalStateException("No PUTSTATIC after List.of in " + file);
+                        }
+                        org.objectweb.asm.tree.InsnList add = new org.objectweb.asm.tree.InsnList();
+                        add.add(new org.objectweb.asm.tree.TypeInsnNode(Opcodes.NEW, "java/util/ArrayList"));
+                        add.add(new org.objectweb.asm.tree.InsnNode(Opcodes.DUP_X1));
+                        add.add(new org.objectweb.asm.tree.InsnNode(Opcodes.SWAP));
+                        add.add(new MethodInsnNode(Opcodes.INVOKESPECIAL, "java/util/ArrayList", "<init>", "(Ljava/util/Collection;)V", false));
+                        add.add(new org.objectweb.asm.tree.InsnNode(Opcodes.DUP));
+                        add.add(new LdcInsnNode(line));
+                        add.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, "java/util/ArrayList", "add", "(Ljava/lang/Object;)Z", false));
+                        add.add(new org.objectweb.asm.tree.InsnNode(Opcodes.POP));
+                        add.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "java/util/List", "copyOf", "(Ljava/util/Collection;)Ljava/util/List;", true));
+                        m.instructions.insertBefore(store, add);
+                        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+                        node.accept(writer);
+                        Files.write(file, writer.toByteArray());
+                        System.out.println("CreditsFix: appended \"" + line + "\" to " + file);
+                        return;
                     }
                     m.instructions.insertBefore(call, new LdcInsnNode(line));
                     call.desc = "(" + "Ljava/lang/Object;".repeat(count + 1) + ")Ljava/util/List;";

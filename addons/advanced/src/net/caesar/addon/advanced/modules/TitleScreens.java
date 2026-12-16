@@ -22,13 +22,13 @@ import net.minecraft.class_642;
  * Called from TitleScreenMixin in place of the client's own picture menu (DuskMenu).
  */
 public final class TitleScreens {
-    private static final Map<String, ThemeImages.Texture> LOGOS = new HashMap<>();
-    private static final float[][] STARS = new float[180][];
-    private static final float[][] FLAKES = new float[260][];
-    private static final float[][] COINS = new float[14][];
-    private static Method edgeDock;
-    private static boolean edgeDockMissing;
-    private static boolean wasClicked;
+    static final Map<String, ThemeImages.Texture> LOGOS = new HashMap<>();
+    static final float[][] STARS = new float[180][];
+    static final float[][] FLAKES = new float[260][];
+    static final float[][] COINS = new float[14][];
+    static Method edgeDock;
+    static boolean edgeDockMissing;
+    static boolean wasClicked;
 
     static {
         Random r = new Random(1337);
@@ -57,6 +57,10 @@ public final class TitleScreens {
             case TitleScreenModule.VILLA -> villa(ctx);
             case TitleScreenModule.MARE -> mare(ctx);
             case TitleScreenModule.CLASSIC -> classic(ctx);
+            case TitleScreenModule.SNOWY -> TitleSober.snowy(ctx);
+            case TitleScreenModule.VANILLA_PLUS -> TitleSober.vanillaPlus(ctx);
+            case TitleScreenModule.SAKURA -> TitleSober.sakura(ctx);
+            case TitleScreenModule.ISLAND -> TitleSober.island(ctx);
             default -> saturnalia(ctx);
         }
         edgeDock(ctx);
@@ -67,14 +71,18 @@ public final class TitleScreens {
     // ------------------------------------------------------------------ styles
 
     /** Winter night at the forum: snow on the temple, torches, stars and falling snow. Menu on the left. */
-    private static void saturnalia(MenuContext ctx) {
+    static void saturnalia(MenuContext ctx) {
         ImDrawList dl = ctx.bg();
         float w = ctx.width(), h = ctx.height(), u = ctx.scale(), t = ctx.time();
         float lx = ctx.lookX() * 10 * u, ly = ctx.lookY() * 6 * u;
         grad(dl, 0, 0, w, h * 0.75f, 0xFF070B1C, 0xFF1C2747);
         grad(dl, 0, h * 0.5f, w, h, 0x001C2747, 0xFF2B3557);
         stars(dl, w, h, t, u, 1.0f);
-        moon(dl, w * 0.8f - lx * 0.3f, h * 0.17f, 40 * u, 0xFFEFF1FF);
+        if (TitleScreenModule.weather()) {
+            TitleKit.aurora(dl, w, h, t, u, 0xFF3CFFB4, 0xFF7A6CFF);
+            TitleKit.shootingStars(dl, w, h, t, u);
+        }
+        moon(dl, w * 0.6f - lx * 0.3f, h * 0.15f, 40 * u, 0xFFEFF1FF);
         ridge(dl, w, h * 0.63f - ly * 0.3f, 70 * u, 420 * u, 3, -lx * 0.3f, 0xFF27324F, h);
         // temple on the right, cypresses and pines around it
         float tx = w * 0.66f - lx * 0.6f, tb = h * 0.80f - ly * 0.6f;
@@ -86,6 +94,11 @@ public final class TitleScreens {
         temple(dl, tx, tb, 520 * u, 330 * u, t, 0xFFB9BFCF, 0xFF7D8499, true, 0xFFFFA43C);
         torch(dl, tx - 300 * u, tb, 70 * u, t, u);
         torch(dl, tx + 300 * u, tb, 70 * u, t + 1.7f, u);
+        if (TitleScreenModule.weather()) {
+            TitleKit.sparks(dl, tx - 300 * u, tb - 84 * u, t, u, 10);
+            TitleKit.sparks(dl, tx + 300 * u, tb - 84 * u, t + 0.8f, u, 10);
+            glow(dl, tx, tb - 120 * u, 300 * u, 0xFFFFB45A, 0.10f + 0.04f * (float) Math.sin(t * 2.1f));
+        }
         snowGround(dl, w, tb - 4 * u, h, u, -lx * 0.8f);
         for (int i = 0; i < 4; i++) {
             float px = (i < 2 ? w * 0.1f + i * 120 * u : w * 0.92f + (i - 2) * 110 * u) - lx;
@@ -114,15 +127,27 @@ public final class TitleScreens {
                 first ? 0x00000000 : 0x60FFFFFF, first ? 0xFF1A1420 : 0xFFF1ECE2, a);
             y += bh + 12 * u;
         }
+        TitleKit.column(ctx, 36 * u, h * 0.5f - 210 * u, 300 * u, 1.0f, "clock", "servers");
+        TitleKit.column(ctx, w - 336 * u, h * 0.5f - 210 * u, 300 * u, 1.0f, "news", "discord");
         footer(ctx, 0xFFC9D2EA, 0.55f);
     }
 
     /** Imperial purple: spinning gold coins on dark crimson, vanilla-like button layout. */
-    private static void imperium(MenuContext ctx) {
+    static void imperium(MenuContext ctx) {
         ImDrawList dl = ctx.bg();
         float w = ctx.width(), h = ctx.height(), u = ctx.scale(), t = ctx.time();
         grad(dl, 0, 0, w, h, 0xFF1A0710, 0xFF2E0B16);
         glow(dl, w * 0.5f, h * 0.38f, 520 * u, 0xFF7A1424, 0.35f);
+        TitleKit.rays(dl, w / 2, -40 * u, h * 1.1f, t, 0xFFFFD27A, 0.05f);
+        if (TitleScreenModule.weather()) {
+            for (int i = 0; i < 60; i++) {
+                float[] f = FLAKES[i];
+                float px = (float) (f[0] * w + Math.sin(t * 0.3f + f[3]) * 30 * u);
+                float py = (float) ((1.0 - ((f[1] + t * 0.008f * f[4]) % 1.0)) * h);
+                float tw = (float) Math.pow(Math.max(0, Math.sin(t * 1.5f * f[4] + f[3])), 6);
+                dl.addCircleFilled(px, py, (1.2f + f[2]) * u, c(0xFFFFD27A, 0.15f + 0.6f * tw), 8);
+            }
+        }
         if (TitleScreenModule.weather()) {
             for (float[] c : COINS) {
                 float s = (40 + 70 * c[2]) * u;
@@ -157,11 +182,13 @@ public final class TitleScreens {
         pill(ctx, MenuAction.QUIT, x + sq + 10 * u + half + 0 * u, y, half, bh, 6 * u, 0xE0571322, 0xFF8A1B30, 0xFFC9A24A, 0xFFF6E7C1, a);
         square(ctx, MenuAction.ACCOUNTS, x + bw - sq, y, sq, null, a);
         account(ctx, w - 24 * u, 20 * u, 0xC0200810, 0xFFC9A24A);
+        TitleKit.column(ctx, 60 * u, h * 0.3f, 320 * u, 1.0f, "clock", "servers");
+        TitleKit.column(ctx, w - 380 * u, h * 0.3f, 320 * u, 1.0f, "news", "discord");
         footer(ctx, 0xFFD9B45A, 0.6f);
     }
 
     /** Sunset at a villa by the sea; glass tiles, player card, top bar with the clock. */
-    private static void villa(MenuContext ctx) {
+    static void villa(MenuContext ctx) {
         ImDrawList dl = ctx.bg();
         float w = ctx.width(), h = ctx.height(), u = ctx.scale(), t = ctx.time();
         float lx = ctx.lookX() * 10 * u, ly = ctx.lookY() * 6 * u;
@@ -187,6 +214,14 @@ public final class TitleScreens {
         for (int i = 0; i < 4; i++) {
             cypress(dl, vx - 250 * u + i * 110 * u + (i > 1 ? 280 * u : 0), vb + 4 * u, (150 + i * 23 % 40) * u, 42 * u, 0xFF140C22, 0);
         }
+        TitleKit.rays(dl, sx, hz - 30 * u, h * 0.9f, t, 0xFFFFD9A0, 0.035f);
+        for (int i = 0; i < 4; i++) {
+            float bx = (float) (((i * 0.27f + t * 0.015f) % 1.2) * w), by = h * (0.2f + i * 0.05f) + (float) Math.sin(t * 2 + i) * 6 * u;
+            gull(dl, bx, by, (8 + i % 2 * 3) * u, t + i);
+        }
+        if (TitleScreenModule.weather()) {
+            TitleKit.fireflies(dl, w, vb - 40 * u, h - 20 * u, t, u, 26);
+        }
         // blossom petals drifting
         if (TitleScreenModule.weather()) {
             for (int i = 0; i < 70; i++) {
@@ -197,6 +232,13 @@ public final class TitleScreens {
             }
         }
         vignette(dl, w, h, 0.45f);
+        homeUi(ctx);
+    }
+
+    /** The glass "home" layout shared by Villa and Sakura Home: top bar, tiles, quick join, player card, widgets. */
+    static void homeUi(MenuContext ctx) {
+        ImDrawList dl = ctx.bg();
+        float w = ctx.width(), h = ctx.height(), u = ctx.scale();
         // top bar
         float a0 = ctx.intro(0.1f);
         glass(dl, 24 * u, 16 * u, w - 48 * u, 46 * u, 14 * u, a0);
@@ -225,18 +267,7 @@ public final class TitleScreens {
         }
         y += sh + 26 * u;
         if (TitleScreenModule.quickJoin()) {
-            float a = ctx.intro(0.55f);
-            ctx.text(dl, ctx.tagFont(), x, y, 0xFFFFE6D2, 0.6f * a, "QUICK JOIN");
-            y += ctx.textHeight(ctx.tagFont()) + 8 * u;
-            float qw = 250 * u, qh = 50 * u;
-            boolean over = ctx.inside(x, y, qw, qh);
-            glass(dl, x, y, qw, qh, 12 * u, a * (over ? 1.4f : 1.0f));
-            dl.addCircleFilled(x + 22 * u, y + qh / 2, 5 * u, c(0xFF55E07A, a), 12);
-            ctx.text(dl, ctx.bodyFont(), x + 38 * u, y + 7 * u, 0xFFFFFFFF, a, "DonutSMP");
-            ctx.text(dl, ctx.tagFont(), x + 38 * u, y + qh - 8 * u - ctx.textHeight(ctx.tagFont()), 0xFFFFE6D2, 0.6f * a, "donutsmp.net");
-            if (over && ctx.clicked() && !wasClicked && a > 0.5f && ctx.enabled(MenuAction.MULTIPLAYER)) {
-                join("DonutSMP", "donutsmp.net");
-            }
+            TitleKit.servers(ctx, x, y, 2 * tw + 14 * u, ctx.intro(0.55f));
         }
         // player card
         float pw = 240 * u, ph = 320 * u, px = w - pw - 80 * u, py = h * 0.5f - ph / 2;
@@ -258,11 +289,12 @@ public final class TitleScreens {
         if (over && ctx.clicked() && !wasClicked && a > 0.5f) {
             ctx.activate(MenuAction.ACCOUNTS);
         }
+        TitleKit.column(ctx, px - 320 * u, py, 290 * u, 1.0f, "news", "discord");
         footer(ctx, 0xFFFFE6D2, 0.5f);
     }
 
     /** A sunny day on the Mediterranean: island with a temple, a galley, clouds and gulls. Buttons in one row. */
-    private static void mare(MenuContext ctx) {
+    static void mare(MenuContext ctx) {
         ImDrawList dl = ctx.bg();
         float w = ctx.width(), h = ctx.height(), u = ctx.scale(), t = ctx.time();
         float lx = ctx.lookX() * 10 * u, ly = ctx.lookY() * 6 * u;
@@ -283,8 +315,15 @@ public final class TitleScreens {
             float len = (14 + 30 * (row - hz) / (h - hz)) * u;
             dl.addLine(xx, row, xx + len, row, c(0xFFFFFFFF, 0.25f + 0.2f * (float) Math.sin(t * 2 + i)), Math.max(1, 1.5f * u));
         }
+        TitleKit.glints(dl, w, hz, h, t, u, 40);
         // island with temple and cypresses
         float ix = w * 0.5f - lx * 0.6f, ib = hz + 40 * u - ly * 0.5f;
+        for (int i = 0; i < 2; i++) {
+            float cyc = (float) ((t / 4.2 + i * 0.5) % 1.0), sc = 1 + cyc * 0.25f;
+            float fa = 0.5f * (1 - cyc) * Math.min(1, cyc * 6);
+            ring(dl, ix, ib, 300 * u * sc, 26 * u * sc, c(0xFFFFFFFF, fa), Math.max(1, 3 * u));
+        }
+        ring(dl, ix, ib, 290 * u, 22 * u, c(0xFFFFFFFF, 0.6f), Math.max(1, 3 * u));
         island(dl, ix, ib, 520 * u, 110 * u);
         temple(dl, ix + 40 * u, ib - 70 * u, 250 * u, 170 * u, t, 0xFFF4EEE0, 0xFFC9BFA8, false, 0);
         for (int i = 0; i < 3; i++) {
@@ -293,6 +332,9 @@ public final class TitleScreens {
         cypress(dl, ix + 220 * u, ib - 58 * u, 90 * u, 18 * u, 0xFF2E5A2A, 0);
         // galley sailing past
         float gx = (float) (((t * 0.012f) % 1.3) * (w + 400 * u)) - 200 * u;
+        for (int i = 1; i <= 6; i++) {
+            dl.addLine(gx - 80 * u - i * 26 * u, hz + 98 * u + i * 2 * u, gx - 60 * u - i * 26 * u, hz + 98 * u + i * 2 * u, c(0xFFFFFFFF, 0.4f / i), Math.max(1, 2 * u));
+        }
         galley(dl, gx, hz + 90 * u, 1.0f * u, t);
         for (int i = 0; i < 5; i++) {
             float bx = (float) (((i * 0.21f + t * 0.02f) % 1.2) * w), by = h * (0.18f + i * 0.04f) + (float) Math.sin(t * 2 + i) * 6 * u;
@@ -308,13 +350,15 @@ public final class TitleScreens {
             float a = ctx.intro(0.3f + i * 0.06f);
             pill(ctx, items[i], x + i * (bw + gap), y, bw, bh, 12 * u, 0xE6F4EEE0, 0xFFFFFFFF, 0xFFC9A24A, 0xFF3A2A12, a);
         }
+        TitleKit.column(ctx, 30 * u, 30 * u, 290 * u, 1.0f, "clock");
+        TitleKit.column(ctx, w - 320 * u, 110 * u, 290 * u, 1.0f, "news", "discord");
         float fy = h - 34 * u;
         logo(dl, "caesar_mark", 18 * u, fy - 6 * u, 28 * u, 28 * u, 0.9f);
         ctx.text(dl, ctx.bodyFont(), 54 * u, fy - 4 * u, 0xFFFFFFFF, 0.9f, "CAESAR CLIENT  ·  MINECRAFT 1.21.11");
     }
 
     /** Dark and calm: one card in the middle, embers rising. */
-    private static void classic(MenuContext ctx) {
+    static void classic(MenuContext ctx) {
         ImDrawList dl = ctx.bg();
         float w = ctx.width(), h = ctx.height(), u = ctx.scale(), t = ctx.time();
         grad(dl, 0, 0, w, h, 0xFF100C0E, 0xFF1C1416);
@@ -330,6 +374,12 @@ public final class TitleScreens {
         vignette(dl, w, h, 0.6f);
         float cw = 440 * u, ch = 540 * u, cx = w / 2 - cw / 2, cy = h / 2 - ch / 2;
         float a0 = ctx.intro(0.1f);
+        for (int i = 0; i < 48; i++) {
+            double ang = t * 0.08 + Math.PI * 2 * i / 48;
+            float rr = 400 * u + (float) Math.sin(t * 0.9 + i * 0.6) * 8 * u;
+            dl.addCircleFilled(w / 2 + (float) Math.cos(ang) * rr, h / 2 + (float) Math.sin(ang) * rr * 0.8f, 2.2f * u, c(0xFFC9A24A, 0.25f + 0.2f * (float) Math.sin(t * 2 + i)), 8);
+        }
+        glow(dl, w / 2, h / 2, 380 * u, 0xFFC9A24A, 0.05f + 0.03f * (float) Math.sin(t * 1.3f));
         dl.addRectFilled(cx + 6 * u, cy + 10 * u, cx + cw + 6 * u, cy + ch + 10 * u, c(0xFF000000, 0.35f * a0), 22 * u);
         dl.addRectFilled(cx, cy, cx + cw, cy + ch, c(0xFF1E1719, 0.92f * a0), 22 * u);
         dl.addRect(cx, cy, cx + cw, cy + ch, c(0xFFC9A24A, 0.35f * a0), 22 * u, 0, Math.max(1, u));
@@ -344,22 +394,30 @@ public final class TitleScreens {
             pill(ctx, items[i], cx + 40 * u, y, bw, bh, 10 * u, 0xFF2A2124, 0xFF7A1424, 0x40C9A24A, 0xFFEFE6D6, a);
             y += bh + 12 * u;
         }
+        TitleKit.column(ctx, 60 * u, h * 0.5f - 200 * u, 320 * u, 1.0f, "clock", "servers");
+        TitleKit.column(ctx, w - 380 * u, h * 0.5f - 160 * u, 320 * u, 1.0f, "news", "discord");
         footer(ctx, 0xFFBFB2A4, 0.5f);
     }
 
     // ------------------------------------------------------------------ widgets
 
-    private static float control(MenuContext ctx, MenuAction a, float x, float y, float w, float h, float alpha) {
+    static float control(MenuContext ctx, MenuAction a, float x, float y, float w, float h, float alpha) {
         return alpha > 0.5f ? ctx.control(a, x, y, w, h) : ctx.hover(a, false);
     }
 
     /** Rounded button for a menu action: fill/hover fill, border and text colour (ARGB). */
-    private static void pill(MenuContext ctx, MenuAction a, float x, float y, float w, float h, float r, int fill, int hoverFill, int border, int text, float alpha) {
+    static void pill(MenuContext ctx, MenuAction a, float x, float y, float w, float h, float r, int fill, int hoverFill, int border, int text, float alpha) {
         ImDrawList dl = ctx.bg();
         float k = control(ctx, a, x, y, w, h, alpha);
         boolean on = ctx.enabled(a);
         float lift = k * 2 * ctx.scale();
         dl.addRectFilled(x, y - lift, x + w, y + h - lift, c(mix(fill, hoverFill, k), alpha * (on ? 1 : 0.5f)), r);
+        if (k > 0.02f && on) {
+            float p = (ctx.time() * 0.9f) % 1.6f - 0.3f, bx = x + p * w, sw = h * 0.8f;
+            dl.pushClipRect(x, y - lift, x + w, y + h - lift, true);
+            dl.addQuadFilled(bx, y - lift, bx + sw, y - lift, bx + sw - h * 0.5f, y + h - lift, bx - h * 0.5f, y + h - lift, c(0xFFFFFFFF, 0.16f * k * alpha));
+            dl.popClipRect();
+        }
         if ((border >>> 24) != 0) {
             dl.addRect(x, y - lift, x + w, y + h - lift, c(border, alpha * (0.7f + 0.3f * k)), r, 0, Math.max(1, ctx.scale() * 1.2f));
         }
@@ -368,7 +426,7 @@ public final class TitleScreens {
         ctx.text(dl, f, x + (w - ctx.textWidth(f, l)) / 2, y - lift + (h - ctx.textHeight(f)) / 2, text, alpha * (on ? 1 : 0.45f), l);
     }
 
-    private static void square(MenuContext ctx, MenuAction a, float x, float y, float s, String glyph, float alpha) {
+    static void square(MenuContext ctx, MenuAction a, float x, float y, float s, String glyph, float alpha) {
         ImDrawList dl = ctx.bg();
         float k = control(ctx, a, x, y, s, s, alpha);
         dl.addRectFilled(x, y, x + s, y + s, c(mix(0xE0571322, 0xFF8A1B30, k), alpha), 6 * ctx.scale());
@@ -390,7 +448,7 @@ public final class TitleScreens {
     }
 
     /** Account chip ending at right edge rx: head and name; a click opens Accounts. Returns its width. */
-    private static float account(MenuContext ctx, float rx, float y, int fill, int border) {
+    static float account(MenuContext ctx, float rx, float y, int fill, int border) {
         ImDrawList dl = ctx.bg();
         float u = ctx.scale(), hgt = 34 * u;
         String name = ctx.displayName();
@@ -411,19 +469,19 @@ public final class TitleScreens {
         return w;
     }
 
-    private static void glass(ImDrawList dl, float x, float y, float w, float h, float r, float alpha) {
+    static void glass(ImDrawList dl, float x, float y, float w, float h, float r, float alpha) {
         dl.addRectFilled(x, y, x + w, y + h, c(0x2EFFFFFF, alpha), r);
         dl.addRect(x, y, x + w, y + h, c(0x55FFFFFF, alpha), r, 0, 1.0f);
     }
 
-    private static void glassButton(MenuContext ctx, float x, float y, float w, float h, float k, float alpha, String label, boolean on) {
+    static void glassButton(MenuContext ctx, float x, float y, float w, float h, float k, float alpha, String label, boolean on) {
         ImDrawList dl = ctx.bg();
         glass(dl, x, y, w, h, 12 * ctx.scale(), alpha * (1 + k * 0.8f));
         ImFont f = ctx.bodyFont();
         ctx.text(dl, f, x + (w - ctx.textWidth(f, label)) / 2, y + (h - ctx.textHeight(f)) / 2, 0xFFFFFFFF, alpha * (on ? 1 : 0.45f), label);
     }
 
-    private static void tile(MenuContext ctx, MenuAction a, float x, float y, float w, float h, String sub, float alpha) {
+    static void tile(MenuContext ctx, MenuAction a, float x, float y, float w, float h, String sub, float alpha) {
         ImDrawList dl = ctx.bg();
         float u = ctx.scale();
         float k = control(ctx, a, x, y, w, h, alpha);
@@ -436,7 +494,7 @@ public final class TitleScreens {
         ctx.text(dl, ctx.tagFont(), tx, y + h / 2 + 3 * u, 0xFFFFE6D2, 0.65f * alpha, sub);
     }
 
-    private static void footer(MenuContext ctx, int col, float alpha) {
+    static void footer(MenuContext ctx, int col, float alpha) {
         ImDrawList dl = ctx.bg();
         float u = ctx.scale(), y = ctx.height() - 14 * u - ctx.textHeight(ctx.tagFont());
         ctx.text(dl, ctx.tagFont(), 16 * u, y, col, alpha, "Caesar Client  ·  Minecraft 1.21.11");
@@ -444,7 +502,7 @@ public final class TitleScreens {
         ctx.text(dl, ctx.tagFont(), ctx.width() - 16 * u - ctx.textWidth(ctx.tagFont(), r), y, col, alpha, r);
     }
 
-    private static void edgeDock(MenuContext ctx) {
+    static void edgeDock(MenuContext ctx) {
         if (edgeDockMissing) {
             return;
         }
@@ -460,7 +518,7 @@ public final class TitleScreens {
         }
     }
 
-    private static void join(String name, String address) {
+    static void join(String name, String address) {
         class_310 mc = class_310.method_1551();
         class_437 parent = mc.field_1755;
         mc.execute(() -> {
@@ -472,14 +530,14 @@ public final class TitleScreens {
 
     // ------------------------------------------------------------------ scenery
 
-    private static void stars(ImDrawList dl, float w, float h, float t, float u, float alpha) {
+    static void stars(ImDrawList dl, float w, float h, float t, float u, float alpha) {
         for (float[] s : STARS) {
             float tw = 0.55f + 0.45f * (float) Math.sin(t * s[4] + s[3]);
             dl.addCircleFilled(s[0] * w, s[1] * h, s[2] * u, c(0xFFFFFFFF, alpha * tw * 0.85f), 6);
         }
     }
 
-    private static void snow(ImDrawList dl, float w, float h, float t, float u, float alpha) {
+    static void snow(ImDrawList dl, float w, float h, float t, float u, float alpha) {
         for (float[] f : FLAKES) {
             float layer = f[2], speed = 0.03f + layer * 0.025f;
             float px = (float) (((f[0] + t * 0.004f * (layer + 1)) % 1.0) * w + Math.sin(t * 0.8f + f[3]) * 18 * u);
@@ -488,21 +546,21 @@ public final class TitleScreens {
         }
     }
 
-    private static void moon(ImDrawList dl, float x, float y, float r, int col) {
+    static void moon(ImDrawList dl, float x, float y, float r, int col) {
         glow(dl, x, y, r * 4, col, 0.25f);
         dl.addCircleFilled(x, y, r, c(col), 48);
         dl.addCircleFilled(x - r * 0.3f, y - r * 0.15f, r * 0.18f, c(0xFFD9DCEB, 0.7f), 16);
         dl.addCircleFilled(x + r * 0.25f, y + r * 0.3f, r * 0.12f, c(0xFFD9DCEB, 0.6f), 16);
     }
 
-    private static void glow(ImDrawList dl, float x, float y, float r, int col, float alpha) {
+    static void glow(ImDrawList dl, float x, float y, float r, int col, float alpha) {
         for (int i = 12; i >= 1; i--) {
             float k = i / 12f;
             dl.addCircleFilled(x, y, r * k, c(col, alpha * 0.14f * (1 - k * 0.7f)), 48);
         }
     }
 
-    private static void vignette(ImDrawList dl, float w, float h, float a) {
+    static void vignette(ImDrawList dl, float w, float h, float a) {
         int e = c(0xFF000000, a), z = c(0xFF000000, 0);
         float bw = w * 0.25f, bh = h * 0.3f;
         dl.addRectFilledMultiColor(0, 0, bw, h, e, z, z, e);
@@ -512,7 +570,7 @@ public final class TitleScreens {
     }
 
     /** Hilly silhouette from base up to amp high, filled down to bottom. */
-    private static void ridge(ImDrawList dl, float w, float base, float amp, float scale, int seed, float shift, int col, float bottom) {
+    static void ridge(ImDrawList dl, float w, float base, float amp, float scale, int seed, float shift, int col, float bottom) {
         int n = 120;
         int cc = c(col);
         for (int i = 0; i < n; i++) {
@@ -522,18 +580,18 @@ public final class TitleScreens {
         }
     }
 
-    private static float noise(float x, int seed) {
+    static float noise(float x, int seed) {
         double v = Math.sin(x * 1.0 + seed * 1.7) * 0.5 + Math.sin(x * 2.3 + seed * 0.9) * 0.3 + Math.sin(x * 5.1 + seed * 2.3) * 0.2;
         return (float) (0.5 + 0.5 * v);
     }
 
-    private static void snowGround(ImDrawList dl, float w, float y, float h, float u, float shift) {
+    static void snowGround(ImDrawList dl, float w, float y, float h, float u, float shift) {
         ridge(dl, w, y + 6 * u, 14 * u, 240 * u, 21, shift, 0xFFD5DCEC, y + 40 * u);
         dl.addRectFilledMultiColor(0, y + 20 * u, w, h, c(0xFFD5DCEC), c(0xFFD5DCEC), c(0xFF8592B2), c(0xFF8592B2));
     }
 
     /** Temple with steps, columns, entablature and pediment; base is the ground line. */
-    private static void temple(ImDrawList dl, float cx, float base, float W, float H, float t, int stone, int shade, boolean snow, int glow) {
+    static void temple(ImDrawList dl, float cx, float base, float W, float H, float t, int stone, int shade, boolean snow, int glow) {
         float stepH = H * 0.045f;
         for (int i = 0; i < 3; i++) {
             float sw = W * (1.0f - i * 0.04f);
@@ -573,7 +631,7 @@ public final class TitleScreens {
         }
     }
 
-    private static void cypress(ImDrawList dl, float x, float base, float h, float w, int col, int snowCol) {
+    static void cypress(ImDrawList dl, float x, float base, float h, float w, int col, int snowCol) {
         int cc = c(col);
         dl.pathClear();
         for (int i = 0; i <= 20; i++) {
@@ -594,7 +652,7 @@ public final class TitleScreens {
         }
     }
 
-    private static void pine(ImDrawList dl, float x, float base, float h, int col) {
+    static void pine(ImDrawList dl, float x, float base, float h, int col) {
         dl.addRectFilled(x - h * 0.03f, base - h * 0.12f, x + h * 0.03f, base, c(0xFF1A1210));
         for (int i = 0; i < 4; i++) {
             float top = base - h + i * h * 0.2f, bot = top + h * 0.38f, hw = h * (0.16f + i * 0.07f);
@@ -604,7 +662,7 @@ public final class TitleScreens {
         }
     }
 
-    private static void torch(ImDrawList dl, float x, float base, float h, float t, float u) {
+    static void torch(ImDrawList dl, float x, float base, float h, float t, float u) {
         dl.addRectFilled(x - 3 * u, base - h, x + 3 * u, base, c(0xFF3A2A1C));
         dl.addRectFilled(x - 7 * u, base - h - 6 * u, x + 7 * u, base - h, c(0xFF5A4028));
         float f = 0.8f + 0.2f * (float) (Math.sin(t * 13 + x) * Math.sin(t * 7.3));
@@ -615,7 +673,7 @@ public final class TitleScreens {
         dl.addCircleFilled(x, fy - 1 * u, 3.5f * u, c(0xFFFFF2C0), 12);
     }
 
-    private static void villaHouse(ImDrawList dl, float cx, float base, float W, float H, float t) {
+    static void villaHouse(ImDrawList dl, float cx, float base, float W, float H, float t) {
         float wall = H * 0.62f;
         dl.addRectFilled(cx - W / 2, base - wall, cx + W / 2, base, c(0xFF3B2238));
         dl.addRectFilled(cx - W * 0.2f, base - wall - H * 0.3f, cx + W * 0.25f, base - wall, c(0xFF432742));
@@ -632,7 +690,7 @@ public final class TitleScreens {
         }
     }
 
-    private static void island(ImDrawList dl, float cx, float base, float W, float H) {
+    static void island(ImDrawList dl, float cx, float base, float W, float H) {
         dl.pathClear();
         for (int i = 0; i <= 32; i++) {
             double a = Math.PI * i / 32.0;
@@ -643,7 +701,16 @@ public final class TitleScreens {
         dl.addRectFilled(cx - W / 2 - 10, base - 10, cx + W / 2 + 10, base, c(0xFFEADBB0), 6);
     }
 
-    private static void cloud(ImDrawList dl, float x, float y, float w, int col) {
+    static void ring(ImDrawList dl, float cx, float cy, float rx, float ry, int abgr, float th) {
+        dl.pathClear();
+        for (int i = 0; i <= 48; i++) {
+            double a = Math.PI * 2 * i / 48;
+            dl.pathLineTo(cx + (float) Math.cos(a) * rx, cy + (float) Math.sin(a) * ry);
+        }
+        dl.pathStroke(abgr, 0, th);
+    }
+
+    static void cloud(ImDrawList dl, float x, float y, float w, int col) {
         float r = w * 0.22f;
         int cc = c(col, 0.92f);
         dl.addCircleFilled(x + w * 0.25f, y, r, cc, 24);
@@ -652,7 +719,7 @@ public final class TitleScreens {
         dl.addRectFilled(x + w * 0.2f, y, x + w * 0.8f, y + r, cc, r);
     }
 
-    private static void galley(ImDrawList dl, float x, float y, float s, float t) {
+    static void galley(ImDrawList dl, float x, float y, float s, float t) {
         float bob = (float) Math.sin(t * 1.6) * 3 * s;
         y += bob;
         dl.addQuadFilled(x - 90 * s, y - 16 * s, x + 100 * s, y - 16 * s, x + 75 * s, y + 8 * s, x - 70 * s, y + 8 * s, c(0xFF5A3A1E));
@@ -666,27 +733,27 @@ public final class TitleScreens {
         dl.addCircle(x, y - 63 * s, 14 * s, c(0xFFE8C36A), 24, Math.max(1, 2.5f * s));
     }
 
-    private static void gull(ImDrawList dl, float x, float y, float s, float t) {
+    static void gull(ImDrawList dl, float x, float y, float s, float t) {
         float flap = (float) Math.sin(t * 6) * 0.4f * s;
         dl.addLine(x - s, y - flap, x, y, c(0xFF2A3040, 0.8f), Math.max(1, s * 0.25f));
         dl.addLine(x, y, x + s, y - flap, c(0xFF2A3040, 0.8f), Math.max(1, s * 0.25f));
     }
 
-    private static void grad(ImDrawList dl, float x0, float y0, float x1, float y1, int top, int bottom) {
+    static void grad(ImDrawList dl, float x0, float y0, float x1, float y1, int top, int bottom) {
         dl.addRectFilledMultiColor(x0, y0, x1, y1, c(top), c(top), c(bottom), c(bottom));
     }
 
     // ------------------------------------------------------------------ images and colours
 
-    private static final Map<String, ThemeImages.Texture> REMOTE = new HashMap<>();
-    private static final Map<String, byte[]> LOADED = new java.util.concurrent.ConcurrentHashMap<>();
-    private static final java.util.Set<String> STARTED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    static final Map<String, ThemeImages.Texture> REMOTE = new HashMap<>();
+    static final Map<String, byte[]> LOADED = new java.util.concurrent.ConcurrentHashMap<>();
+    static final java.util.Set<String> STARTED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     /**
      * The player's own skin as a face ("avatar") or full body ("body") picture, from the public mc-heads.net renderer
      * (only the player's UUID is sent). Loaded once in the background; null until it is there or when offline.
      */
-    private static ThemeImages.Texture remote(String kind, int size) {
+    static ThemeImages.Texture remote(String kind, int size) {
         java.util.UUID id;
         try {
             id = class_310.method_1551().method_1548().method_44717();
@@ -730,24 +797,56 @@ public final class TitleScreens {
         return null;
     }
 
-    private static void logo(ImDrawList dl, String name, float x, float y, float w, float h, float alpha) {
+    static void logo(ImDrawList dl, String name, float x, float y, float w, float h, float alpha) {
         logo(dl, name, x, y, w, h, alpha, 0xFFFFFFFF);
     }
 
-    private static void logo(ImDrawList dl, String name, float x, float y, float w, float h, float alpha, int tint) {
+    static void logo(ImDrawList dl, String name, float x, float y, float w, float h, float alpha, int tint) {
+        ThemeImages.Texture t = tex(name);
+        if (t == null || alpha <= 0.01f) {
+            return;
+        }
+        dl.addImage(t.id(), x, y, x + w, y + h, 0, 0, 1, 1, c(tint, alpha));
+    }
+
+    /** A bundled picture under assets/caesar/textures/gui/ ("name" = name.png, or a path with its extension). */
+    static ThemeImages.Texture tex(String name) {
         ThemeImages.Texture t = LOGOS.get(name);
         if (t == null && !LOGOS.containsKey(name)) {
-            try (java.io.InputStream in = TitleScreens.class.getResourceAsStream("/assets/caesar/textures/gui/" + name + ".png")) {
+            String file = name.contains(".") ? name : name + ".png";
+            try (java.io.InputStream in = TitleScreens.class.getResourceAsStream("/assets/caesar/textures/gui/" + file)) {
                 t = in == null ? null : ThemeImages.decode(in.readAllBytes(), "title " + name, false);
             } catch (Throwable e) {
                 t = null;
             }
             LOGOS.put(name, t);
         }
-        if (t == null || alpha <= 0.01f) {
+        return t;
+    }
+
+    /** Picture drawn into any four corners (rotation, shear), corners clockwise from the top left. */
+    static void quad(ImDrawList dl, ThemeImages.Texture t, float x1, float y1, float x2, float y2, float x3, float y3, float x4, float y4, int abgr) {
+        if (t != null) {
+            dl.addImageQuad(t.id(), x1, y1, x2, y2, x3, y3, x4, y4, 0, 0, 1, 0, 1, 1, 0, 1, abgr);
+        }
+    }
+
+    /** Picture rotated by angle (radians) around its centre. */
+    static void rotated(ImDrawList dl, ThemeImages.Texture t, float cx, float cy, float w, float h, float angle, int abgr) {
+        float cs = (float) Math.cos(angle), sn = (float) Math.sin(angle), hw = w / 2, hh = h / 2;
+        quad(dl, t, cx + (-hw * cs + hh * sn), cy + (-hw * sn - hh * cs), cx + (hw * cs + hh * sn), cy + (hw * sn - hh * cs),
+            cx + (hw * cs - hh * sn), cy + (hw * sn + hh * cs), cx + (-hw * cs - hh * sn), cy + (-hw * sn + hh * cs), abgr);
+    }
+
+    /** Picture filling the screen (cover), zoomed by zoom and shifted by dx/dy. */
+    static void cover(ImDrawList dl, ThemeImages.Texture t, float w, float h, float zoom, float dx, float dy, int abgr) {
+        if (t == null) {
             return;
         }
-        dl.addImage(t.id(), x, y, x + w, y + h, 0, 0, 1, 1, c(tint, alpha));
+        float aspect = (float) t.height() / Math.max(1, t.width());
+        float iw = Math.max(w, h / Math.max(0.01f, aspect)) * zoom, ih = iw * aspect;
+        float x = (w - iw) / 2 + dx, y = (h - ih) / 2 + dy;
+        dl.addImage(t.id(), x, y, x + iw, y + ih, 0, 0, 1, 1, abgr);
     }
 
     /** ARGB to ImGui's ABGR, with the alpha scaled. */
