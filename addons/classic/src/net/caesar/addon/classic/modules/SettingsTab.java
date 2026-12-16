@@ -19,7 +19,7 @@ import net.anubis.client.module.setting.Setting;
  */
 public final class SettingsTab {
     private static final String TAB_CLASS = "net.anubis.client.gui.ClickGuiRenderer$Tab";
-    private static final Set<String> MOVED = Set.of("hud", "radar", "spotify-hud", "keystrokes", "gui-style", "caesar-panel", "performance",
+    private static final Set<String> MOVED = Set.of("hud", "radar", "spotify-hud", "keystrokes", "gui-style", "title-screen", "caesar-panel", "performance",
         "performance-mode", "game-font", "caesar-discord", "hand-pose", "atmosphere", "browser");
     private static Boolean available;
     private static Field tabField;
@@ -142,6 +142,7 @@ public final class SettingsTab {
             if (ImGui.beginChild("##caesar_settings_body", w, Math.max(1, h - bodyY - 10 * u), false, 24)) {
                 float x = pad, cw = w - pad * 2;
                 section(g, "Menu", null, GuiStyleModule.instance(), x, cw);
+                section(g, "Title Screen", null, TitleScreenModule.instance(), x, cw);
                 section(g, "Caesar Panel", null, CaesarPanelModule.instance(), x, cw);
                 section(g, "Font", byId("game-font"), byId("game-font"), x, cw);
                 performance(g, x, cw);

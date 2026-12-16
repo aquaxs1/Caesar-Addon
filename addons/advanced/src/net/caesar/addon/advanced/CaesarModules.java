@@ -59,6 +59,7 @@ import net.caesar.addon.advanced.modules.WingsCrownModule;
 import net.caesar.addon.advanced.modules.CapesModule;
 import net.caesar.addon.advanced.modules.FreelookAnim;
 import net.caesar.addon.advanced.modules.GuiStyleModule;
+import net.caesar.addon.advanced.modules.TitleScreenModule;
 import net.caesar.addon.advanced.modules.SettingsTab;
 import net.caesar.addon.advanced.modules.BundledCharacters;
 import net.caesar.addon.advanced.modules.PerformanceModeModule;
@@ -133,6 +134,7 @@ final class CaesarModules {
         SettingsTab.listen();
         BundledCharacters.install();
         ModuleRegistry.add(new GuiStyleModule());
+        ModuleRegistry.add(new TitleScreenModule());
         ModuleRegistry.add(new PerformanceModeModule());
         ModuleRegistry.add(new AutoMineModule());
         AreaMinerExtras.attach();
