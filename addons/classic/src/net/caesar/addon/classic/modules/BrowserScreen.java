@@ -29,6 +29,7 @@ public final class BrowserScreen extends class_437 {
     private final class_437 parent;
     private final ImString address = new ImString(2048);
     private final ImString chatInput = new ImString(256);
+    private long copiedAt;
     // page area in ImGui (framebuffer) pixels
     private float px, py, pw, ph;
     private int bw, bh;
@@ -229,16 +230,53 @@ public final class BrowserScreen extends class_437 {
         ImGui.setCursorPos(x + 8 * u, y + 8 * u);
         if (ImGui.beginChild("##chatlog", w - 16 * u, h - inputH - 16 * u, false)) {
             float wrap = w - 30 * u;
-            for (String line : BrowserModule.chatLines()) {
-                ImGui.pushTextWrapPos(ImGui.getCursorPosX() + wrap);
-                ImGui.textUnformatted(line);
-                ImGui.popTextWrapPos();
+            int n = 0;
+            for (java.util.List<BrowserModule.ChatSeg> line : BrowserModule.chatLines()) {
+                float startY = ImGui.getCursorScreenPosY();
+                float used = 0;
+                StringBuilder plain = new StringBuilder();
+                for (BrowserModule.ChatSeg seg : line) {
+                    plain.append(seg.text());
+                    int rgb = seg.rgb() < 0 ? 0xF2F0F0 : seg.rgb();
+                    int abgr = 0xFF000000 | ((rgb & 0xFF) << 16) | (rgb & 0xFF00) | ((rgb >> 16) & 0xFF);
+                    ImGui.pushStyleColor(imgui.flag.ImGuiCol.Text, abgr);
+                    for (String word : seg.text().split("(?<= )")) {
+                        if (word.isEmpty()) {
+                            continue;
+                        }
+                        float tw = ImGui.calcTextSizeX(word);
+                        if (used > 0 && used + tw > wrap) {
+                            used = 0; // wrap: the next word starts a new row
+                        } else if (used > 0) {
+                            ImGui.sameLine(0, 0);
+                        }
+                        ImGui.textUnformatted(word);
+                        used += tw;
+                    }
+                    ImGui.popStyleColor();
+                }
+                if (line.isEmpty()) {
+                    ImGui.textUnformatted(" ");
+                }
+                // right-click a line to copy it
+                float endY = ImGui.getCursorScreenPosY();
+                float lx = ImGui.getWindowPosX();
+                if (ImGui.isWindowHovered() && ImGui.isMouseClicked(1)) {
+                    float my = ImGui.getIO().getMousePosY();
+                    if (my >= startY && my < endY) {
+                        ImGui.setClipboardText(plain.toString());
+                        this.copiedAt = System.currentTimeMillis();
+                    }
+                }
+                n++;
             }
             if (ImGui.getScrollY() >= ImGui.getScrollMaxY() - 40 * u) {
                 ImGui.setScrollHereY(1.0f);
             }
         }
         ImGui.endChild();
+        String note = System.currentTimeMillis() - this.copiedAt < 1500 ? "Copied" : "Right-click a line to copy it";
+        dl.addText(x + 10 * u, y + h - inputH - 12 * u, 0x80F2F0F0, note);
         ImGui.setCursorPos(x + 8 * u, y + h - inputH + 8 * u);
         ImGui.pushItemWidth(w - 16 * u);
         if (this.focusChat) {
@@ -335,8 +373,56 @@ public final class BrowserScreen extends class_437 {
 
     @Override
     public boolean method_25403(class_11909 click, double dx, double dy) {
-        this.method_16014(click.comp_4798(), click.comp_4799());
+        if (browser != null && !dragToPage(click)) {
+            this.method_16014(click.comp_4798(), click.comp_4799());
+        }
         return true;
+    }
+
+    /**
+     * Mouse drag into the page with the held button in the event's modifiers: Chromium only selects text (or drags
+     * sliders) when the move event says a button is down, and MCEF's own move event leaves that out.
+     */
+    private static java.lang.reflect.Method sendMouse;
+    private static java.lang.reflect.Field component;
+
+    private boolean dragToPage(class_11909 click) {
+        try {
+            Object cef = browser.getCefBrowser();
+            if (sendMouse == null) {
+                Class<?> c = cef.getClass();
+                while (c != null && component == null) {
+                    try {
+                        component = c.getDeclaredField("component");
+                        component.setAccessible(true);
+                    } catch (NoSuchFieldException e) {
+                        c = c.getSuperclass();
+                    }
+                }
+                for (Class<?> k = cef.getClass(); k != null && sendMouse == null; k = k.getSuperclass()) {
+                    try {
+                        sendMouse = k.getDeclaredMethod("sendMouseEvent", java.awt.event.MouseEvent.class);
+                        sendMouse.setAccessible(true);
+                    } catch (NoSuchMethodException e) {
+                        // look further up
+                    }
+                }
+            }
+            if (sendMouse == null || component == null) {
+                return false;
+            }
+            int button = click.method_74245();
+            int mask = button == 1 ? java.awt.event.InputEvent.BUTTON3_DOWN_MASK : button == 2 ? java.awt.event.InputEvent.BUTTON2_DOWN_MASK
+                : java.awt.event.InputEvent.BUTTON1_DOWN_MASK;
+            int awtButton = button == 1 ? 3 : button == 2 ? 2 : 1;
+            double s = this.scale();
+            int mx = (int) (click.comp_4798() * s - this.px), my = (int) (click.comp_4799() * s - this.py);
+            sendMouse.invoke(cef, new java.awt.event.MouseEvent((java.awt.Component) component.get(cef), java.awt.event.MouseEvent.MOUSE_DRAGGED,
+                System.currentTimeMillis(), mask, mx, my, 0, false, awtButton));
+            return true;
+        } catch (Throwable e) {
+            return false;
+        }
     }
 
     @Override

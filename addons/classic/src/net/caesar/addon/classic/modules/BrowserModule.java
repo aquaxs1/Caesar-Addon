@@ -22,7 +22,7 @@ public final class BrowserModule extends ClientModule {
     private static volatile BrowserModule instance;
     /** True while the browser screen is open (hides the HUD). */
     public static volatile boolean screenOpen;
-    private static final Deque<String> CHAT = new ArrayDeque<>();
+    private static final Deque<List<ChatSeg>> CHAT = new ArrayDeque<>();
 
     final StringSetting home = this.addSetting("home", new StringSetting("Home Page", "https://duckduckgo.com"));
     final StringListSetting sites = this.addSetting("sites", new StringListSetting("Quick Sites"));
@@ -58,19 +58,80 @@ public final class BrowserModule extends ClientModule {
         mc.execute(() -> mc.method_1507(new BrowserScreen(mc.field_1755)));
     }
 
-    /** Every chat line the game shows, kept for the chat panel (ChatCaptureMixin). */
+    /** One coloured piece of a chat line: text and its colour as 0xRRGGBB (-1 = default). */
+    public record ChatSeg(String text, int rgb) {
+    }
+
+    private static final String SMALL_CAPS = "\u1D00\u0299\u1D04\u1D05\u1D07\uA730\u0262\u029C\u026A\u1D0A\u1D0B\u029F\u1D0D\u0274\u1D0F\u1D18\u01EB\u0280\uA731\u1D1B\u1D1C\u1D20\u1D21x\u028F\u1D22";
+
+    /**
+     * Makes a chat string drawable with the menu font: small-caps letters (used by many servers) become normal letters,
+     * server icon glyphs from private-use code points (they showed up as "?") are left out.
+     */
+    static String clean(String in) {
+        StringBuilder b = new StringBuilder(in.length());
+        for (int i = 0; i < in.length(); i++) {
+            char c = in.charAt(i);
+            int caps = c == 'x' ? -1 : SMALL_CAPS.indexOf(c);
+            if (caps >= 0) {
+                b.append((char) ('A' + caps));
+            } else if (Character.isSurrogate(c) || (c >= 0xE000 && c <= 0xF8FF) || c == 0xFFFD || c == 0xFE0F
+                || Character.getType(c) == Character.FORMAT || Character.getType(c) == Character.UNASSIGNED) {
+                // icon glyph or emoji: nothing the menu font can draw
+            } else {
+                b.append(c);
+            }
+        }
+        return b.toString();
+    }
+
+    /** Every chat line the game shows, with its colours, kept for the chat panel (ChatCaptureMixin). */
+    public static void chat(net.minecraft.class_2561 message) {
+        List<ChatSeg> segs = new ArrayList<>();
+        try {
+            message.method_27658((style, text) -> {
+                String t = clean(text);
+                if (!t.isEmpty()) {
+                    net.minecraft.class_5251 color = style.method_10973();
+                    segs.add(new ChatSeg(t, color == null ? -1 : color.method_27716() & 0xFFFFFF));
+                }
+                return java.util.Optional.empty();
+            }, net.minecraft.class_2583.field_24360);
+        } catch (RuntimeException e) {
+            segs.clear();
+            segs.add(new ChatSeg(clean(message.getString()), -1));
+        }
+        add(segs);
+    }
+
     public static void chat(String line) {
+        add(List.of(new ChatSeg(clean(line), -1)));
+    }
+
+    private static void add(List<ChatSeg> segs) {
         synchronized (CHAT) {
-            CHAT.addLast(line);
+            CHAT.addLast(segs);
             while (CHAT.size() > CHAT_LINES) {
                 CHAT.removeFirst();
             }
         }
     }
 
-    static List<String> chatLines() {
+    static List<List<ChatSeg>> chatLines() {
         synchronized (CHAT) {
             return new ArrayList<>(CHAT);
         }
+    }
+
+    /** The chat as plain text, one line each (for copying). */
+    static String chatText() {
+        StringBuilder b = new StringBuilder();
+        for (List<ChatSeg> line : chatLines()) {
+            for (ChatSeg s : line) {
+                b.append(s.text());
+            }
+            b.append('\n');
+        }
+        return b.toString();
     }
 }

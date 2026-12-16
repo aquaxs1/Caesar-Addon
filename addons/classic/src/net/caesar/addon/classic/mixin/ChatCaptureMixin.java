@@ -15,6 +15,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ChatCaptureMixin {
     @Inject(method = "method_44811", at = @At("HEAD"), require = 0)
     private void caesar$capture(class_2561 message, class_7469 signature, class_7591 indicator, CallbackInfo ci) {
-        BrowserModule.chat(message.getString());
+        BrowserModule.chat(message);
     }
 }

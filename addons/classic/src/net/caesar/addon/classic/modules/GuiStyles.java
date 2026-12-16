@@ -192,10 +192,11 @@ public final class GuiStyles {
 
     private static void sidebar(Object renderer, float sw, float sh) {
         float side = 214 * u, h = sh - 70 * u;
-        if (begin("##gs_side", 0, 0, side, h)) {
+        // the side bar runs the full height of the screen; only the module list stays clear of the dock
+        if (begin("##gs_side", 0, 0, side, sh)) {
             ImDrawList dl = ImGui.getWindowDrawList();
-            dl.addRectFilled(0, 0, side, h, 0xF60D0A0B, 0);
-            dl.addLine(side - 1, 0, side - 1, h, LINE);
+            dl.addRectFilled(0, 0, side, sh, 0xF60D0A0B, 0);
+            dl.addLine(side - 1, 0, side - 1, sh, LINE);
             laurelMark(dl, 30 * u, 30 * u);
             text(dl, ImGuiManager.getInstance().titleFont(), 52 * u, 20 * u, TEXT, "CAESAR");
             searchBox(14 * u, 62 * u, side - 28 * u);
@@ -533,7 +534,15 @@ public final class GuiStyles {
         if (passive) {
             flags |= ImGuiWindowFlags.NoInputs;
         }
-        return ImGui.begin(id, flags);
+        boolean open = ImGui.begin(id, flags);
+        try {
+            // keep the style windows at the back so the module settings card (and every popup) is always on top,
+            // whatever order the client created its windows in
+            imgui.internal.ImGui.bringWindowToDisplayBack(imgui.internal.ImGui.getCurrentWindow());
+        } catch (Throwable ignored) {
+            // older imgui binding without the internal API
+        }
+        return open;
     }
 
     private static void dimChild() {
