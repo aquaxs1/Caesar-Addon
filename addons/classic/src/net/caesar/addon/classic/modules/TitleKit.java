@@ -18,7 +18,7 @@ import net.minecraft.class_642;
 /** Glass widgets and the extra effects of the title screens (see {@link TitleScreens}). */
 final class TitleKit {
     static final String DISCORD = "https://discord.gg/Yn2jKvVUc8";
-    private static final String[] NEWS = {"Title screen behind every menu", "Background palettes", "Server colours in Quick Join"};
+    private static final String[] NEWS = {"New widgets: music, weather, system", "Title screen behind every menu", "Background palettes"};
     /** Minecraft's 16 chat colours (RGB) for the section-sign codes 0-9 and a-f. */
     private static final int[] MC_COLORS = {0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xFFAA00, 0xAAAAAA,
         0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF};
@@ -35,21 +35,75 @@ final class TitleKit {
         return m == null || m.widgets.get();
     }
 
-    /** Stacks the named widgets (clock, servers, news, discord) from y downwards. */
+    /**
+     * Stacks the named widgets (clock, servers, news, discord) from y downwards. A left column (one with the clock or
+     * the servers) also gets the music player and visualizer, a right column (news or discord) gets weather, system
+     * monitor and the rotating block, each when switched on in the module. A widget that would run off the bottom of
+     * the screen is skipped.
+     */
     static void column(MenuContext ctx, float x, float y, float w, float alpha, String... kinds) {
         if (!widgets()) {
             return;
         }
-        float gap = 12 * ctx.scale();
-        for (int i = 0; i < kinds.length; i++) {
+        float u = ctx.scale(), gap = 12 * u, bottom = ctx.height() - 24 * u;
+        java.util.List<String> list = expand(kinds);
+        for (int i = 0; i < list.size(); i++) {
+            String kind = list.get(i);
+            float est = estimate(kind, u);
+            if (y + est > bottom) {
+                continue;
+            }
             float a = alpha * ctx.intro(0.45f + i * 0.08f);
-            y += switch (kinds[i]) {
+            y += switch (kind) {
                 case "clock" -> clock(ctx, x, y, w, a);
                 case "servers" -> servers(ctx, x, y, w, a);
                 case "news" -> news(ctx, x, y, w, a);
-                default -> discord(ctx, x, y, w, a);
+                case "discord" -> discord(ctx, x, y, w, a);
+                default -> TitleWidgets.draw(ctx, kind, x, y, w, a);
             } + gap;
         }
+    }
+
+    private static java.util.List<String> expand(String... kinds) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        boolean left = false, right = false;
+        for (String k : kinds) {
+            if (k.equals("clock")) {
+                out.add(TitleScreenModule.widget("smoothclock") ? "smoothclock" : "clock");
+                left = true;
+            } else {
+                out.add(k);
+                left |= k.equals("servers");
+                right |= k.equals("news") || k.equals("discord");
+            }
+        }
+        if (left) {
+            int at = out.contains("servers") ? out.indexOf("servers") : out.size();
+            for (String k : new String[]{"visualizer", "music"}) {
+                if (TitleScreenModule.widget(k)) out.add(at, k);
+            }
+        }
+        if (right) {
+            int at = 0;
+            while (at < out.size() && !out.get(at).equals("news") && !out.get(at).equals("discord")) {
+                at++;
+            }
+            for (String k : new String[]{"weather", "system"}) {
+                if (TitleScreenModule.widget(k)) out.add(at++, k);
+            }
+            if (TitleScreenModule.widget("block")) out.add("block");
+        }
+        return out;
+    }
+
+    private static float estimate(String kind, float u) {
+        return switch (kind) {
+            case "clock" -> 92 * u;
+            case "servers" -> 120 * u;
+            case "news" -> (40 + NEWS.length * 24) * u;
+            case "discord" -> 60 * u;
+            default -> TitleWidgets.height(kind) * u;
+        };
     }
 
     static float clock(MenuContext ctx, float x, float y, float w, float a) {
