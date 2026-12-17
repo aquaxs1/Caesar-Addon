@@ -13,11 +13,14 @@ import net.anubis.client.module.setting.ModeSetting;
 public final class TitleScreenModule extends ClientModule {
     public static final String SATURNALIA = "Saturnalia", IMPERIUM = "Imperium", VILLA = "Villa", MARE = "Mare Nostrum",
         CLASSIC = "Classic", PICTURE = "Forum (Picture)", SNOWY = "Snowy Forest", VANILLA_PLUS = "Vanilla Plus", SAKURA = "Sakura Home",
-        ISLAND = "Island";
+        ISLAND = "Island", LARP = "Larp Nebula";
+    public static final String SCENE_NEBULA = "Nebula", SCENE_AURORA = "Aurora", SCENE_GRADIENT = "Gradient", SCENE_WAVES = "Waves", SCENE_NONE = "None";
     private static TitleScreenModule instance;
 
     final ModeSetting style = this.addSetting("style", new ModeSetting("Style", SATURNALIA, SATURNALIA, IMPERIUM, VILLA, MARE, CLASSIC,
-        SNOWY, VANILLA_PLUS, SAKURA, ISLAND, PICTURE));
+        SNOWY, VANILLA_PLUS, SAKURA, ISLAND, LARP, PICTURE));
+    final BooleanSetting larpGate = this.addSetting("larp-gate", new BooleanSetting("Press To Enter", true));
+    final ModeSetting larpScene = this.addSetting("larp-scene", new ModeSetting("Larp Atmosphere", SCENE_NEBULA, SCENE_NEBULA, SCENE_AURORA, SCENE_GRADIENT, SCENE_WAVES, SCENE_NONE));
     final BooleanSetting widgets = this.addSetting("widgets", new BooleanSetting("Glass Widgets", true));
     final BooleanSetting weather = this.addSetting("weather", new BooleanSetting("Snow and Particles", true));
     final BooleanSetting quickJoin = this.addSetting("quick-join", new BooleanSetting("DonutSMP Quick Join", true));
@@ -26,8 +29,20 @@ public final class TitleScreenModule extends ClientModule {
         super("title-screen", "Title Screen", "How the title screen looks. Saturnalia, Imperium, Villa, Mare Nostrum and Classic are drawn by the client itself, Snowy Forest, Vanilla Plus, Sakura Home and Island come from SoberClient by Violet; Forum (Picture) is the old picture background.", ModuleCategory.CLIENT);
         this.weather.visibleWhen(() -> !this.style.is(PICTURE));
         this.quickJoin.visibleWhen(() -> this.style.is(VILLA) || this.style.is(SAKURA));
-        this.widgets.visibleWhen(() -> !this.style.is(PICTURE));
+        this.widgets.visibleWhen(() -> !this.style.is(PICTURE) && !this.style.is(LARP));
+        this.larpGate.visibleWhen(() -> this.style.is(LARP));
+        this.larpScene.visibleWhen(() -> this.style.is(LARP));
         instance = this;
+    }
+
+    static boolean larpGate() {
+        TitleScreenModule m = instance;
+        return m == null || m.larpGate.get();
+    }
+
+    static String larpScene() {
+        TitleScreenModule m = instance;
+        return m == null ? SCENE_NEBULA : m.larpScene.get();
     }
 
     public static String style() {

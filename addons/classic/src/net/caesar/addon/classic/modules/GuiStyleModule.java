@@ -14,10 +14,11 @@ import net.minecraft.class_310;
  * Classic Panels keeps the original floating category panels.
  */
 public final class GuiStyleModule extends ClientModule {
-    public static final String WINDOW = "Window", SIDEBAR = "Sidebar", COMPACT = "Compact", CLASSIC = "Classic Panels";
+    public static final String WINDOW = "Window", SIDEBAR = "Sidebar", COMPACT = "Compact", CLASSIC = "Classic Panels",
+        FLOATING = "Floating Panels", RAIL = "Rail Groups", WORKSPACE = "Workspace";
     private static GuiStyleModule instance;
 
-    private final ModeSetting style = this.addSetting("style", new ModeSetting("Style", WINDOW, WINDOW, SIDEBAR, COMPACT, CLASSIC));
+    private final ModeSetting style = this.addSetting("style", new ModeSetting("Style", WINDOW, WINDOW, SIDEBAR, COMPACT, FLOATING, RAIL, WORKSPACE, CLASSIC));
     private final ModeSetting background = this.addSetting("background", new ModeSetting("Background", "Style Default", "Style Default", "Dots", "Gradient", "Plain", "None"));
     private final NumberSetting size = this.addSetting("size", new NumberSetting("Menu Size", 1.0f, 0.75f, 1.3f).step(0.05f));
     private final BooleanSetting clientTab = this.addSetting("client-tab", new BooleanSetting("Client Settings Tab", true));
@@ -27,7 +28,7 @@ public final class GuiStyleModule extends ClientModule {
     private final StringListSetting lastTab = this.addSetting("last-tab", new StringListSetting("Last Tab"));
 
     public GuiStyleModule() {
-        super("gui-style", "GUI Style", "How the module menu looks: Window, Sidebar, Compact or the Classic Panels. Client Settings Tab puts the Caesar Client modules into their own tab.", ModuleCategory.CLIENT);
+        super("gui-style", "GUI Style", "How the module menu looks: Window, Sidebar, Compact, Floating Panels (67Client layout), Rail Groups (Goobaa layout), Workspace (Larp layout) or the Classic Panels. Client Settings Tab puts the Caesar Client modules into their own tab.", ModuleCategory.CLIENT);
         this.background.visibleWhen(() -> !this.style.is(CLASSIC));
         this.size.visibleWhen(() -> !this.style.is(CLASSIC));
         this.clientTab.visibleWhen(() -> !this.style.is(CLASSIC));
@@ -60,8 +61,8 @@ public final class GuiStyleModule extends ClientModule {
             return b;
         }
         return switch (style()) {
-            case SIDEBAR -> "Gradient";
-            case COMPACT -> "Plain";
+            case SIDEBAR, WORKSPACE -> "Gradient";
+            case COMPACT, FLOATING -> "Plain";
             default -> "Dots";
         };
     }

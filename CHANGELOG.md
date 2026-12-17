@@ -1,5 +1,10 @@
 # Changelog
 
+## Caesar Addon 2.2.3 (sources only, not built or tested in game yet)
+- Title Screen: new style "Larp Nebula" (layout of the Larp Client title screen): "Press to enter" gate, logo anticipation and slide into the lockup, wordmark slides out from behind it, plain text navigation with selection markers. Atmosphere: Nebula (CPU port of Larp's nebula.fsh), Aurora, Gradient, Waves, None. "Press To Enter" can be switched off
+- GUI Style: three new looks. Floating Panels (67Client layout: draggable category panels, 210 wide, pill search at the top), Rail Groups (Goobaa layout: icon rail in groups of three + tiles), Workspace (Larp layout: FEATURES / OTHERS navigation + module list). Middle click on a module now stars it in the list styles
+- Build: `tools/anubis-1.0/build-2.2.3.sh` (like 2.2.2, plus `modules/TitleLarp` in the file list)
+
 ## Caesar Addon 2.2.1 / Caesar Client 2.2.1 (+ Mobile)
 - Font Changer: 15 font families for chat, HUD and menus, with weight choice (fonts under their own licenses, see FONT-LICENSES.txt)
 - Anticheat Status: live ON/OFF state of the DonutSMP anticheat per region (status card, overworld beams, sound and chat alert on change)

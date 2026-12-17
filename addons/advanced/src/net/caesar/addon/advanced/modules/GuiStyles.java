@@ -87,6 +87,9 @@ public final class GuiStyles {
             switch (GuiStyleModule.style()) {
                 case GuiStyleModule.SIDEBAR -> sidebar(renderer, sw, sh);
                 case GuiStyleModule.COMPACT -> compact(renderer, sw, sh);
+                case GuiStyleModule.FLOATING -> floating(renderer, sw, sh);
+                case GuiStyleModule.RAIL -> rail(renderer, sw, sh);
+                case GuiStyleModule.WORKSPACE -> workspace(renderer, sw, sh);
                 default -> window(renderer, sw, sh);
             }
         } finally {
@@ -287,6 +290,321 @@ public final class GuiStyles {
         endWin();
     }
 
+    // ---- style D: Floating Panels (67Client layout) ----
+    // One draggable panel per category (210 wide, 38 high header, rows 3 apart), a pill search bar at the top centre.
+    // Header: drag moves, click or right-click folds. Panels start in the 222-wide grid of 67Client's ClickGuiLayout and
+    // stay where they were dragged until the screen size changes. The Configs pill of the original is the dock's Configs tab here.
+
+    private static final Map<String, float[]> FLOAT_POS = new HashMap<>();
+    private static final java.util.Set<String> FLOAT_FOLDED = new java.util.HashSet<>();
+    private static boolean floatCustom, floatMoved;
+    private static float floatScreenW = -1, floatScreenH = -1;
+
+    private static void floating(Object renderer, float sw, float sh) {
+        float pillW = 280 * u;
+        if (begin("##gs_fp_search", (sw - pillW) / 2, 19 * u, pillW, 30 * u)) {
+            searchBox((sw - pillW) / 2, 20 * u, pillW);
+        }
+        endWin();
+        List<String> ids = new ArrayList<>();
+        List<ModuleCategory> cats = new ArrayList<>();
+        for (ModuleCategory c : categories()) {
+            ids.add(c.name());
+            cats.add(c);
+        }
+        if (GuiStyleModule.clientTab() && hasClient()) {
+            ids.add(CLIENT);
+            cats.add(clientCategory());
+        }
+        boolean relayout = !floatCustom && (sw != floatScreenW || sh != floatScreenH);
+        floatScreenW = sw;
+        floatScreenH = sh;
+        int cols = Math.max(1, (int) ((sw / u - 24) / 222));
+        String q = SEARCH_BUF.get().trim().toLowerCase(Locale.ROOT);
+        for (int i = 0; i < ids.size(); i++) {
+            String id = ids.get(i);
+            float[] p = FLOAT_POS.get(id);
+            if (p == null || relayout) {
+                p = new float[]{(12 + (i % cols) * 222) * u, 58 * u + (i / cols) * sh * 0.44f};
+                FLOAT_POS.put(id, p);
+                if (i / cols > 0) {
+                    FLOAT_FOLDED.add(id);
+                } else {
+                    FLOAT_FOLDED.remove(id);
+                }
+            }
+            List<ClientModule> mods = new ArrayList<>();
+            for (ClientModule m : PanelView.inCategory(cats.get(i))) {
+                if (q.isEmpty() || m.name().toLowerCase(Locale.ROOT).contains(q)) {
+                    mods.add(m);
+                }
+            }
+            floatingPanel(renderer, id, cats.get(i), mods, p, sw, sh);
+        }
+    }
+
+    private static void floatingPanel(Object renderer, String id, ModuleCategory cat, List<ClientModule> mods, float[] p, float sw, float sh) {
+        float pw = 210 * u, hh = 38 * u, rowH = 28 * u, gap = 3 * u, pad = 6 * u, rnd = 12 * u;
+        float content = mods.isEmpty() ? 0 : pad * 2 + mods.size() * (rowH + gap) - gap;
+        float avail = Math.max(60 * u, sh - p[1] - hh - 24 * u);
+        float open = anim("fpo" + id, !FLOAT_FOLDED.contains(id));
+        float bodyH = Math.min(content, avail) * open;
+        float totalH = hh + bodyH;
+        float x = p[0], y = p[1];
+        if (!begin("##gs_fp_" + id, x, y, pw, totalH)) {
+            endWin();
+            return;
+        }
+        ImDrawList dl = ImGui.getWindowDrawList();
+        shadow(x, y, pw, totalH, rnd);
+        dl.addRectFilled(x, y, x + pw, y + totalH, WIN, rnd);
+        int accent = GuiPalette.accent();
+        dl.addRectFilled(x, y, x + pw, y + hh, alphaOf(accent, 0.22f), rnd, bodyH > 1 ? imgui.flag.ImDrawFlags.RoundCornersTop : 0);
+        dl.addLine(x + 8 * u, y + hh, x + pw - 8 * u, y + hh, alphaOf(accent, 0.35f * open), 1.0f);
+        // header: drag, click or right-click to fold
+        ImGui.setCursorScreenPos(x, y);
+        ImGui.invisibleButton("##hd", pw, hh);
+        boolean hovered = ImGui.isItemHovered() && !passive;
+        if (!passive) {
+            if (ImGui.isItemActivated()) {
+                floatMoved = false;
+            }
+            if (ImGui.isItemActive() && ImGui.isMouseDragging(0, 3.0f)) {
+                floatMoved = true;
+                floatCustom = true;
+                p[0] = Math.max(0, Math.min(sw - pw, p[0] + ImGui.getIO().getMouseDeltaX()));
+                p[1] = Math.max(0, Math.min(sh - hh, p[1] + ImGui.getIO().getMouseDeltaY()));
+            }
+            if (ImGui.isItemDeactivated() && !floatMoved && ImGui.isMouseReleased(0) || hovered && ImGui.isItemClicked(1)) {
+                if (!FLOAT_FOLDED.remove(id)) {
+                    FLOAT_FOLDED.add(id);
+                }
+            }
+        }
+        icon(dl, cat, x + 20 * u, y + hh / 2, 8 * u, lerp(TEXT, 0xFFFFFFFF, anim("fph" + id, hovered)));
+        text(dl, ImGuiManager.getInstance().titleFont(), x + 38 * u, y + (hh - ImGui.getFontSize()) / 2 - 1 * u, TEXT, cat.displayName());
+        String n = String.valueOf(mods.size());
+        text(dl, ImGuiManager.getInstance().smallFont(), x + pw - 14 * u - ImGui.calcTextSizeX(n) * 0.85f, y + (hh - ImGui.getFontSize() * 0.85f) / 2, MUTED, n);
+        // body
+        if (bodyH > 2) {
+            ImGui.setCursorScreenPos(x, y + hh);
+            if (ImGui.beginChild("##fpb_" + id, pw, bodyH, false, ImGuiWindowFlags.NoBackground)) {
+                ImDrawList cdl = ImGui.getWindowDrawList();
+                float ox = ImGui.getWindowPosX() + pad, oy = ImGui.getCursorScreenPosY() + pad, rw = pw - pad * 2;
+                for (int i = 0; i < mods.size(); i++) {
+                    floatingRow(renderer, cdl, mods.get(i), ox, oy + i * (rowH + gap), rw, rowH);
+                }
+                ImGui.setCursorScreenPos(ox, oy + content - pad);
+                ImGui.dummy(1, pad);
+                dimChild();
+            }
+            ImGui.endChild();
+        }
+        endWin();
+    }
+
+    private static void floatingRow(Object renderer, ImDrawList dl, ClientModule m, float x, float y, float w, float h) {
+        ImGui.pushID(m.id());
+        ImGui.setCursorScreenPos(x, y);
+        boolean clicked = ImGui.invisibleButton("##row", w, h);
+        boolean hovered = ImGui.isItemHovered() && !passive;
+        float hv = anim("fr" + m.id(), hovered), on = anim("fo" + m.id(), m.isEnabled());
+        int accent = GuiPalette.accent();
+        dl.addRectFilled(x, y, x + w, y + h, lerp(CARD, CARD_HOVER, hv), 7 * u);
+        if (on > 0.01f) {
+            dl.addRectFilled(x, y, x + w, y + h, alphaOf(accent, 0.16f * on), 7 * u);
+            dl.addRectFilled(x, y + 5 * u, x + 3 * u, y + h - 5 * u, alphaOf(accent, on), 2 * u);
+        }
+        float swW = 32 * u, swH = 16 * u;
+        boolean fav = GuiStyleModule.isFavorite(m);
+        dl.addText(ImGui.getFont(), (int) ImGui.getFontSize(), x + 12 * u, y + (h - ImGui.getFontSize()) / 2, lerp(lerp(MUTED, TEXT, hv), 0xFFFFFFFF, on), clip(m.name(), w - swW - (fav ? 46 : 32) * u));
+        if (fav) {
+            star(dl, x + w - swW - 22 * u, y + h / 2, 4.5f * u, accent);
+        }
+        if (m.isAction()) {
+            chevron(dl, x + w - 14 * u, y + h / 2, 4 * u, lerp(MUTED, TEXT, hv));
+        } else {
+            toggleSwitch(dl, x + w - swW - 8 * u, y + (h - swH) / 2, swW, swH, on);
+        }
+        if (!passive) {
+            if (clicked) {
+                if (m.isAction()) {
+                    m.onClick();
+                } else {
+                    m.toggle();
+                }
+            }
+            if (hovered && ImGui.isItemClicked(1)) {
+                open(renderer, m);
+            }
+            if (hovered && ImGui.isItemClicked(2)) {
+                GuiStyleModule.toggleFavorite(m);
+            }
+        }
+        if (hovered) {
+            String d = m.description();
+            ImGui.setTooltip((d == null || d.isBlank() ? "" : d + "\n") + "Right-click: settings  |  Middle-click: favorite");
+        }
+        ImGui.popID();
+    }
+
+    // ---- style E: Rail Groups (Goobaa layout) ----
+    // One window; the left rail lists the categories in groups of three (icon with its name under it, groups
+    // separated by a line), the right side shows the active category as three tile columns.
+
+    private static void rail(Object renderer, float sw, float sh) {
+        float w = Math.min(sw - 40 * u, 900 * u), h = Math.min(sh - 120 * u, 540 * u);
+        float x = (sw - w) / 2, y = Math.max(20 * u, (sh - 70 * u - h) / 2);
+        if (!begin("##gs_rail", x, y, w, h)) {
+            endWin();
+            return;
+        }
+        ImDrawList dl = ImGui.getWindowDrawList();
+        float railW = 78 * u, rnd = 16 * u;
+        shadow(x, y, w, h, rnd);
+        dl.addRectFilled(x, y, x + w, y + h, WIN, rnd);
+        dl.addRectFilled(x, y, x + railW, y + h, RAIL, rnd, imgui.flag.ImDrawFlags.RoundCornersLeft);
+        dl.addLine(x + railW, y, x + railW, y + h, LINE);
+        laurelMark(dl, x + railW / 2, y + 28 * u);
+        List<String> ids = new ArrayList<>();
+        List<ModuleCategory> cats = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        for (ModuleCategory c : categories()) {
+            ids.add(c.name());
+            cats.add(c);
+            labels.add(c.displayName());
+        }
+        ids.add(FAV);
+        cats.add(null);
+        labels.add("Favorites");
+        if (GuiStyleModule.clientTab() && hasClient()) {
+            ids.add(CLIENT);
+            cats.add(clientCategory());
+            labels.add("Client");
+        }
+        int n = ids.size(), groups = (n + 2) / 3;
+        float groupGap = 14 * u, top = y + 60 * u;
+        float itemH = Math.min(58 * u, (h - 72 * u - (groups - 1) * groupGap) / n);
+        float iy = top;
+        for (int i = 0; i < n; i++) {
+            if (i > 0 && i % 3 == 0) {
+                dl.addLine(x + 16 * u, iy + groupGap / 2 - 2 * u, x + railW - 16 * u, iy + groupGap / 2 - 2 * u, LINE);
+                iy += groupGap;
+            }
+            railGroupItem(dl, ids.get(i), cats.get(i), labels.get(i), x, iy, railW, itemH);
+            iy += itemH;
+        }
+        float cx = x + railW + 24 * u, cw = w - railW - 48 * u;
+        title(dl, tabTitle(), cx, y + 18 * u);
+        int count = current().size();
+        String cnt = count + (count == 1 ? " module" : " modules");
+        text(dl, ImGuiManager.getInstance().smallFont(), cx + 2 * u, y + 46 * u, MUTED, cnt);
+        searchBox(x + w - 22 * u - 220 * u, y + 16 * u, 220 * u);
+        dl.addLine(cx, y + 68 * u, cx + cw, y + 68 * u, LINE);
+        tiles(renderer, "##gs_rbody", cx - 4 * u, y + 76 * u, cw + 8 * u, h - 84 * u, cw > 640 * u ? 3 : 2);
+        endWin();
+    }
+
+    private static void railGroupItem(ImDrawList dl, String id, ModuleCategory c, String label, float railX, float y, float railW, float h) {
+        boolean sel = id.equals(tab) && SEARCH_BUF.get().isBlank();
+        float bx = railX + 8 * u, bw = railW - 16 * u, bh = h - 4 * u;
+        ImGui.setCursorScreenPos(bx, y + 2 * u);
+        if (ImGui.invisibleButton("##rg" + id, bw, bh) && !passive) {
+            select(id);
+        }
+        boolean hovered = ImGui.isItemHovered() && !passive;
+        float hv = anim("rg" + id, hovered), sv = anim("rgs" + id, sel);
+        int accent = GuiPalette.accent();
+        if (sv > 0.01f) {
+            dl.addRectFilled(bx, y + 2 * u, bx + bw, y + 2 * u + bh, alphaOf(accent, 0.20f * sv), 10 * u);
+            dl.addRectFilled(railX, y + 10 * u, railX + 3 * u, y + h - 10 * u, alphaOf(accent, sv), 2 * u);
+        } else if (hv > 0.01f) {
+            dl.addRectFilled(bx, y + 2 * u, bx + bw, y + 2 * u + bh, alphaOf(0x1CFFFFFF, hv), 10 * u);
+        }
+        int col = sel ? 0xFFFFFFFF : lerp(MUTED, TEXT, hv);
+        float cy = y + h * 0.40f;
+        if (c == null) {
+            star(dl, railX + railW / 2, cy, 7.5f * u, col);
+        } else {
+            icon(dl, c, railX + railW / 2, cy, 9 * u, col);
+        }
+        ImFont small = ImGuiManager.getInstance().smallFont();
+        String l = clipWith(small, label, railW - 10 * u);
+        float scale = small == null ? 1.0f : small.getFontSize() / Math.max(1.0f, ImGui.getFontSize());
+        text(dl, small, railX + (railW - ImGui.calcTextSizeX(l) * scale) / 2, y + h * 0.66f, col, l);
+    }
+
+    // ---- style F: Workspace (Larp layout) ----
+    // One window with a text navigation on the left (FEATURES: categories, OTHERS: favourites and client settings)
+    // and a single module list with a pill search bar; the footer carries the click hints of the original.
+
+    private static void workspace(Object renderer, float sw, float sh) {
+        float w = Math.min(sw - 50 * u, 1000 * u), h = Math.min(sh - 110 * u, 580 * u);
+        float x = (sw - w) / 2, y = Math.max(20 * u, (sh - 70 * u - h) / 2);
+        if (!begin("##gs_work", x, y, w, h)) {
+            endWin();
+            return;
+        }
+        ImDrawList dl = ImGui.getWindowDrawList();
+        float nav = 210 * u, rnd = 16 * u;
+        shadow(x, y, w, h, rnd);
+        dl.addRectFilled(x, y, x + w, y + h, WIN, rnd);
+        dl.addRectFilled(x, y, x + nav, y + h, RAIL, rnd, imgui.flag.ImDrawFlags.RoundCornersLeft);
+        dl.addLine(x + nav, y, x + nav, y + h, LINE);
+        if (!logo(dl, "caesar_wordmark", x + 16 * u, y + 14 * u, nav - 32 * u, 36 * u)) {
+            text(dl, ImGuiManager.getInstance().titleFont(), x + 18 * u, y + 20 * u, TEXT, "CAESAR");
+        }
+        float ny = y + 66 * u;
+        ny = navLabel(dl, "FEATURES", x + 20 * u, ny);
+        for (ModuleCategory c : categories()) {
+            ny = navRow(dl, c.name(), c, c.displayName(), x + 10 * u, ny, nav - 20 * u);
+        }
+        ny = navLabel(dl, "OTHERS", x + 20 * u, ny + 10 * u);
+        ny = navRow(dl, FAV, null, "Favorites", x + 10 * u, ny, nav - 20 * u);
+        if (GuiStyleModule.clientTab() && hasClient()) {
+            navRow(dl, CLIENT, clientCategory(), "Client Settings", x + 10 * u, ny, nav - 20 * u);
+        }
+        float cx = x + nav + 22 * u, cw = w - nav - 44 * u;
+        title(dl, tabTitle(), cx, y + 20 * u);
+        float pill = Math.min(280 * u, cw * 0.5f);
+        searchBox(x + w - 22 * u - pill, y + 18 * u, pill);
+        dl.addLine(cx, y + 62 * u, cx + cw, y + 62 * u, LINE);
+        rows(renderer, "##gs_wbody", cx - 4 * u, y + 68 * u, cw + 8 * u, h - 68 * u - 36 * u);
+        text(dl, ImGuiManager.getInstance().smallFont(), cx, y + h - 26 * u, MUTED,
+            "Left click toggles  |  Right click opens settings  |  Middle click stars");
+        endWin();
+    }
+
+    private static float navLabel(ImDrawList dl, String label, float x, float y) {
+        text(dl, ImGuiManager.getInstance().smallFont(), x, y, 0xFF6E6868, label);
+        return y + 22 * u;
+    }
+
+    private static float navRow(ImDrawList dl, String id, ModuleCategory c, String label, float x, float y, float w) {
+        float h = 32 * u;
+        boolean sel = id.equals(tab) && SEARCH_BUF.get().isBlank();
+        ImGui.setCursorScreenPos(x, y);
+        if (ImGui.invisibleButton("##nav" + id, w, h) && !passive) {
+            select(id);
+        }
+        float hv = anim("nav" + id, ImGui.isItemHovered() && !passive), sv = anim("navs" + id, sel);
+        int accent = GuiPalette.accent();
+        if (sv > 0.01f) {
+            dl.addRectFilled(x, y, x + w, y + h, alphaOf(accent, 0.18f * sv), 8 * u);
+            dl.addRectFilled(x, y + 7 * u, x + 3 * u, y + h - 7 * u, alphaOf(accent, sv), 2 * u);
+        } else if (hv > 0.01f) {
+            dl.addRectFilled(x, y, x + w, y + h, alphaOf(0x16FFFFFF, hv), 8 * u);
+        }
+        int col = sel ? 0xFFFFFFFF : lerp(MUTED, TEXT, hv);
+        if (c == null) {
+            star(dl, x + 20 * u, y + h / 2, 6.5f * u, col);
+        } else {
+            icon(dl, c, x + 20 * u, y + h / 2, 8 * u, col);
+        }
+        dl.addText(ImGui.getFont(), (int) ImGui.getFontSize(), x + 40 * u, y + (h - ImGui.getFontSize()) / 2, col, label);
+        return y + h + 3 * u;
+    }
+
     // ---- module lists ----
 
     private static void tiles(Object renderer, String id, float x, float y, float w, float h, int cols) {
@@ -405,9 +723,12 @@ public final class GuiStyles {
                 if (hovered && ImGui.isItemClicked(1)) {
                     open(renderer, m);
                 }
+                if (hovered && ImGui.isItemClicked(2)) {
+                    GuiStyleModule.toggleFavorite(m);
+                }
                 if (hovered) {
                     String d = m.description();
-                    ImGui.setTooltip((d == null || d.isBlank() ? "" : d + "\n") + "Right-click: settings  |  Shift-click: favorite");
+                    ImGui.setTooltip((d == null || d.isBlank() ? "" : d + "\n") + "Right-click: settings  |  Shift- or middle-click: favorite");
                 }
                 ImGui.popID();
             }

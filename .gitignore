@@ -7,3 +7,6 @@ out/
 **/discord.json
 !client/src/main/resources/**/discord.json
 .env
+
+# example clients (third-party sources, not part of this repo)
+beispiele/

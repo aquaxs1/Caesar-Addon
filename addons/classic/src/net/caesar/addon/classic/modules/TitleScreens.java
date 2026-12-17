@@ -61,6 +61,7 @@ public final class TitleScreens {
             case TitleScreenModule.VANILLA_PLUS -> TitleSober.vanillaPlus(ctx);
             case TitleScreenModule.SAKURA -> TitleSober.sakura(ctx);
             case TitleScreenModule.ISLAND -> TitleSober.island(ctx);
+            case TitleScreenModule.LARP -> TitleLarp.render(ctx);
             default -> saturnalia(ctx);
         }
         edgeDock(ctx);
