@@ -63,7 +63,7 @@ final class TitleWidgets {
             case "visualizer" -> 70;
             case "weather" -> 92;
             case "system" -> 128;
-            case "block" -> 132;
+            case "block" -> 104;
             default -> 90;
         };
     }
@@ -244,7 +244,7 @@ final class TitleWidgets {
         float lineY = ty + size * 1.08f, lw = total, lx = x + (w - lw) / 2;
         float sec = (now.getSecond() + now.getNano() / 1.0e9f) / 60.0f;
         dl.addRectFilled(lx, lineY, lx + lw, lineY + 3 * u, c(0xFFFFFFFF, 0.18f * a), 2 * u);
-        dl.addRectFilled(lx, lineY, lx + lw * sec, lineY + 3 * u, c(0xFFFFD27A, 0.9f * a), 2 * u);
+        dl.addRectFilled(lx, lineY, lx + lw * sec, lineY + 3 * u, c(TitleScreenModule.widgetAccent(), 0.9f * a), 2 * u);
         dl.addCircleFilled(lx + lw * sec, lineY + 1.5f * u, 4 * u, c(0xFFFFE6B0, a), 12);
         String date = now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH));
         ImFont tag = ctx.tagFont();
@@ -377,7 +377,7 @@ final class TitleWidgets {
         long dur = Media.duration, pos = Media.available ? Media.positionNow() : 0;
         float p = dur > 0 ? Math.min(1, pos / (float) dur) : 0;
         dl.addRectFilled(barX, barY, barX + barW, barY + 4 * u, c(0xFFFFFFFF, 0.2f * a), 2 * u);
-        dl.addRectFilled(barX, barY, barX + barW * p, barY + 4 * u, c(0xFFFFD27A, 0.95f * a), 2 * u);
+        dl.addRectFilled(barX, barY, barX + barW * p, barY + 4 * u, c(TitleScreenModule.widgetAccent(), 0.95f * a), 2 * u);
         if (dur > 0) {
             dl.addCircleFilled(barX + barW * p, barY + 2 * u, 4 * u, c(0xFFFFE6B0, a), 12);
             ImFont tag = ctx.tagFont();
@@ -545,7 +545,7 @@ final class TitleWidgets {
             float v = Math.max(0.04f, level * k * shape + 0.03f);
             BARS[i] = v > BARS[i] ? approach(BARS[i], v, dt, 25) : approach(BARS[i], v, dt, 7);
             float bh = Math.max(2 * u, BARS[i] * maxH), bx = x + pad + i * (bw + gap);
-            int top = c(mix(0xFFE8742C, 0xFFFFD27A, BARS[i]), a), bottom = c(0xFFB0302A, a);
+            int top = c(mix(0xFFE8742C, TitleScreenModule.widgetAccent(), BARS[i]), a), bottom = c(0xFFB0302A, a);
             dl.addRectFilledMultiColor(bx, base - bh, bx + bw, base, top, top, bottom, bottom);
             dl.addRectFilled(bx, base - bh - 2 * u, bx + bw, base - bh, c(0xFFFFE6B0, 0.8f * a));
         }
@@ -840,7 +840,7 @@ final class TitleWidgets {
             dl.addRectFilled(bx, by, bx + bw, by + 5 * u, c(0xFFFFFFFF, 0.16f * a), 3 * u);
             if (v >= 0) {
                 float k = SHOWN_BARS[i];
-                int col = c(k < 0.6f ? mix(0xFF55E07A, 0xFFFFD27A, k / 0.6f) : mix(0xFFFFD27A, 0xFFFF5A4A, (k - 0.6f) / 0.4f), a);
+                int col = c(k < 0.6f ? mix(0xFF55E07A, TitleScreenModule.widgetAccent(), k / 0.6f) : mix(TitleScreenModule.widgetAccent(), 0xFFFF5A4A, (k - 0.6f) / 0.4f), a);
                 dl.addRectFilled(bx, by, bx + Math.max(5 * u, bw * k), by + 5 * u, col, 3 * u);
             }
             ry += row;
@@ -912,12 +912,15 @@ final class TitleWidgets {
     static float block(MenuContext ctx, float x, float y, float w, float a) {
         ImDrawList dl = ctx.bg();
         float u = ctx.scale(), h = height("block") * u, t = ctx.time();
-        TitleScreens.glass(dl, x, y, w, h, 16 * u, a);
+        // a square card around the block, centred in the column
+        x += (w - h) / 2;
+        w = h;
+        TitleScreens.glass(dl, x, y, w, h, 18 * u, a);
         String block = TitleScreenModule.block();
         String[] tex = faces(block);
-        float cx = x + w / 2, cy = y + h / 2 - 4 * u + (float) Math.sin(t * 1.4) * 3 * u, s = 30 * u;
+        float cx = x + w / 2, cy = y + h / 2 - 6 * u + (float) Math.sin(t * 1.4) * 3 * u, s = 26 * u;
         // soft flat shadow under the floating block
-        float shY = y + h - 14 * u, bob = (float) Math.sin(t * 1.4) * 0.15f;
+        float shY = y + h - 12 * u, bob = (float) Math.sin(t * 1.4) * 0.15f;
         for (int k = 0; k < 3; k++) {
             float rx = (30 - k * 7) * u * (1 - bob), ry = (5 - k) * u;
             for (int i = 0; i <= 24; i++) {
@@ -962,9 +965,6 @@ final class TitleWidgets {
                 dl.addQuadFilled(p[q[0]][0], p[q[0]][1], p[q[1]][0], p[q[1]][1], p[q[2]][0], p[q[2]][1], p[q[3]][0], p[q[3]][1], c(mix(0xFFC9A24A, 0xFF000000, 1 - light), a));
             }
         }
-        ImFont tag = ctx.tagFont();
-        String label = block.toUpperCase(Locale.ROOT);
-        ctx.text(dl, tag, x + (w - ctx.textWidth(tag, label)) / 2, y + 9 * u, 0xFFFFFFFF, 0.55f * a, label);
         return h;
     }
 }

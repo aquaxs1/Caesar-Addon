@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * The HUD tab takes over the HUD modules that left the module lists: an on/off switch for the HUD itself, the Spotify HUD
- * settings under "Spotify", and a new "Keystrokes" element.
+ * settings under "Spotify", and the "Keystrokes" and "Anticheat" (Anticheat Status card) elements.
  */
 @Mixin(value = ClickGuiRenderer.class, remap = false)
 public abstract class HudTabMixin {
@@ -39,7 +39,8 @@ public abstract class HudTabMixin {
         if (!SettingsTab.available()) {
             return;
         }
-        ClientModule m = "spotify".equals(id) ? SettingsTab.byId("spotify-hud") : "keystrokes".equals(id) ? SettingsTab.byId("keystrokes") : null;
+        ClientModule m = "spotify".equals(id) ? SettingsTab.byId("spotify-hud") : "keystrokes".equals(id) ? SettingsTab.byId("keystrokes")
+            : "anticheat".equals(id) ? SettingsTab.byId("anticheat-status") : null;
         if (m == null) {
             return;
         }
@@ -56,7 +57,7 @@ public abstract class HudTabMixin {
 
     @ModifyVariable(method = "renderHudElementTabs", at = @At("STORE"), ordinal = 0, require = 0)
     private List<Object> caesar$keystrokesTab(List<Object> items) {
-        if (!SettingsTab.available() || SettingsTab.byId("keystrokes") == null) {
+        if (!SettingsTab.available()) {
             return items;
         }
         try {
@@ -66,7 +67,12 @@ public abstract class HudTabMixin {
                 caesar$item = c;
             }
             List<Object> out = new ArrayList<>(items);
-            out.add(caesar$item.newInstance("keystrokes", "Keystrokes"));
+            if (SettingsTab.byId("keystrokes") != null) {
+                out.add(caesar$item.newInstance("keystrokes", "Keystrokes"));
+            }
+            if (SettingsTab.byId("anticheat-status") != null) {
+                out.add(caesar$item.newInstance("anticheat", "Anticheat"));
+            }
             return out;
         } catch (Throwable e) {
             return items;

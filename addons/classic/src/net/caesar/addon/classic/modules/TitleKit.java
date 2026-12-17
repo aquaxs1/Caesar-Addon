@@ -45,23 +45,152 @@ final class TitleKit {
         if (!widgets()) {
             return;
         }
-        float u = ctx.scale(), gap = 12 * u, bottom = ctx.height() - 24 * u;
+        float u = ctx.scale(), gap = 12 * u, bottom = ctx.height() - 24 * u, sw = ctx.width(), sh = ctx.height();
         java.util.List<String> list = expand(kinds);
         for (int i = 0; i < list.size(); i++) {
             String kind = list.get(i);
-            float est = estimate(kind, u);
-            if (y + est > bottom) {
+            float[] p = placed(kind);
+            float wx = x, wy = y, ww = w;
+            if (p != null) {
+                // moved by the player: own spot, kept inside the screen
+                ww = Math.max(120 * u, Math.min(sw, p[2] * sw));
+                wx = Math.max(0, Math.min(sw - ww, p[0] * sw));
+                wy = Math.max(0, Math.min(sh - 30 * u, p[1] * sh));
+            } else if (y + estimate(kind, u) > bottom) {
                 continue;
             }
             float a = alpha * ctx.intro(0.45f + i * 0.08f);
-            y += switch (kind) {
-                case "clock" -> clock(ctx, x, y, w, a);
-                case "servers" -> servers(ctx, x, y, w, a);
-                case "news" -> news(ctx, x, y, w, a);
-                case "discord" -> discord(ctx, x, y, w, a);
-                default -> TitleWidgets.draw(ctx, kind, x, y, w, a);
-            } + gap;
+            float hh = switch (kind) {
+                case "clock" -> clock(ctx, wx, wy, ww, a);
+                case "servers" -> servers(ctx, wx, wy, ww, a);
+                case "news" -> news(ctx, wx, wy, ww, a);
+                case "discord" -> discord(ctx, wx, wy, ww, a);
+                default -> TitleWidgets.draw(ctx, kind, wx, wy, ww, a);
+            };
+            if (editing) {
+                edit(ctx, kind, wx, wy, ww, hh);
+            }
+            if (p == null) {
+                y += hh + gap;
+            }
         }
+    }
+
+    // ------------------------------------------------------------------ moving widgets
+
+    /** True while the title screen is in "move widgets" mode (Widgets tab of the client settings). */
+    static boolean editing;
+    private static String dragKind;
+    private static float dragDX, dragDY;
+    private static String layoutSource;
+    private static final java.util.Map<String, float[]> LAYOUT = new java.util.LinkedHashMap<>();
+
+    /** Own spot of a widget as screen fractions {x, y, width}, or null while it sits in its column. */
+    static float[] placed(String kind) {
+        String src = TitleScreenModule.widgetLayout();
+        if (!src.equals(layoutSource)) {
+            layoutSource = src;
+            LAYOUT.clear();
+            for (String part : src.split(";")) {
+                String[] kv = part.split(":");
+                if (kv.length != 2) {
+                    continue;
+                }
+                String[] n = kv[1].split(",");
+                try {
+                    if (n.length == 3) {
+                        LAYOUT.put(kv[0].trim(), new float[]{Float.parseFloat(n[0]), Float.parseFloat(n[1]), Float.parseFloat(n[2])});
+                    }
+                } catch (NumberFormatException ignored) {
+                    // skip a broken entry
+                }
+            }
+        }
+        // the clock keeps its spot whichever of the two clocks is shown
+        float[] p = LAYOUT.get(kind);
+        if (p == null && kind.equals("smoothclock")) {
+            p = LAYOUT.get("clock");
+        } else if (p == null && kind.equals("clock")) {
+            p = LAYOUT.get("smoothclock");
+        }
+        return p;
+    }
+
+    private static void store(boolean save) {
+        StringBuilder b = new StringBuilder();
+        for (java.util.Map.Entry<String, float[]> e : LAYOUT.entrySet()) {
+            float[] p = e.getValue();
+            if (b.length() > 0) {
+                b.append(';');
+            }
+            b.append(e.getKey()).append(':').append(String.format(Locale.ROOT, "%.4f,%.4f,%.4f", p[0], p[1], p[2]));
+        }
+        layoutSource = b.toString();
+        if (save) {
+            TitleScreenModule.widgetLayout(layoutSource);
+        }
+    }
+
+    static void resetLayout() {
+        LAYOUT.clear();
+        store(true);
+    }
+
+    private static void edit(MenuContext ctx, String kind, float x, float y, float w, float h) {
+        ImDrawList dl = ctx.fg();
+        float u = ctx.scale(), mx = ctx.mouseX(), my = ctx.mouseY();
+        boolean over = mx >= x && mx <= x + w && my >= y && my <= y + h;
+        boolean dragging = kind.equals(dragKind);
+        int accent = TitleScreenModule.widgetAccent();
+        dl.addRect(x - 3 * u, y - 3 * u, x + w + 3 * u, y + h + 3 * u, c(accent, dragging ? 1.0f : over ? 0.85f : 0.45f), 14 * u, 0, Math.max(1, 1.6f * u));
+        if (dragKind == null && over && ctx.clicked()) {
+            dragKind = kind;
+            dragDX = mx - x;
+            dragDY = my - y;
+            dragging = true;
+        }
+        if (dragging) {
+            float sw = ctx.width(), sh = ctx.height();
+            float nx = Math.max(0, Math.min(sw - w, mx - dragDX)), ny = Math.max(0, Math.min(sh - Math.min(h, sh), my - dragDY));
+            String key = kind.equals("clock") && LAYOUT.containsKey("smoothclock") ? "smoothclock" : kind.equals("smoothclock") && LAYOUT.containsKey("clock") ? "clock" : kind;
+            LAYOUT.put(key, new float[]{nx / sw, ny / sh, w / sw});
+            boolean down = imgui.ImGui.isMouseDown(0);
+            store(!down);
+            if (!down) {
+                dragKind = null;
+            }
+        }
+    }
+
+    /** Top bar while moving widgets: hint, Reset and Done. */
+    static void editBar(MenuContext ctx) {
+        if (!editing) {
+            dragKind = null;
+            return;
+        }
+        ImDrawList dl = ctx.fg();
+        float u = ctx.scale(), w = 520 * u, h = 44 * u, x = (ctx.width() - w) / 2, y = 14 * u;
+        dl.addRectFilled(x, y, x + w, y + h, c(0xE0141012), h / 2);
+        dl.addRect(x, y, x + w, y + h, c(TitleScreenModule.widgetAccent(), 0.8f), h / 2, 0, Math.max(1, 1.2f * u));
+        ctx.text(dl, ctx.bodyFont(), x + 22 * u, y + (h - ctx.textHeight(ctx.bodyFont())) / 2, 0xFFFFFFFF, 0.9f, "Drag the widgets to move them");
+        float bw = 84 * u, bh = 30 * u, by = y + (h - bh) / 2;
+        float doneX = x + w - bw - 8 * u, resetX = doneX - bw - 8 * u;
+        if (barButton(ctx, dl, resetX, by, bw, bh, "Reset", 0x33FFFFFF)) {
+            resetLayout();
+        }
+        if (barButton(ctx, dl, doneX, by, bw, bh, "Done", TitleScreenModule.widgetAccent())) {
+            editing = false;
+            dragKind = null;
+        }
+    }
+
+    private static boolean barButton(MenuContext ctx, ImDrawList dl, float x, float y, float w, float h, String label, int fill) {
+        boolean over = ctx.inside(x, y, w, h);
+        dl.addRectFilled(x, y, x + w, y + h, c(fill, over ? 1.0f : 0.8f), h / 2);
+        boolean dark = ((fill >>> 16 & 0xFF) + (fill >>> 8 & 0xFF) + (fill & 0xFF)) > 520 && (fill >>> 24) > 0xC0;
+        ImFont f = ctx.bodyFont();
+        ctx.text(dl, f, x + (w - ctx.textWidth(f, label)) / 2, y + (h - ctx.textHeight(f)) / 2, dark ? 0xFF1A1420 : 0xFFFFFFFF, 1.0f, label);
+        return over && ctx.clicked() && dragKind == null;
     }
 
     private static java.util.List<String> expand(String... kinds) {

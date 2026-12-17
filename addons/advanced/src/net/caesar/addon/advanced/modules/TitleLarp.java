@@ -62,6 +62,7 @@ final class TitleLarp {
     /** Background only, for the menus (TitleBackdrop). */
     static void backdrop(MenuContext ctx) {
         scene(ctx, ctx.bg(), ctx.width(), ctx.height(), ctx.scale(), ctx.time());
+        TitleScreens.sceneDone();
     }
 
     // ------------------------------------------------------------------ background

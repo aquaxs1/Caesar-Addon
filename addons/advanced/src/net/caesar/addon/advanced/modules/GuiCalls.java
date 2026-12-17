@@ -89,6 +89,14 @@ public final class GuiCalls {
         this.call("renderSetting", new Class<?>[]{ClientModule.class, Setting.class, float.class, float.class}, module, setting, x, w);
     }
 
+    public void keybindRow(ClientModule module, float x, float w) {
+        this.call("renderKeybindRow", new Class<?>[]{ClientModule.class, float.class, float.class}, module, x, w);
+    }
+
+    public void configActions(ClientModule module, float x, float w) {
+        this.call("renderModuleConfigActions", new Class<?>[]{ClientModule.class, float.class, float.class}, module, x, w);
+    }
+
     public void moduleToggle(ClientModule module, float x, float w) {
         this.call("renderInlineModuleToggle", new Class<?>[]{ClientModule.class, float.class, float.class}, module, x, w);
     }

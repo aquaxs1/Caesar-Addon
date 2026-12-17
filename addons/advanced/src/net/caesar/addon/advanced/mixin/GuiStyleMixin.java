@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** GUI Style: swaps the floating category panels for the Window, Sidebar or Compact look. */
@@ -41,5 +42,11 @@ public abstract class GuiStyleMixin {
         if (GuiStyles.dockIcon(dl, ((Enum<?>) tab).name(), cx, cy, r, color, accent)) {
             ci.cancel();
         }
+    }
+
+    /** The Settings tab is a wide page, not a module card: its card is widened while SettingsTab draws it. */
+    @ModifyVariable(method = "beginCard(Ljava/lang/String;FFF)[F", at = @At(value = "STORE", ordinal = 0), index = 8, require = 0)
+    private float caesar$wideCard(float width) {
+        return SettingsTab.cardWidth(width);
     }
 }

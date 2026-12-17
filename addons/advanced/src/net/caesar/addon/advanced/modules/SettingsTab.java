@@ -1,5 +1,6 @@
 package net.caesar.addon.advanced.modules;
 
+import imgui.ImDrawList;
 import imgui.ImGui;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -19,7 +20,7 @@ import net.anubis.client.module.setting.Setting;
  */
 public final class SettingsTab {
     private static final String TAB_CLASS = "net.anubis.client.gui.ClickGuiRenderer$Tab";
-    private static final Set<String> MOVED = Set.of("hud", "radar", "spotify-hud", "keystrokes", "gui-style", "title-screen", "caesar-panel", "performance",
+    private static final Set<String> MOVED = Set.of("hud", "radar", "spotify-hud", "keystrokes", "anticheat-status", "gui-style", "title-screen", "caesar-panel", "performance",
         "performance-mode", "game-font", "caesar-discord", "hand-pose", "atmosphere", "browser");
     private static Boolean available;
     private static Field tabField;
@@ -130,30 +131,130 @@ public final class SettingsTab {
         }
     }
 
+    static final String[] PAGES = {"General", "Panel", "Background", "Widgets"};
+    private static int page;
+    private static boolean wide;
+
+    /** Width of the card while the Settings page draws it (GuiStyleMixin on beginCard); other cards keep theirs. */
+    public static float cardWidth(float normal) {
+        if (!wide) {
+            return normal;
+        }
+        float sw = ImGui.getIO().getDisplaySizeX(), sh = ImGui.getIO().getDisplaySizeY();
+        float u = Math.max(0.75f, sh / 720.0f);
+        return Math.max(normal, Math.min(sw - 56 * u, Math.min(sw * 0.9f, 1120 * u)));
+    }
+
     private static void render(GuiCalls g) {
-        float[] card = g.beginCard("##caesar_settings_card", 1.0f, 1.0f);
+        wide = true;
+        float[] card;
+        try {
+            card = g.beginCard("##caesar_settings_card", 1.0f, 1.0f);
+        } finally {
+            wide = false;
+        }
         try {
             float w = card[0], h = card[1], top = card[2];
             float u = Math.max(0.75f, ImGui.getIO().getDisplaySizeY() / 720.0f);
-            float pad = 24 * u, head = 32 * u;
+            float pad = 28 * u, head = 32 * u;
             g.title("Settings", pad, top + head * 0.5f);
-            float bodyY = top + head + 8 * u;
-            ImGui.setCursorPos(0, bodyY);
-            if (ImGui.beginChild("##caesar_settings_body", w, Math.max(1, h - bodyY - 10 * u), false, 24)) {
-                float x = pad, cw = w - pad * 2;
-                section(g, "Menu", null, GuiStyleModule.instance(), x, cw);
-                section(g, "Title Screen", null, TitleScreenModule.instance(), x, cw);
-                section(g, "Caesar Panel", null, CaesarPanelModule.instance(), x, cw);
-                section(g, "Font", byId("game-font"), byId("game-font"), x, cw);
-                performance(g, x, cw);
-                section(g, "Hand Pose", null, byId("hand-pose"), x, cw);
-                discord(g, x, cw, u);
-                ImGui.dummy(1, 18 * u);
+            float tabsY = top + head + 14 * u;
+            tabs(pad, tabsY, w - pad * 2, u);
+            float bodyY = tabsY + 34 * u + 12 * u;
+            float bodyH = Math.max(1, h - bodyY - 12 * u), gap = 22 * u, colW = (w - pad * 2 - gap) / 2;
+            ImDrawList dl = ImGui.getWindowDrawList();
+            float wx = ImGui.getWindowPosX(), wy = ImGui.getWindowPosY();
+            dl.addLine(wx + pad + colW + gap / 2, wy + bodyY + 8 * u, wx + pad + colW + gap / 2, wy + bodyY + bodyH - 8 * u, 0x14FFFFFF);
+            for (int col = 0; col < 2; col++) {
+                ImGui.setCursorPos(pad - 6 * u + col * (colW + gap), bodyY);
+                if (ImGui.beginChild("##caesar_settings_col" + page + "_" + col, colW + 12 * u, bodyH, false, 24)) {
+                    float x = 6 * u, cw = colW;
+                    column(g, page, col, x, cw, u);
+                    ImGui.dummy(1, 18 * u);
+                }
+                ImGui.endChild();
             }
-            ImGui.endChild();
         } finally {
             g.endCard();
         }
+    }
+
+    /** The page tabs at the top: General, Panel, Background, Widgets. */
+    private static void tabs(float x, float y, float w, float u) {
+        ImDrawList dl = ImGui.getWindowDrawList();
+        float wx = ImGui.getWindowPosX(), wy = ImGui.getWindowPosY(), h = 34 * u, gap = 8 * u;
+        int accent = net.anubis.client.gui.GuiPalette.accent();
+        dl.addRectFilled(wx + x, wy + y, wx + x + w, wy + y + h, 0x18FFFFFF, h / 2);
+        float tw = (w - 8 * u - gap * (PAGES.length - 1)) / PAGES.length, tx = x + 4 * u;
+        for (int i = 0; i < PAGES.length; i++) {
+            ImGui.setCursorPos(tx, y + 3 * u);
+            if (ImGui.invisibleButton("##settings_page" + i, tw, h - 6 * u)) {
+                page = i;
+            }
+            boolean hover = ImGui.isItemHovered(), sel = i == page;
+            float sx = wx + tx, sy = wy + y + 3 * u;
+            if (sel) {
+                dl.addRectFilled(sx, sy, sx + tw, sy + h - 6 * u, accent, (h - 6 * u) / 2);
+            } else if (hover) {
+                dl.addRectFilled(sx, sy, sx + tw, sy + h - 6 * u, 0x14FFFFFF, (h - 6 * u) / 2);
+            }
+            String label = PAGES[i];
+            float lw = ImGui.calcTextSizeX(label);
+            dl.addText(sx + (tw - lw) / 2, sy + (h - 6 * u - ImGui.getFontSize()) / 2, sel ? 0xFFFFFFFF : hover ? 0xFFF4F2F2 : 0xFFB4ACAC, label);
+            tx += tw + gap;
+        }
+    }
+
+    private static void column(GuiCalls g, int page, int col, float x, float w, float u) {
+        TitleScreenModule t = TitleScreenModule.instance();
+        switch (page) {
+            case 1 -> {
+                if (col == 0) {
+                    section(g, "Menu", null, GuiStyleModule.instance(), x, w);
+                } else {
+                    section(g, "Caesar Panel", null, CaesarPanelModule.instance(), x, w);
+                }
+            }
+            case 2 -> {
+                if (t == null) {
+                    return;
+                }
+                if (col == 0) {
+                    group(g, "Title Screen", x, w, t.style, t.larpGate, t.larpScene, t.weather, t.palette, t.menuBackdrop, t.quickJoin);
+                } else {
+                    group(g, "Own Background", x, w, t.customBackground, t.backgroundImage, t.chooseImage, t.openBackgrounds, t.reloadBackgrounds,
+                        t.backgroundDim, t.backgroundMotion);
+                    group(g, "Buttons", x, w, t.customButtons, t.buttonColor, t.buttonHover, t.buttonText, t.buttonBorder, t.buttonOpacity, t.buttonRound);
+                }
+            }
+            case 3 -> {
+                if (t == null) {
+                    return;
+                }
+                if (col == 0) {
+                    group(g, "Widgets", x, w, t.widgets, t.wClock, t.wMusic, t.wVisualizer, t.wWeather, t.weatherCity, t.wSystem, t.wBlock, t.block);
+                } else {
+                    group(g, "Look", x, w, t.widgetColor, t.widgetOpacity, t.widgetBorder, t.widgetAccent);
+                    group(g, "Layout", x, w, t.moveWidgets, t.resetWidgets);
+                }
+            }
+            default -> {
+                if (col == 0) {
+                    section(g, "Font", byId("game-font"), byId("game-font"), x, w);
+                    section(g, "Hand Pose", null, byId("hand-pose"), x, w);
+                } else {
+                    performance(g, x, w);
+                    discord(g, x, w, u);
+                }
+            }
+        }
+    }
+
+    private static void group(GuiCalls g, String title, float x, float w, Setting... settings) {
+        g.sectionLabel(title, x);
+        ImGui.pushID("grp_" + title);
+        g.settingRows(x, w, settings);
+        ImGui.popID();
     }
 
     private static void section(GuiCalls g, String title, ClientModule toggle, ClientModule settings, float x, float w) {

@@ -346,6 +346,11 @@ public final class GuiStyles {
     private static void floatingPanel(Object renderer, String id, ModuleCategory cat, List<ClientModule> mods, float[] p, float sw, float sh) {
         float pw = 210 * u, hh = 38 * u, rowH = 28 * u, gap = 3 * u, pad = 6 * u, rnd = 12 * u;
         float content = mods.isEmpty() ? 0 : pad * 2 + mods.size() * (rowH + gap) - gap;
+        for (ClientModule m : mods) {
+            if (m.id().equals(expanded)) {
+                content += INLINE_H.getOrDefault(m.id(), 0f) + gap;
+            }
+        }
         float avail = Math.max(60 * u, sh - p[1] - hh - 24 * u);
         float open = anim("fpo" + id, !FLOAT_FOLDED.contains(id));
         float bodyH = Math.min(content, avail) * open;
@@ -391,8 +396,13 @@ public final class GuiStyles {
             if (ImGui.beginChild("##fpb_" + id, pw, bodyH, false, ImGuiWindowFlags.NoBackground)) {
                 ImDrawList cdl = ImGui.getWindowDrawList();
                 float ox = ImGui.getWindowPosX() + pad, oy = ImGui.getCursorScreenPosY() + pad, rw = pw - pad * 2;
+                float ry = oy;
                 for (int i = 0; i < mods.size(); i++) {
-                    floatingRow(renderer, cdl, mods.get(i), ox, oy + i * (rowH + gap), rw, rowH);
+                    floatingRow(renderer, cdl, mods.get(i), ox, ry, rw, rowH);
+                    ry += rowH + gap;
+                    if (mods.get(i).id().equals(expanded)) {
+                        ry += inline(renderer, mods.get(i), ox, ry, rw) + gap;
+                    }
                 }
                 ImGui.setCursorScreenPos(ox, oy + content - pad);
                 ImGui.dummy(1, pad);
@@ -618,13 +628,22 @@ public final class GuiStyles {
             if (mods.isEmpty()) {
                 text(dl, null, ox + 6 * u, oy + 10 * u, MUTED, emptyText());
             }
-            for (int i = 0; i < mods.size(); i++) {
-                ClientModule m = mods.get(i);
-                float tx = ox + (i % cols) * (tw + gap), ty = oy + (i / cols) * (th + gap);
-                tile(renderer, dl, m, tx, ty, tw, th, desc);
+            float rowY = oy;
+            for (int start = 0; start < mods.size(); start += cols) {
+                ClientModule open = null;
+                for (int i = start; i < Math.min(mods.size(), start + cols); i++) {
+                    ClientModule m = mods.get(i);
+                    tile(renderer, dl, m, ox + (i - start) * (tw + gap), rowY, tw, th, desc);
+                    if (m.id().equals(expanded)) {
+                        open = m;
+                    }
+                }
+                rowY += th + gap;
+                if (open != null) {
+                    rowY += inline(renderer, open, ox, rowY, w - 8 * u) + gap;
+                }
             }
-            int rowsN = (mods.size() + cols - 1) / cols;
-            ImGui.setCursorScreenPos(ox, oy + rowsN * (th + gap));
+            ImGui.setCursorScreenPos(ox, rowY);
             ImGui.dummy(1, 8 * u);
             dimChild();
         }
@@ -691,9 +710,9 @@ public final class GuiStyles {
             if (mods.isEmpty()) {
                 text(dl, null, ox + 10 * u, oy + 10 * u, MUTED, emptyText());
             }
+            float ry = oy;
             for (int i = 0; i < mods.size(); i++) {
                 ClientModule m = mods.get(i);
-                float ry = oy + i * (rh + 4 * u);
                 ImGui.pushID(m.id());
                 ImGui.setCursorScreenPos(ox, ry);
                 boolean clicked = ImGui.invisibleButton("##row", rw, rh);
@@ -731,12 +750,71 @@ public final class GuiStyles {
                     ImGui.setTooltip((d == null || d.isBlank() ? "" : d + "\n") + "Right-click: settings  |  Shift- or middle-click: favorite");
                 }
                 ImGui.popID();
+                ry += rh + 4 * u;
+                if (m.id().equals(expanded)) {
+                    ry += inline(renderer, m, ox, ry, rw) + 4 * u;
+                }
             }
-            ImGui.setCursorScreenPos(ox, oy + mods.size() * (rh + 4 * u));
+            ImGui.setCursorScreenPos(ox, ry);
             ImGui.dummy(1, 6 * u);
             dimChild();
         }
         ImGui.endChild();
+    }
+
+    // ---- settings folded out under a module ----
+
+    private static String expanded;
+    private static final Map<String, Float> INLINE_H = new HashMap<>();
+
+    /**
+     * Draws the settings, keybind and config actions of a module under its row, at screen (x, y) inside the current
+     * child window, with the client's own setting rows. Returns the height used.
+     */
+    private static float inline(Object renderer, ClientModule m, float x, float y, float w) {
+        GuiCalls g = new GuiCalls(renderer);
+        ImDrawList dl = ImGui.getWindowDrawList();
+        float wx = ImGui.getWindowPosX(), wy = ImGui.getWindowPosY() - ImGui.getScrollY();
+        float pad = 14 * u, lx = x - ImGui.getWindowPosX() + pad, lw = w - pad * 2;
+        float open = anim("in" + m.id(), true);
+        dl.channelsSplit(2);
+        dl.channelsSetCurrent(1);
+        ImGui.pushID("inline_" + m.id());
+        ImGui.setCursorPos(lx, y - wy - 2 * u);
+        boolean any = false;
+        for (net.anubis.client.module.setting.Setting s : m.settings()) {
+            if (!s.isVisible() || m.isAction() && s == m.showInHud()) {
+                continue;
+            }
+            if (!any) {
+                g.sectionLabel("Settings", lx);
+                any = true;
+            }
+            ImGui.pushID(s.id());
+            g.renderSetting(m, s, lx, lw);
+            ImGui.popID();
+        }
+        if (!any) {
+            ImGui.setCursorPosY(ImGui.getCursorPosY() + 8 * u);
+            ImGui.setCursorPosX(lx);
+            ImGui.textDisabled("This module has no settings.");
+        }
+        g.sectionLabel("Keybind", lx);
+        g.keybindRow(m, lx, lw);
+        if (m.inConfigs()) {
+            g.sectionLabel("Config", lx);
+            g.configActions(m, lx, lw);
+        }
+        float end = ImGui.getCursorPosY() + wy + 10 * u;
+        ImGui.popID();
+        float h = Math.max(30 * u, end - y);
+        INLINE_H.put(m.id(), h);
+        dl.channelsSetCurrent(0);
+        int accent = GuiPalette.accent();
+        dl.addRectFilled(x, y - 4 * u, x + w, y + h, alphaOf(0xFF000000 | (CARD & 0xFFFFFF), 0.92f * open), 10 * u);
+        dl.addRect(x, y - 4 * u, x + w, y + h, alphaOf(accent, 0.45f * open), 10 * u, 0, Math.max(1, u));
+        dl.channelsMerge();
+        return h;
     }
 
     // ---- data ----
@@ -1074,7 +1152,13 @@ public final class GuiStyles {
         return rendererClass;
     }
 
+    /** Right-click on a module: its settings fold out under it (the pop-up card is not used by these styles any more). */
     private static void open(Object renderer, ClientModule m) {
+        expanded = m.id().equals(expanded) ? null : m.id();
+    }
+
+    /** The client's own pop-up settings card (kept for reference, not used). */
+    private static void openCard(Object renderer, ClientModule m) {
         try {
             if (openSettings == null) {
                 for (Method x : renderer.getClass().getDeclaredMethods()) {

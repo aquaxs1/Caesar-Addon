@@ -31,6 +31,7 @@ public final class TitleScreens {
     static boolean wasClicked;
     /** Backdrop mode (TitleBackdrop): only the scene, no menu, logos or widgets. */
     static boolean sceneOnly;
+    static MenuContext current;
     /** True while a scene is drawn: c() then maps colours onto the chosen palette. */
     static boolean tinting;
     static int[] palette;
@@ -57,6 +58,7 @@ public final class TitleScreens {
         if (TitleScreenModule.PICTURE.equals(style)) {
             return false;
         }
+        current = ctx;
         beginScene();
         try {
             style(ctx, style);
@@ -64,6 +66,7 @@ public final class TitleScreens {
             tinting = false;
         }
         edgeDock(ctx);
+        TitleKit.editBar(ctx);
         wasClicked = ctx.clicked();
         return true;
     }
@@ -75,6 +78,7 @@ public final class TitleScreens {
             return false;
         }
         sceneOnly = true;
+        current = ctx;
         beginScene();
         try {
             style(ctx, style);
@@ -114,7 +118,29 @@ public final class TitleScreens {
     /** Every style calls this where its menu starts: ends the palette tint; true in backdrop mode (stop drawing). */
     static boolean sceneDone() {
         tinting = false;
+        ownBackground(current);
         return sceneOnly;
+    }
+
+    /** The own background picture (Background tab) covers the style's scene; the style's menu and widgets stay. */
+    private static void ownBackground(MenuContext ctx) {
+        if (ctx == null) {
+            return;
+        }
+        ThemeImages.Texture t = TitleBackgrounds.texture(TitleScreenModule.backgroundImage());
+        if (t == null) {
+            return;
+        }
+        float w = ctx.width(), h = ctx.height(), u = ctx.scale();
+        boolean motion = TitleScreenModule.backgroundMotion();
+        float dx = motion ? -ctx.lookX() * 14 * u : 0, dy = motion ? -ctx.lookY() * 8 * u : 0;
+        ImDrawList dl = ctx.bg();
+        dl.addRectFilled(0, 0, w, h, 0xFF000000);
+        cover(dl, t, w, h, motion ? 1.04f : 1.0f, dx, dy, 0xFFFFFFFF);
+        float dim = TitleScreenModule.backgroundDim();
+        if (dim > 0.001f) {
+            dl.addRectFilled(0, 0, w, h, c(0xFF000000, dim));
+        }
     }
 
     // ------------------------------------------------------------------ styles
@@ -470,6 +496,14 @@ public final class TitleScreens {
     /** Rounded button for a menu action: fill/hover fill, border and text colour (ARGB). */
     static void pill(MenuContext ctx, MenuAction a, float x, float y, float w, float h, float r, int fill, int hoverFill, int border, int text, float alpha) {
         ImDrawList dl = ctx.bg();
+        int[] own = TitleScreenModule.buttons();
+        if (own != null) {
+            fill = own[0];
+            hoverFill = own[1];
+            text = own[2];
+            border = own[3];
+            r = TitleScreenModule.buttonRound() * h / 2;
+        }
         float k = control(ctx, a, x, y, w, h, alpha);
         boolean on = ctx.enabled(a);
         float lift = k * 2 * ctx.scale();
@@ -532,8 +566,12 @@ public final class TitleScreens {
     }
 
     static void glass(ImDrawList dl, float x, float y, float w, float h, float r, float alpha) {
-        dl.addRectFilled(x, y, x + w, y + h, c(0x2EFFFFFF, alpha), r);
-        dl.addRect(x, y, x + w, y + h, c(0x55FFFFFF, alpha), r, 0, 1.0f);
+        // colour and opacity come from the Widgets settings (default: white at 18 %, border 33 %)
+        int fill = TitleScreenModule.glassFill(), border = TitleScreenModule.glassBorder();
+        dl.addRectFilled(x, y, x + w, y + h, c(fill, alpha), r);
+        if ((border >>> 24) != 0) {
+            dl.addRect(x, y, x + w, y + h, c(border, alpha), r, 0, 1.0f);
+        }
     }
 
     static void glassButton(MenuContext ctx, float x, float y, float w, float h, float k, float alpha, String label, boolean on) {
