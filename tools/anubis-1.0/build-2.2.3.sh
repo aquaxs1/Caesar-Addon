@@ -31,9 +31,9 @@ Title screens Snowy Forest, Vanilla Plus, Sakura Home, Island: SoberClient by Vi
 Christmas house: Building in Christmas by Kayozz (CC-BY-4.0)"}
 # build-2.2.sh list + the 2.2.2 modules
 FILES="CaesarModules modules/SniperAutoPrice modules/ItemPickerAll modules/CaesarPanelModule modules/HiddenMenus modules/FindLog modules/BaseFinderModule modules/AhPriceHistoryModule modules/Ah modules/Macro modules/Menus modules/BoneDropperModule modules/QuickHomeModule modules/RtpHuntModule modules/AhWatchlistModule modules/AuctionFlipperModule modules/SkyPainter modules/CustomSkyModule modules/RealisticWaterModule modules/BlinkModule modules/BackTrackModule modules/SilentAimModule modules/ReachModule modules/GrimGlideModule modules/ModHiderModule modules/HideStreamModule modules/AntiEspBypassModule modules/FakeRolesModule modules/AutoCartModule modules/NetheriteSeedFinderModule"
-FILES="$FILES modules/GameFontModule modules/AnticheatStatusModule modules/CustomTotemsModule modules/JellyBlocksModule modules/WingsCrownModule modules/CapesModule modules/CapeTexture modules/AccessoryMesh modules/AccessoryLayer modules/FreelookAnim modules/MenuAnimationModule modules/GuiStyleModule modules/GuiStyles modules/SettingPreviews modules/PerformanceModeModule modules/PerformanceTitleButton modules/AutoMineModule modules/AreaMinerExtras modules/EmotesModule modules/BrowserModule modules/BrowserScreen modules/SettingsTab PanelView modules/FireworkEspModule modules/BundledCharacters modules/GuiCalls modules/BetterSusSettle modules/TitleScreenModule modules/TitleScreens modules/TitleKit modules/TitleSober modules/TitleLarp"
+FILES="$FILES modules/GameFontModule modules/AnticheatStatusModule modules/CustomTotemsModule modules/JellyBlocksModule modules/WingsCrownModule modules/CapesModule modules/CapeTexture modules/AccessoryMesh modules/AccessoryLayer modules/FreelookAnim modules/MenuAnimationModule modules/GuiStyleModule modules/GuiStyles modules/SettingPreviews modules/PerformanceModeModule modules/PerformanceTitleButton modules/AutoMineModule modules/AreaMinerExtras modules/EmotesModule modules/BrowserModule modules/BrowserScreen modules/SettingsTab PanelView modules/FireworkEspModule modules/BundledCharacters modules/GuiCalls modules/BetterSusSettle modules/TitleScreenModule modules/TitleScreens modules/TitleKit modules/TitleSober modules/TitleLarp modules/TitlePalette modules/TitleBackdrop"
 MIXINS="HiddenMenuMixin AhSniperAutoPriceMixin ItemPickerAllMixin StringListLimitMixin CustomSkyMixin CustomSkyFogMixin RealisticWaterRendererMixin RealisticWaterBiomeMixin RealisticWaterFogMixin ReachMixin FakeRolesNameMixin FakeRolesTabMixin"
-MIXINS="$MIXINS GameFontMixin TotemModelMixin AccessoryLayerMixin FreelookAnimMixin FreelookScrollMixin MenuAnimationMixin GuiStyleMixin SettingPreviewMixin PerformanceModeMixin PerformanceTitleMixin EmotePoseMixin ChatCaptureMixin BrowserHudMixin HudTabMixin PerformanceDockMixin DisplayInvoker BlockDisplayInvoker JellyHideMixin CapeOnCharacterMixin BetterSusSettleMixin TitleScreenMixin"
+MIXINS="$MIXINS GameFontMixin TotemModelMixin AccessoryLayerMixin FreelookAnimMixin FreelookScrollMixin MenuAnimationMixin GuiStyleMixin SettingPreviewMixin PerformanceModeMixin PerformanceTitleMixin EmotePoseMixin ChatCaptureMixin BrowserHudMixin HudTabMixin PerformanceDockMixin DisplayInvoker BlockDisplayInvoker JellyHideMixin CapeOnCharacterMixin BetterSusSettleMixin TitleScreenMixin TitleBackdropMixin"
 
 rm -rf "$W"; mkdir -p "$W"; cd "$W"
 MCCP="$MC/client-intermediary.jar:$(ls $MC/lib/*.jar | tr '\n' ':')$MC/fabric-loader-0.18.2.jar"
@@ -91,7 +91,7 @@ javac --release 21 -nowarn -proc:none -encoding UTF-8 -cp "cc/full:$CP" -d cc/cl
 stale cc/full; cp -r cc/cls/. cc/full/; resources cc/full; chars cc/full
 mixjson cc/full/caesar-modules.mixins.json $MIXINS
 credits cc/full/net/caesar/client/gui/mainmenu/CreditsPopup.class
-tabs cc/full
+# (no tabs step: the 2.2.2 base jars already carry the Settings and Browser tabs; TabFix would find nothing to remap)
 sed -i -E "s/\"version\": \"[0-9.]+\+mc1.21.11\"/\"version\": \"$V+mc1.21.11\"/" cc/full/fabric.mod.json
 cp mcef/mcef-modern-0.3.3-caesar.jar cc/full/META-INF/jars/
 python3 -c "
@@ -106,7 +106,6 @@ mkdir -p mob; (cd mob && unzip -q "$PREV_MOBILE" && unzip -oq "$SEED_CLIENT" 'ne
 stale mob; cp -r cc/cls/. mob/; resources mob; chars mob
 mixjson mob/caesar-modules.mixins.json $MIXINS
 credits mob/net/caesar/client/gui/mainmenu/CreditsPopup.class
-tabs mob MODULES:Modules HUD:HUD THEME:Theme SETTINGS:Settings CONFIG:Config FRIENDS:Friends
 sed -i -E "s/\"version\": \"[0-9.]+\+mc1.21.11\"/\"version\": \"$V+mc1.21.11\"/" mob/fabric.mod.json
 jarup mob "$OUT/Caesar Client $V Mobile.jar" -9
 

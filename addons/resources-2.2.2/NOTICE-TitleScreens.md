@@ -9,3 +9,7 @@ The Christmas house in the "Snowy Forest" picture is **"Building in Christmas" b
 licensed under CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/).
 
 Saturnalia, Imperium, Villa, Mare Nostrum and Classic are drawn by Caesar's own code.
+
+The Discord logo in the "Caesar Discord" widget (textures/gui/discord_logo.png) is Discord's logo mark, a
+trademark of Discord Inc., shown only to link to the Caesar Discord server. The glyph outline comes from
+Simple Icons (https://simpleicons.org, CC0-1.0), drawn white on Discord's blurple circle.

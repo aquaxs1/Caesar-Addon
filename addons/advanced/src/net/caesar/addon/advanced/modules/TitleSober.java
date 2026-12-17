@@ -82,6 +82,9 @@ final class TitleSober {
         dl.addRectFilledMultiColor(0, h / 2, w, h, clear, clear, mist, mist);
         dl.addRectFilledMultiColor(0, 0, w, h / 3, c(0x88000000), c(0x88000000), c(0), c(0));
         dl.addRectFilledMultiColor(0, h * 2 / 3, w, h, c(0), c(0), c(0x80000000), c(0x80000000));
+        if (TitleScreens.sceneDone()) {
+            return;
+        }
         // menu (SoberScreen layout, sizes in its 323-pixel reference height)
         float s = h / 323f;
         float top = h / 2 - 92 * s, logoY = top + 22 * s;
@@ -196,16 +199,19 @@ final class TitleSober {
         TitleScreens.glow(dl, w * 0.75f, h * 0.75f, h * 0.7f, 0xFF2A1C52, 0.35f);
         TitleScreens.stars(dl, w, h, t, ctx.scale(), 0.35f);
         dl.addRectFilledMultiColor(0, h * 0.62f, w, h, c(0x000B0716), c(0x000B0716), c(0x780B0716), c(0x780B0716));
+        if (TitleScreens.sceneDone()) {
+            return;
+        }
         // vanilla layout in GUI units (g pixels each)
         float bw = 200 * g, bh = 20 * g, step = 24 * g;
         float top = Math.max(h / 4 + 48 * g, Math.min(h / 2 - 8 * g, h - (3 * step + 12 * g + bh) - 18 * g));
         float x = w / 2 - bw / 2;
-        float space = top - 10 * g, logoH = space * 0.3f, wordH = space * 0.36f;
-        TitleScreens.glow(dl, w / 2, 8 * g + logoH / 2, logoH, 0xFF8B5CF6, 0.4f * fade);
-        TitleScreens.logo(dl, "caesar_mark", w / 2 - logoH / 2, 8 * g, logoH, logoH, fade);
+        // one logo only (the wordmark already carries the eagle; the coin above it was a second logo)
+        float space = top - 10 * g, wordH = space * 0.62f;
         float wordW = Math.min(wordH * 441f / 160f, w - 20 * g);
         wordH = wordW * 160f / 441f;
-        float wordTop = 8 * g + logoH + 2 * g;
+        float wordTop = 8 * g + Math.max(0, space - 14 * g - wordH) / 2;
+        TitleScreens.glow(dl, w / 2, wordTop + wordH / 2, wordH * 1.4f, 0xFF8B5CF6, 0.3f * fade);
         TitleScreens.logo(dl, "caesar_wordmark", w / 2 - wordW / 2, wordTop, wordW, wordH, fade);
         String tag = "DISCORD.GG/YN2JKVVUC8  ·  1.21.11";
         float sp = 1.4f * g;
@@ -275,6 +281,9 @@ final class TitleSober {
         int side = c(0x9A1E0E28), none = c(0x001E0E28);
         dl.addRectFilledMultiColor(0, 0, w * 0.42f, h, side, none, none, side);
         dl.addRectFilledMultiColor(w * 0.6f, 0, w, h, none, side, side, none);
+        if (TitleScreens.sceneDone()) {
+            return;
+        }
         TitleScreens.homeUi(ctx);
     }
 
@@ -302,6 +311,9 @@ final class TitleSober {
         birds(dl, w, h, t);
         sea(dl, w, h, horizon, t);
         isle(dl, w, h, t);
+        if (TitleScreens.sceneDone()) {
+            return;
+        }
         // title
         float p = clamp((t - 0.75f) / 0.85f);
         if (p > 0) {
@@ -340,9 +352,8 @@ final class TitleSober {
             ctx.text(dl, f, bx + (bw - ctx.textWidth(f, labels[i])) / 2, by + (bh - ctx.textHeight(f)) / 2, col, pa, labels[i]);
         }
         float fa = easeOut4(clamp((t - 2.5f) / 0.5f));
-        TitleScreens.logo(dl, "caesar_mark", 8 * g, h - 31 * g, 14 * g, 14 * g, fa);
-        ctx.text(dl, ctx.bodyFont(), 26 * g, h - 31 * g, 0xFFF0F2F4, fa, "Caesar Client");
-        ctx.text(dl, ctx.tagFont(), 26 * g, h - 18 * g, 0xFFC4C8D0, fa, "Minecraft 1.21.11");
+        ctx.text(dl, ctx.bodyFont(), 8 * g, h - 31 * g, 0xFFF0F2F4, fa, "Caesar Client");
+        ctx.text(dl, ctx.tagFont(), 8 * g, h - 18 * g, 0xFFC4C8D0, fa, "Minecraft 1.21.11");
         float u = ctx.scale();
         TitleKit.column(ctx, 30 * u, 30 * u, 260 * u, fa, "clock", "discord");
     }

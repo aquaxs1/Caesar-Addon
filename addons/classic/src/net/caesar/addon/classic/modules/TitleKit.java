@@ -18,7 +18,10 @@ import net.minecraft.class_642;
 /** Glass widgets and the extra effects of the title screens (see {@link TitleScreens}). */
 final class TitleKit {
     static final String DISCORD = "https://discord.gg/Yn2jKvVUc8";
-    private static final String[] NEWS = {"Five new title screens", "Official Caesar logos", "Browser chat with colours"};
+    private static final String[] NEWS = {"Title screen behind every menu", "Background palettes", "Server colours in Quick Join"};
+    /** Minecraft's 16 chat colours (RGB) for the section-sign codes 0-9 and a-f. */
+    private static final int[] MC_COLORS = {0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xFFAA00, 0xAAAAAA,
+        0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF};
     private static List<String[]> servers = List.of();
     private static long serversAt;
 
@@ -79,7 +82,7 @@ final class TitleKit {
                 dl.addRectFilled(x + 6 * u, ry, x + w - 6 * u, ry + row - 4 * u, c(0x26FFFFFF, a), 10 * u);
             }
             dl.addCircleFilled(x + 20 * u, ry + (row - 4 * u) / 2, 4 * u, c(0xFF55E07A, a), 10);
-            ctx.text(dl, ctx.bodyFont(), x + 32 * u, ry + 3 * u, 0xFFFFFFFF, a, fit(ctx, ctx.bodyFont(), s[0], w - 90 * u));
+            formatted(ctx, dl, ctx.bodyFont(), x + 32 * u, ry + 3 * u, 0xFFFFFFFF, a, s[0], w - 90 * u);
             ctx.text(dl, ctx.tagFont(), x + 32 * u, ry + row - 8 * u - ctx.textHeight(ctx.tagFont()), 0xFFFFFFFF, 0.55f * a, fit(ctx, ctx.tagFont(), s[1], w - 90 * u));
             String go = "JOIN";
             ctx.text(dl, ctx.tagFont(), x + w - 18 * u - ctx.textWidth(ctx.tagFont(), go), ry + (row - 4 * u - ctx.textHeight(ctx.tagFont())) / 2, 0xFFFFD27A, (over ? 1.0f : 0.5f) * a, go);
@@ -95,7 +98,7 @@ final class TitleKit {
         ImDrawList dl = ctx.bg();
         float u = ctx.scale(), line = 24 * u, h = 40 * u + NEWS.length * line;
         TitleScreens.glass(dl, x, y, w, h, 16 * u, a);
-        ctx.text(dl, ctx.tagFont(), x + 16 * u, y + 11 * u, 0xFFFFFFFF, 0.6f * a, "WHAT'S NEW  ·  2.2.2");
+        ctx.text(dl, ctx.tagFont(), x + 16 * u, y + 11 * u, 0xFFFFFFFF, 0.6f * a, "WHAT'S NEW  ·  2.2.3");
         float ly = y + 34 * u;
         for (String n : NEWS) {
             dl.addCircleFilled(x + 20 * u, ly + ctx.textHeight(ctx.bodyFont()) / 2, 2.5f * u, c(0xFFFFD27A, a), 8);
@@ -111,15 +114,123 @@ final class TitleKit {
         boolean over = a > 0.5f && ctx.inside(x, y, w, h);
         TitleScreens.glass(dl, x, y, w, h, 16 * u, a * (over ? 1.5f : 1.0f));
         float r = 17 * u, cx = x + 16 * u + r, cy = y + h / 2;
-        dl.addCircleFilled(cx, cy, r, c(0xFF5865F2, a), 32);
-        dl.addCircleFilled(cx - r * 0.33f, cy, r * 0.16f, c(0xFFFFFFFF, a), 10);
-        dl.addCircleFilled(cx + r * 0.33f, cy, r * 0.16f, c(0xFFFFFFFF, a), 10);
+        net.anubis.client.gui.ThemeImages.Texture logo = TitleScreens.tex("discord_logo");
+        if (logo != null) {
+            // Discord's own logo mark (white Clyde on blurple), see NOTICE-TitleScreens.md
+            dl.addImage(logo.id(), cx - r, cy - r, cx + r, cy + r, 0, 0, 1, 1, c(0xFFFFFFFF, a));
+        } else {
+            dl.addCircleFilled(cx, cy, r, c(0xFF5865F2, a), 32);
+        }
         ctx.text(dl, ctx.bodyFont(), cx + r + 12 * u, y + 11 * u, 0xFFFFFFFF, a, "Caesar Discord");
         ctx.text(dl, ctx.tagFont(), cx + r + 12 * u, y + h - 12 * u - ctx.textHeight(ctx.tagFont()), 0xFFFFFFFF, 0.6f * a, "discord.gg/Yn2jKvVUc8");
         if (over && ctx.clicked() && !TitleScreens.wasClicked) {
             class_156.method_668().method_670(DISCORD);
         }
         return h;
+    }
+
+    /**
+     * Text with Minecraft formatting codes (section sign + 0-9/a-f colours, l bold, m strikethrough, n underline, r reset,
+     * and the hex form x followed by six digits), cut with "..." to max width. base is the colour before any code (ARGB).
+     */
+    static void formatted(MenuContext ctx, ImDrawList dl, ImFont f, float x, float y, int base, float alpha, String s, float max) {
+        if (s == null || s.isEmpty()) {
+            return;
+        }
+        float u = ctx.scale(), dots = ctx.textWidth(f, "..."), bold = Math.max(1.0f, 0.7f * u), lineY = ctx.textHeight(f);
+        boolean cut = ctx.textWidth(f, strip(s)) > max;
+        float limit = cut ? max - dots : Float.MAX_VALUE;
+        int color = base;
+        boolean b = false, strike = false, under = false;
+        float cx = x;
+        StringBuilder run = new StringBuilder();
+        int i = 0;
+        while (i <= s.length()) {
+            boolean end = i == s.length();
+            char ch = end ? 0 : s.charAt(i);
+            if (end || ch == '\u00a7' && i + 1 < s.length()) {
+                if (run.length() > 0) {
+                    String part = run.toString();
+                    boolean full = false;
+                    // shorten the run that crosses the limit; nothing after it is drawn
+                    while (!part.isEmpty() && cx + ctx.textWidth(f, part) > x + limit) {
+                        part = part.substring(0, part.length() - 1);
+                        full = true;
+                    }
+                    float pw = ctx.textWidth(f, part);
+                    if (!part.isEmpty()) {
+                        ctx.text(dl, f, cx, y, color, alpha, part);
+                        if (b) {
+                            ctx.text(dl, f, cx + bold, y, color, alpha, part);
+                        }
+                        if (under) {
+                            dl.addLine(cx, y + lineY, cx + pw, y + lineY, c(color, alpha), Math.max(1.0f, u));
+                        }
+                        if (strike) {
+                            dl.addLine(cx, y + lineY * 0.55f, cx + pw, y + lineY * 0.55f, c(color, alpha), Math.max(1.0f, u));
+                        }
+                    }
+                    cx += pw + (b && !part.isEmpty() ? bold : 0);
+                    run.setLength(0);
+                    if (full) {
+                        break;
+                    }
+                }
+                if (end) {
+                    break;
+                }
+                char code = Character.toLowerCase(s.charAt(i + 1));
+                int idx = "0123456789abcdef".indexOf(code);
+                if (idx >= 0) {
+                    color = 0xFF000000 | MC_COLORS[idx];
+                    b = strike = under = false;
+                } else if (code == 'x' && hex(s, i + 2) >= 0) {
+                    color = 0xFF000000 | hex(s, i + 2);
+                    b = strike = under = false;
+                    i += 12;
+                } else if (code == 'l') {
+                    b = true;
+                } else if (code == 'm') {
+                    strike = true;
+                } else if (code == 'n') {
+                    under = true;
+                } else if (code == 'r') {
+                    color = base;
+                    b = strike = under = false;
+                }
+                i += 2;
+                continue;
+            }
+            run.append(ch);
+            i++;
+        }
+        if (cut) {
+            ctx.text(dl, f, cx, y, color, alpha, "...");
+        }
+    }
+
+    /** RGB of a "section sign + x" hex colour: six (section sign, digit) pairs starting at from, or -1. */
+    private static int hex(String s, int from) {
+        if (from + 12 > s.length()) {
+            return -1;
+        }
+        int v = 0;
+        for (int k = 0; k < 6; k++) {
+            if (s.charAt(from + k * 2) != '\u00a7') {
+                return -1;
+            }
+            int d = Character.digit(s.charAt(from + k * 2 + 1), 16);
+            if (d < 0) {
+                return -1;
+            }
+            v = v << 4 | d;
+        }
+        return v;
+    }
+
+    /** The text without formatting codes. */
+    static String strip(String s) {
+        return s == null ? "" : s.replaceAll("(?i)\u00a7x(\u00a7[0-9a-f]){6}|\u00a7[0-9a-fk-or]", "");
     }
 
     private static String fit(MenuContext ctx, ImFont f, String s, float max) {

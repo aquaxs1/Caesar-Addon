@@ -29,6 +29,11 @@ public final class TitleScreens {
     static Method edgeDock;
     static boolean edgeDockMissing;
     static boolean wasClicked;
+    /** Backdrop mode (TitleBackdrop): only the scene, no menu, logos or widgets. */
+    static boolean sceneOnly;
+    /** True while a scene is drawn: c() then maps colours onto the chosen palette. */
+    static boolean tinting;
+    static int[] palette;
 
     static {
         Random r = new Random(1337);
@@ -52,6 +57,35 @@ public final class TitleScreens {
         if (TitleScreenModule.PICTURE.equals(style)) {
             return false;
         }
+        beginScene();
+        try {
+            style(ctx, style);
+        } finally {
+            tinting = false;
+        }
+        edgeDock(ctx);
+        wasClicked = ctx.clicked();
+        return true;
+    }
+
+    /** Only the scene of the chosen style (no menu, logos or widgets), for the menus' background. False for the picture style. */
+    static boolean backdrop(MenuContext ctx) {
+        String style = TitleScreenModule.style();
+        if (TitleScreenModule.PICTURE.equals(style)) {
+            return false;
+        }
+        sceneOnly = true;
+        beginScene();
+        try {
+            style(ctx, style);
+        } finally {
+            sceneOnly = false;
+            tinting = false;
+        }
+        return true;
+    }
+
+    private static void style(MenuContext ctx, String style) {
         switch (style) {
             case TitleScreenModule.IMPERIUM -> imperium(ctx);
             case TitleScreenModule.VILLA -> villa(ctx);
@@ -61,12 +95,26 @@ public final class TitleScreens {
             case TitleScreenModule.VANILLA_PLUS -> TitleSober.vanillaPlus(ctx);
             case TitleScreenModule.SAKURA -> TitleSober.sakura(ctx);
             case TitleScreenModule.ISLAND -> TitleSober.island(ctx);
-            case TitleScreenModule.LARP -> TitleLarp.render(ctx);
+            case TitleScreenModule.LARP -> {
+                if (sceneOnly) {
+                    TitleLarp.backdrop(ctx);
+                } else {
+                    TitleLarp.render(ctx);
+                }
+            }
             default -> saturnalia(ctx);
         }
-        edgeDock(ctx);
-        wasClicked = ctx.clicked();
-        return true;
+    }
+
+    static void beginScene() {
+        palette = TitleScreenModule.palette();
+        tinting = palette != null;
+    }
+
+    /** Every style calls this where its menu starts: ends the palette tint; true in backdrop mode (stop drawing). */
+    static boolean sceneDone() {
+        tinting = false;
+        return sceneOnly;
     }
 
     // ------------------------------------------------------------------ styles
@@ -109,6 +157,9 @@ public final class TitleScreens {
             snow(dl, w, h, t, u, 1.0f);
         }
         vignette(dl, w, h, 0.55f);
+        if (sceneDone()) {
+            return;
+        }
         // menu
         float a0 = ctx.intro(0.15f);
         float mx = w * 0.27f, bw = 300 * u, bh = 40 * u;
@@ -161,10 +212,13 @@ public final class TitleScreens {
             }
         }
         vignette(dl, w, h, 0.7f);
+        if (sceneDone()) {
+            return;
+        }
         float a0 = ctx.intro(0.1f);
-        float cs = 96 * u, ly = h * 0.12f;
-        logo(dl, "caesar_mark", w / 2 - cs / 2, ly, cs, cs, a0);
-        float lw = 470 * u, lh = lw * 160f / 441f;
+        // one logo only: the wordmark already carries the eagle (the coin above it was a second logo)
+        float cs = 0, ly = h * 0.14f;
+        float lw = 520 * u, lh = lw * 160f / 441f;
         logo(dl, "caesar_wordmark", w / 2 - lw / 2, ly + cs + 4 * u, lw, lh, a0);
         String sub = "DISCORD.GG/YN2JKVVUC8   ·   1.21.11";
         float sp = 3 * u;
@@ -233,6 +287,9 @@ public final class TitleScreens {
             }
         }
         vignette(dl, w, h, 0.45f);
+        if (sceneDone()) {
+            return;
+        }
         homeUi(ctx);
     }
 
@@ -243,8 +300,7 @@ public final class TitleScreens {
         // top bar
         float a0 = ctx.intro(0.1f);
         glass(dl, 24 * u, 16 * u, w - 48 * u, 46 * u, 14 * u, a0);
-        logo(dl, "caesar_mark", 36 * u, 23 * u, 32 * u, 32 * u, a0);
-        ctx.text(dl, ctx.bodyFont(), 76 * u, 39 * u - ctx.textHeight(ctx.bodyFont()) / 2, 0xFFFFFFFF, a0, "Caesar Client");
+        ctx.text(dl, ctx.bodyFont(), 42 * u, 39 * u - ctx.textHeight(ctx.bodyFont()) / 2, 0xFFFFFFFF, a0, "Caesar Client");
         String clock = String.format("%02d:%02d", LocalTime.now().getHour(), LocalTime.now().getMinute());
         float chipW = account(ctx, w - 36 * u, 22 * u, 0x40FFFFFF, 0x00000000);
         ctx.text(dl, ctx.bodyFont(), w - 52 * u - chipW - ctx.textWidth(ctx.bodyFont(), clock), 39 * u - ctx.textHeight(ctx.bodyFont()) / 2, 0xFFFFFFFF, 0.85f * a0, clock);
@@ -341,6 +397,9 @@ public final class TitleScreens {
             float bx = (float) (((i * 0.21f + t * 0.02f) % 1.2) * w), by = h * (0.18f + i * 0.04f) + (float) Math.sin(t * 2 + i) * 6 * u;
             gull(dl, bx, by, (7 + i % 3 * 2) * u, t + i);
         }
+        if (sceneDone()) {
+            return;
+        }
         float a0 = ctx.intro(0.1f);
         float lw = 560 * u, lh = lw * 160f / 441f;
         logo(dl, "caesar_wordmark", w / 2 - lw / 2 + 3 * u, h * 0.08f + 4 * u, lw, lh, 0.35f * a0, 0xFF000000);
@@ -354,8 +413,7 @@ public final class TitleScreens {
         TitleKit.column(ctx, 30 * u, 30 * u, 290 * u, 1.0f, "clock");
         TitleKit.column(ctx, w - 320 * u, 110 * u, 290 * u, 1.0f, "news", "discord");
         float fy = h - 34 * u;
-        logo(dl, "caesar_mark", 18 * u, fy - 6 * u, 28 * u, 28 * u, 0.9f);
-        ctx.text(dl, ctx.bodyFont(), 54 * u, fy - 4 * u, 0xFFFFFFFF, 0.9f, "CAESAR CLIENT  ·  MINECRAFT 1.21.11");
+        ctx.text(dl, ctx.bodyFont(), 18 * u, fy - 4 * u, 0xFFFFFFFF, 0.9f, "CAESAR CLIENT  ·  MINECRAFT 1.21.11");
     }
 
     /** Dark and calm: one card in the middle, embers rising. */
@@ -373,6 +431,9 @@ public final class TitleScreens {
             }
         }
         vignette(dl, w, h, 0.6f);
+        if (sceneDone()) {
+            return;
+        }
         float cw = 440 * u, ch = 540 * u, cx = w / 2 - cw / 2, cy = h / 2 - ch / 2;
         float a0 = ctx.intro(0.1f);
         for (int i = 0; i < 48; i++) {
@@ -384,11 +445,11 @@ public final class TitleScreens {
         dl.addRectFilled(cx + 6 * u, cy + 10 * u, cx + cw + 6 * u, cy + ch + 10 * u, c(0xFF000000, 0.35f * a0), 22 * u);
         dl.addRectFilled(cx, cy, cx + cw, cy + ch, c(0xFF1E1719, 0.92f * a0), 22 * u);
         dl.addRect(cx, cy, cx + cw, cy + ch, c(0xFFC9A24A, 0.35f * a0), 22 * u, 0, Math.max(1, u));
-        float cs = 84 * u;
-        logo(dl, "caesar_mark", w / 2 - cs / 2, cy + 34 * u, cs, cs, a0);
-        float lw = 300 * u, lh = lw * 160f / 441f;
-        logo(dl, "caesar_wordmark", w / 2 - lw / 2, cy + 34 * u + cs + 8 * u, lw, lh, a0);
-        float y = cy + 34 * u + cs + lh + 40 * u, bw = cw - 80 * u, bh = 46 * u;
+        // one logo only (the wordmark already carries the eagle)
+        float cs = 0;
+        float lw = 360 * u, lh = lw * 160f / 441f;
+        logo(dl, "caesar_wordmark", w / 2 - lw / 2, cy + 44 * u, lw, lh, a0);
+        float y = cy + 44 * u + cs + lh + 56 * u, bw = cw - 80 * u, bh = 46 * u;
         MenuAction[] items = {MenuAction.SINGLEPLAYER, MenuAction.MULTIPLAYER, MenuAction.OPTIONS, MenuAction.QUIT};
         for (int i = 0; i < items.length; i++) {
             float a = ctx.intro(0.25f + i * 0.06f);
@@ -489,10 +550,41 @@ public final class TitleScreens {
         glass(dl, x, y, w, h, 16 * u, alpha * (1 + k * 0.8f));
         float is = 40 * u;
         dl.addRectFilled(x + 16 * u, y + (h - is) / 2, x + 16 * u + is, y + (h + is) / 2, c(0xFFFFFFFF, 0.9f * alpha), 10 * u);
-        logo(dl, "caesar_mark", x + 20 * u, y + (h - is) / 2 + 4 * u, is - 8 * u, is - 8 * u, alpha);
+        people(dl, x + 16 * u + is / 2, y + h / 2, is * 0.62f, a == MenuAction.MULTIPLAYER ? 3 : 1, c(0xFFB0302A, alpha), c(0xFFFFFFFF, 0.9f * alpha));
         float tx = x + 16 * u + is + 14 * u;
         ctx.text(dl, ctx.bodyFont(), tx, y + h / 2 - ctx.textHeight(ctx.bodyFont()) - 1 * u, 0xFFFFFFFF, alpha * (ctx.enabled(a) ? 1 : 0.45f), a.label());
         ctx.text(dl, ctx.tagFont(), tx, y + h / 2 + 3 * u, 0xFFFFE6D2, 0.65f * alpha, sub);
+    }
+
+    /**
+     * Filled person icon(s) centred on (cx, cy), size = icon height: one person (Singleplayer) or three side by side,
+     * the middle one in front (Multiplayer). bg is the colour behind, used for the outline between the figures.
+     */
+    static void people(ImDrawList dl, float cx, float cy, float size, int count, int col, int bg) {
+        if (count <= 1) {
+            person(dl, cx, cy, size, col, 0, bg);
+            return;
+        }
+        float s = size * 0.78f, off = size * 0.36f;
+        person(dl, cx - off, cy + size * 0.04f, s, col, 0, bg);
+        person(dl, cx + off, cy + size * 0.04f, s, col, 0, bg);
+        person(dl, cx, cy, size, col, size * 0.09f, bg);
+    }
+
+    /** Head and rounded shoulders; ring > 0 draws a bg-coloured outline first so the figure stands in front of others. */
+    private static void person(ImDrawList dl, float cx, float cy, float size, int col, float ring, int bg) {
+        float headR = size * 0.22f, headY = cy - size * 0.22f;
+        float bodyR = size * 0.40f, bodyY = cy + size * 0.48f;
+        if (ring > 0) {
+            dl.addCircleFilled(cx, headY, headR + ring, bg, 24);
+            dl.pathClear();
+            dl.pathArcTo(cx, bodyY, bodyR + ring, (float) Math.PI, (float) (Math.PI * 2), 24);
+            dl.pathFillConvex(bg);
+        }
+        dl.addCircleFilled(cx, headY, headR, col, 24);
+        dl.pathClear();
+        dl.pathArcTo(cx, bodyY, bodyR, (float) Math.PI, (float) (Math.PI * 2), 24);
+        dl.pathFillConvex(col);
     }
 
     static void footer(MenuContext ctx, int col, float alpha) {
@@ -519,13 +611,21 @@ public final class TitleScreens {
         }
     }
 
+    /**
+     * Connects to a server from a widget. Queued with Minecraft.schedule (method_63588) like the menu's own buttons:
+     * execute() ran the screen change right away, inside the ImGui frame of the title screen, and crashed the game.
+     */
     static void join(String name, String address) {
         class_310 mc = class_310.method_1551();
-        class_437 parent = mc.field_1755;
-        mc.execute(() -> {
-            class_642.class_8678[] types = class_642.class_8678.values();
-            class_642 info = new class_642(name, address, types[types.length - 1]);
-            class_412.method_36877(parent, mc, class_639.method_2950(address), info, false, null);
+        mc.method_63588(() -> {
+            try {
+                class_437 parent = mc.field_1755;
+                class_642.class_8678[] types = class_642.class_8678.values();
+                class_642 info = new class_642(name, address, types[types.length - 1]);
+                class_412.method_36877(parent, mc, class_639.method_2950(address), info, false, null);
+            } catch (Throwable e) {
+                // keep the title screen when the address cannot be used
+            }
         });
     }
 
@@ -848,10 +948,21 @@ public final class TitleScreens {
         float iw = Math.max(w, h / Math.max(0.01f, aspect)) * zoom, ih = iw * aspect;
         float x = (w - iw) / 2 + dx, y = (h - ih) / 2 + dy;
         dl.addImage(t.id(), x, y, x + iw, y + ih, 0, 0, 1, 1, abgr);
+        if (tinting && (abgr >>> 24) == 0xFF) {
+            // pictures only take a multiplied tint, so a light wash of the palette colour goes on top
+            int wash = TitlePalette.wash(palette);
+            boolean was = tinting;
+            tinting = false;
+            dl.addRectFilled(0, 0, w, h, c(wash, 0.30f));
+            tinting = was;
+        }
     }
 
     /** ARGB to ImGui's ABGR, with the alpha scaled. */
     static int c(int argb, float alpha) {
+        if (tinting) {
+            argb = TitlePalette.map(argb, palette);
+        }
         int a = Math.round((argb >>> 24) * Math.max(0.0f, Math.min(1.0f, alpha)));
         return a << 24 | (argb & 0xFF) << 16 | (argb & 0xFF00) | (argb >> 16 & 0xFF);
     }

@@ -51,11 +51,17 @@ final class TitleLarp {
         }
         float e = entered ? t - enterAt : -1.0f;
         scene(ctx, dl, w, h, u, t);
+        TitleScreens.sceneDone();
         lockup(ctx, dl, w, h, u, t, e);
         if (e >= 0.0f) {
             navigation(ctx, w, h, u, e);
         }
         TitleScreens.footer(ctx, 0xFF8FA3BF, 0.5f);
+    }
+
+    /** Background only, for the menus (TitleBackdrop). */
+    static void backdrop(MenuContext ctx) {
+        scene(ctx, ctx.bg(), ctx.width(), ctx.height(), ctx.scale(), ctx.time());
     }
 
     // ------------------------------------------------------------------ background
@@ -125,7 +131,8 @@ final class TitleLarp {
         cr = 10.0f / 255.0f + (cr - 10.0f / 255.0f) * 0.47f;
         cg = 14.0f / 255.0f + (cg - 14.0f / 255.0f) * 0.47f;
         cb = 20.0f / 255.0f + (cb - 20.0f / 255.0f) * 0.47f;
-        return 0xFF000000 | channel(cb) << 16 | channel(cg) << 8 | channel(cr);
+        int abgr = 0xFF000000 | channel(cb) << 16 | channel(cg) << 8 | channel(cr);
+        return TitleScreens.tinting ? TitlePalette.mapAbgr(abgr, TitleScreens.palette) : abgr;
     }
 
     private static int channel(float v) {
@@ -201,21 +208,20 @@ final class TitleLarp {
             ctx.text(dl, ctx.tagFont(), cx - ctx.textWidth(ctx.tagFont(), hint) / 2, gateY + gateS + 30 * u + ctx.textHeight(f) + 8 * u, TEXT_DIM, 0.6f * ctx.intro(0.5f), hint);
             return;
         }
-        // anticipation, then the logo travels into the lockup
+        // anticipation, then the coin rises and hands over to the wordmark: only one logo stays (the wordmark carries the eagle)
         float anticipation = 1.0f - 0.10f * bump(e / 0.35f);
         float travel = ease((e - 0.35f) / 0.8f);
         float size = (gateS + (markS - gateS) * travel) * anticipation;
-        float mx = gateX + (lockX - gateX) * travel + (gateS + (markS - gateS) * travel - size) / 2;
+        float mx = cx - size / 2;
         float my = gateY + (lockY - gateY) * travel + (gateS + (markS - gateS) * travel - size) / 2;
-        // wordmark slides out from behind the logo
         float slide = ease((e - 0.7f) / 0.7f);
-        if (slide > 0.0f) {
-            float wx = lockX + markS - wordW * 0.55f + (gap + wordW * 0.55f) * slide;
-            dl.pushClipRect(mx + size - 6 * u, 0, w, h, true);
-            TitleScreens.logo(dl, "caesar_wordmark", wx, lockY + (markS - wordH) / 2, wordW, wordH, slide);
-            dl.popClipRect();
+        if (slide < 1.0f) {
+            TitleScreens.logo(dl, "caesar_mark", mx, my, size, size, 1.0f - slide);
         }
-        TitleScreens.logo(dl, "caesar_mark", mx, my, size, size, 1.0f);
+        if (slide > 0.0f) {
+            float big = 1.25f, ww = wordW * big * (0.9f + 0.1f * slide), wh = ww * 160.0f / 441.0f;
+            TitleScreens.logo(dl, "caesar_wordmark", cx - ww / 2, lockY + markS / 2 - wh / 2 + (1 - slide) * 8 * u, ww, wh, slide);
+        }
     }
 
     /** 0 -> 1 -> 0 over x in 0..1 (anticipation dip), zero outside. */

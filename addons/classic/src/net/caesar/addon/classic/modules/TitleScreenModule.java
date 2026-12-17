@@ -24,14 +24,18 @@ public final class TitleScreenModule extends ClientModule {
     final BooleanSetting widgets = this.addSetting("widgets", new BooleanSetting("Glass Widgets", true));
     final BooleanSetting weather = this.addSetting("weather", new BooleanSetting("Snow and Particles", true));
     final BooleanSetting quickJoin = this.addSetting("quick-join", new BooleanSetting("DonutSMP Quick Join", true));
+    final ModeSetting palette = this.addSetting("palette", new ModeSetting("Palette", TitlePalette.CLASSIC, TitlePalette.NAMES));
+    final BooleanSetting menuBackdrop = this.addSetting("menu-backdrop", new BooleanSetting("Background In Menus", true));
 
     public TitleScreenModule() {
-        super("title-screen", "Title Screen", "How the title screen looks. Saturnalia, Imperium, Villa, Mare Nostrum and Classic are drawn by the client itself, Snowy Forest, Vanilla Plus, Sakura Home and Island come from SoberClient by Violet; Forum (Picture) is the old picture background.", ModuleCategory.CLIENT);
+        super("title-screen", "Title Screen", "How the title screen looks. Saturnalia, Imperium, Villa, Mare Nostrum and Classic are drawn by the client itself, Snowy Forest, Vanilla Plus, Sakura Home and Island come from SoberClient by Violet; Forum (Picture) is the old picture background. Palette recolours the backgrounds (Classic = Caesar red and orange), and the same background is shown behind the Caesar menu, Singleplayer and Multiplayer.", ModuleCategory.CLIENT);
         this.weather.visibleWhen(() -> !this.style.is(PICTURE));
         this.quickJoin.visibleWhen(() -> this.style.is(VILLA) || this.style.is(SAKURA));
         this.widgets.visibleWhen(() -> !this.style.is(PICTURE) && !this.style.is(LARP));
         this.larpGate.visibleWhen(() -> this.style.is(LARP));
         this.larpScene.visibleWhen(() -> this.style.is(LARP));
+        this.palette.visibleWhen(() -> !this.style.is(PICTURE));
+        this.menuBackdrop.visibleWhen(() -> !this.style.is(PICTURE));
         instance = this;
     }
 
@@ -58,6 +62,17 @@ public final class TitleScreenModule extends ClientModule {
     static boolean quickJoin() {
         TitleScreenModule m = instance;
         return m == null || m.quickJoin.get();
+    }
+
+    /** Gradient stops of the chosen palette, null for "Original". */
+    static int[] palette() {
+        TitleScreenModule m = instance;
+        return TitlePalette.stops(m == null ? TitlePalette.CLASSIC : m.palette.get());
+    }
+
+    static boolean menuBackdrop() {
+        TitleScreenModule m = instance;
+        return m == null || m.menuBackdrop.get();
     }
 
     public static TitleScreenModule instance() {
