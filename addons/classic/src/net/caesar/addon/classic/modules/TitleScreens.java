@@ -65,8 +65,16 @@ public final class TitleScreens {
         } finally {
             tinting = false;
         }
-        edgeDock(ctx);
-        TitleKit.editBar(ctx);
+        try {
+            edgeDock(ctx);
+            TitleKit.editBar(ctx);
+        } finally {
+            if (moving) {
+                moving = false;
+                MenuAnimationModule.endWindow();
+                MenuAnimationModule.endWindow();
+            }
+        }
         wasClicked = ctx.clicked();
         return true;
     }
@@ -119,8 +127,18 @@ public final class TitleScreens {
     static boolean sceneDone() {
         tinting = false;
         ownBackground(current);
+        if (!sceneOnly && !moving && current != null) {
+            // Menu Animations: everything after the scene (menu, logo, widgets) flies in when the title screen opens
+            moving = true;
+            float[] o = MenuAnimationModule.offset("title-screen", 0);
+            MenuAnimationModule.beginWindow(current.bg(), o, 0, 0, current.width(), current.height(), false);
+            MenuAnimationModule.beginWindow(current.fg(), o, 0, 0, current.width(), current.height(), false);
+        }
         return sceneOnly;
     }
+
+    /** True between sceneDone and the end of render while the title UI is moved by Menu Animations. */
+    private static boolean moving;
 
     /** The own background picture (Background tab) covers the style's scene; the style's menu and widgets stay. */
     private static void ownBackground(MenuContext ctx) {

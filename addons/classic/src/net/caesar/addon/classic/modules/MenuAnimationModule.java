@@ -1,5 +1,9 @@
 package net.caesar.addon.classic.modules;
 
+import imgui.ImDrawList;
+import imgui.ImGui;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.Map;
 import net.anubis.client.module.ClientModule;
@@ -8,7 +12,8 @@ import net.anubis.client.module.setting.ModeSetting;
 import net.anubis.client.module.setting.NumberSetting;
 
 /**
- * Menu Animations: how the category panels fly in when the Click GUI opens (slide, bounce, drop, cascade, side).
+ * Menu Animations: how menus fly in when they open (slide, bounce, drop, cascade, side): the category panels of the
+ * Click GUI, every window of the other GUI styles, and the settings cards.
  * The motion curves (out-back bounce, out-cubic slide, staggered cascade) follow the panel animations of SoberClient
  * by Violet (GPL-3.0), rebuilt for the Caesar menu.
  */
@@ -26,9 +31,11 @@ public final class MenuAnimationModule extends ClientModule {
     private final Map<String, float[]> base = new HashMap<>();
     private final Map<String, Integer> order = new HashMap<>();
     private final Map<String, Boolean> done = new HashMap<>();
+    /** Windows of the other menus: id -> {opened at (ns), last ImGui frame drawn}; a gap means it opened again. */
+    private final Map<String, long[]> seen = new HashMap<>();
 
     public MenuAnimationModule() {
-        super("menu-animations", "Menu Animations", "The panels of the Click GUI fly in with a bounce, slide, drop or cascade when you open it.", ModuleCategory.VISUALS);
+        super("menu-animations", "Menu Animations", "Every menu flies in with a bounce, slide, drop or cascade when it opens: Click GUI panels, all GUI styles and settings cards.", ModuleCategory.VISUALS);
         this.stagger.visibleWhen(() -> this.style.is("Cascade"));
         instance = this;
     }
@@ -108,5 +115,112 @@ public final class MenuAnimationModule extends ClientModule {
             default -> dy = (1.0f - outBack(t)) * d;
         }
         return new float[] {spot[0] + dx, spot[1] + dy};
+    }
+
+    private float[] motion(float t) {
+        t = Math.max(0.0f, t);
+        float d = this.distance.get();
+        float dx = 0.0f, dy;
+        switch (this.style.get()) {
+            case "Slide Up" -> dy = (1.0f - outCubic(t)) * d;
+            case "Drop" -> dy = -(1.0f - outBounce(t)) * d * 2.0f;
+            case "Side Slide" -> {
+                dx = -(1.0f - outCubic(t)) * d * 2.0f;
+                dy = 0.0f;
+            }
+            default -> dy = (1.0f - outBack(t)) * d;
+        }
+        return new float[] {dx, dy};
+    }
+
+    /**
+     * Offset of a menu window this frame, or null when it rests. A window that was not drawn for a moment counts as
+     * opened again. index is its place in the menu (for the cascade delay).
+     */
+    public static float[] offset(String id, int index) {
+        MenuAnimationModule m = instance;
+        if (m == null || !m.isEnabled() || id == null) {
+            return null;
+        }
+        long now = System.nanoTime();
+        long frame = ImGui.getFrameCount();
+        long[] s = m.seen.get(id);
+        if (s == null || frame - s[1] > 2 || frame < s[1]) {
+            // not drawn in the last frames: the menu was opened again (frames, not time, so a slow frame is no reopen)
+            s = new long[] {now, frame};
+            m.seen.put(id, s);
+        }
+        s[1] = frame;
+        float delay = m.style.is("Cascade") ? index * m.stagger.get() : 0.0f;
+        float t = ((now - s[0]) / 1.0e6f - delay) / m.duration.get();
+        if (t >= 1.0f) {
+            return null;
+        }
+        float[] o = m.motion(t);
+        return Math.abs(o[0]) < 0.05f && Math.abs(o[1]) < 0.05f ? null : o;
+    }
+
+    // ---- moving a whole ImGui window: its vertices are shifted once it is drawn ----
+
+    private static final Deque<Object[]> STACK = new ArrayDeque<>();
+    private static final Object[] REST = new Object[0];
+    private static boolean noShift;
+
+    /**
+     * Call right after ImGui.begin / beginChild of a menu window at (x, y, w, h). Everything drawn into it until
+     * {@link #endWindow()} moves by the window's offset; whole = true also moves what begin itself drew (background).
+     * offset null = the window rests.
+     */
+    public static void beginWindow(float[] offset, float x, float y, float w, float h, boolean whole) {
+        beginWindow(null, offset, x, y, w, h, whole);
+    }
+
+    /** Same for a given draw list (null = the current window's), e.g. the background list of the title screen. */
+    public static void beginWindow(ImDrawList list, float[] offset, float x, float y, float w, float h, boolean whole) {
+        if (STACK.size() > 32) {
+            STACK.clear(); // unbalanced begin/end somewhere: start over instead of growing
+        }
+        if (offset == null || noShift) {
+            STACK.push(REST);
+            return;
+        }
+        try {
+            ImDrawList dl = list != null ? list : ImGui.getWindowDrawList();
+            dl.pushClipRect(x + offset[0], y + offset[1], x + w + offset[0], y + h + offset[1], false);
+            STACK.push(new Object[] {dl, whole ? 0 : dl.getVtxCurrentIdx(), offset});
+        } catch (Throwable t) {
+            noShift = true;
+            STACK.push(REST);
+        }
+    }
+
+    /** Call right before ImGui.end / endChild of a window started with {@link #beginWindow}. */
+    public static void endWindow() {
+        Object[] e = STACK.isEmpty() ? REST : STACK.pop();
+        if (e == REST) {
+            return;
+        }
+        ImDrawList dl = (ImDrawList) e[0];
+        float[] o = (float[]) e[2];
+        try {
+            dl.popClipRect();
+            int start = (Integer) e[1], end = dl.getVtxCurrentIdx();
+            if (end > start) {
+                imgui.internal.ImGui.shadeVertsTransformPos(dl, start, end, 0.0f, 0.0f, 1.0f, 0.0f, o[0], o[1]);
+            }
+        } catch (Throwable t) {
+            noShift = true; // binding without ShadeVertsTransformPos: menus just appear
+        }
+    }
+
+    /** Start of a frame: forgets windows a failed frame left open. */
+    public static void resetFrame() {
+        STACK.clear();
+    }
+
+    /** Offset of the innermost moving window, for child windows inside it. */
+    public static float[] current() {
+        Object[] e = STACK.peek();
+        return e == null || e == REST ? null : (float[]) e[2];
     }
 }

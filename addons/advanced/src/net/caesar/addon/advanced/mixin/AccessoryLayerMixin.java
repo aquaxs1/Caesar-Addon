@@ -1,6 +1,7 @@
 package net.caesar.addon.advanced.mixin;
 
 import net.caesar.addon.advanced.modules.AccessoryLayer;
+import net.caesar.addon.advanced.modules.CaesarCapeLayer;
 import net.caesar.addon.advanced.modules.CapesModule;
 import net.minecraft.class_10055;
 import net.minecraft.class_1007;
@@ -23,6 +24,11 @@ public abstract class AccessoryLayerMixin<T extends class_11890> extends class_9
     @Inject(method = "<init>", at = @At("TAIL"))
     private void caesar$addAccessories(class_5617.class_5618 context, boolean slim, CallbackInfo ci) {
         this.method_4046(new AccessoryLayer(this));
+        try {
+            this.method_4046(new CaesarCapeLayer(this, context.method_32170(), context.method_64071()));
+        } catch (Throwable ignored) {
+            // no cape model in this version: the cape falls back to the vanilla layer
+        }
     }
 
     @Inject(method = "method_62604(Lnet/minecraft/class_11890;Lnet/minecraft/class_10055;F)V", at = @At("TAIL"), require = 0)

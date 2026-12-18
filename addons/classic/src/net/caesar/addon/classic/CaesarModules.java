@@ -57,6 +57,7 @@ import net.caesar.addon.classic.modules.CustomTotemsModule;
 import net.caesar.addon.classic.modules.JellyBlocksModule;
 import net.caesar.addon.classic.modules.WingsCrownModule;
 import net.caesar.addon.classic.modules.CapesModule;
+import net.caesar.addon.classic.modules.FreecamAnim;
 import net.caesar.addon.classic.modules.FreelookAnim;
 import net.caesar.addon.classic.modules.GuiStyleModule;
 import net.caesar.addon.classic.modules.TitleScreenModule;
@@ -131,6 +132,7 @@ final class CaesarModules {
         ModuleRegistry.add(new WingsCrownModule());
         ModuleRegistry.add(new CapesModule());
         FreelookAnim.attach();
+        FreecamAnim.attach();
         SettingsTab.listen();
         BundledCharacters.install();
         ModuleRegistry.add(new GuiStyleModule());

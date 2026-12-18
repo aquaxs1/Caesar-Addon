@@ -7,7 +7,10 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
-/** Menu Animations: moves each category panel along its opening path while the Click GUI opens. */
+/**
+ * Menu Animations: moves each category panel along its opening path while the Click GUI opens, and lets every
+ * settings card (module settings, the Settings page) fly in the same way.
+ */
 @Mixin(ClickGuiRenderer.class)
 public abstract class MenuAnimationMixin {
     private String caesar$panelId;
@@ -25,5 +28,16 @@ public abstract class MenuAnimationMixin {
         } else {
             ImGui.setNextWindowPos(at[0], at[1], 1);
         }
+    }
+
+    @org.spongepowered.asm.mixin.injection.Inject(method = "beginCard(Ljava/lang/String;FFF)[F", at = @At("RETURN"), require = 0)
+    private void caesar$animateCard(String title, float a, float b, float c, org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<float[]> cir) {
+        MenuAnimationModule.beginWindow(MenuAnimationModule.offset("card:" + title, 0), ImGui.getWindowPosX(), ImGui.getWindowPosY(),
+            ImGui.getWindowWidth(), ImGui.getWindowHeight(), true);
+    }
+
+    @org.spongepowered.asm.mixin.injection.Inject(method = "endCard", at = @At("HEAD"), require = 0)
+    private void caesar$animateCardEnd(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        MenuAnimationModule.endWindow();
     }
 }

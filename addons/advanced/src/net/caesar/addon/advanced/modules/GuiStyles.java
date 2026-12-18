@@ -46,6 +46,7 @@ public final class GuiStyles {
             return false;
         }
         lastPanels = System.currentTimeMillis();
+        MenuAnimationModule.resetFrame();
         passive = false;
         lastCard = null;
         draw(renderer, alpha);
@@ -74,9 +75,13 @@ public final class GuiStyles {
         }
     }
 
+    /** Order of the style windows this frame, for the cascade delay of Menu Animations. */
+    private static int winIndex;
+
     private static void draw(Object renderer, float alpha) {
         float sw = ImGui.getIO().getDisplaySizeX(), sh = ImGui.getIO().getDisplaySizeY();
         u = Math.max(0.7f, sh / 720.0f) * GuiStyleModule.size();
+        winIndex = 0;
         if (tab == null) {
             String last = GuiStyleModule.lastTab();
             tab = last.isEmpty() ? firstCategory() : last;
@@ -393,7 +398,9 @@ public final class GuiStyles {
         // body
         if (bodyH > 2) {
             ImGui.setCursorScreenPos(x, y + hh);
-            if (ImGui.beginChild("##fpb_" + id, pw, bodyH, false, ImGuiWindowFlags.NoBackground)) {
+            boolean body = ImGui.beginChild("##fpb_" + id, pw, bodyH, false, ImGuiWindowFlags.NoBackground);
+            MenuAnimationModule.beginWindow(MenuAnimationModule.current(), x, y + hh, pw, bodyH, true);
+            if (body) {
                 ImDrawList cdl = ImGui.getWindowDrawList();
                 float ox = ImGui.getWindowPosX() + pad, oy = ImGui.getCursorScreenPosY() + pad, rw = pw - pad * 2;
                 float ry = oy;
@@ -408,6 +415,7 @@ public final class GuiStyles {
                 ImGui.dummy(1, pad);
                 dimChild();
             }
+            MenuAnimationModule.endWindow();
             ImGui.endChild();
         }
         endWin();
@@ -620,7 +628,9 @@ public final class GuiStyles {
     private static void tiles(Object renderer, String id, float x, float y, float w, float h, int cols) {
         List<ClientModule> mods = current();
         ImGui.setCursorScreenPos(x, y);
-        if (ImGui.beginChild(id, w, Math.max(1, h), false, ImGuiWindowFlags.NoBackground)) {
+        boolean shown = ImGui.beginChild(id, w, Math.max(1, h), false, ImGuiWindowFlags.NoBackground);
+        MenuAnimationModule.beginWindow(MenuAnimationModule.current(), x, y, w, Math.max(1, h), true);
+        if (shown) {
             ImDrawList dl = ImGui.getWindowDrawList();
             boolean desc = GuiStyleModule.descriptions();
             float gap = 10 * u, tw = (w - 8 * u - gap * (cols - 1)) / cols, th = (desc ? 62 : 44) * u;
@@ -647,6 +657,7 @@ public final class GuiStyles {
             ImGui.dummy(1, 8 * u);
             dimChild();
         }
+        MenuAnimationModule.endWindow();
         ImGui.endChild();
     }
 
@@ -704,7 +715,9 @@ public final class GuiStyles {
     private static void rows(Object renderer, String id, float x, float y, float w, float h) {
         List<ClientModule> mods = current();
         ImGui.setCursorScreenPos(x, y);
-        if (ImGui.beginChild(id, w, Math.max(1, h), false, ImGuiWindowFlags.NoBackground)) {
+        boolean shown = ImGui.beginChild(id, w, Math.max(1, h), false, ImGuiWindowFlags.NoBackground);
+        MenuAnimationModule.beginWindow(MenuAnimationModule.current(), x, y, w, Math.max(1, h), true);
+        if (shown) {
             ImDrawList dl = ImGui.getWindowDrawList();
             float rh = 34 * u, ox = ImGui.getWindowPosX() + 2 * u, oy = ImGui.getCursorScreenPosY(), rw = w - 4 * u;
             if (mods.isEmpty()) {
@@ -759,6 +772,7 @@ public final class GuiStyles {
             ImGui.dummy(1, 6 * u);
             dimChild();
         }
+        MenuAnimationModule.endWindow();
         ImGui.endChild();
     }
 
@@ -925,6 +939,8 @@ public final class GuiStyles {
     // ---- widgets ----
 
     private static boolean begin(String id, float x, float y, float w, float h) {
+        // asked every frame, also behind a card, so closing a card does not count as opening the menu again
+        float[] fly = MenuAnimationModule.offset(id, winIndex++);
         if (passive) {
             id = id + "_behind"; // created after the card, so ImGui keeps it below the card
         }
@@ -936,6 +952,7 @@ public final class GuiStyles {
             flags |= ImGuiWindowFlags.NoInputs;
         }
         boolean open = ImGui.begin(id, flags);
+        MenuAnimationModule.beginWindow(open && !passive ? fly : null, x, y, w, h, true);
         try {
             // keep the style windows at the back so the module settings card (and every popup) is always on top,
             // whatever order the client created its windows in
@@ -959,6 +976,7 @@ public final class GuiStyles {
             float x = ImGui.getWindowPosX(), y = ImGui.getWindowPosY();
             ImGui.getWindowDrawList().addRectFilled(x, y, x + ImGui.getWindowWidth(), y + ImGui.getWindowHeight(), 0x70000000, 14 * u);
         }
+        MenuAnimationModule.endWindow();
         ImGui.end();
     }
 

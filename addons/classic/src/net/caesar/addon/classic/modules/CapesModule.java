@@ -36,6 +36,24 @@ public final class CapesModule extends ClientModule {
         return module != null && module.isEnabled();
     }
 
+    /** Cape texture for this render state when it is your own player and Capes is on, else null. */
+    public static class_2960 capeFor(class_10055 state) {
+        CapesModule module = instance;
+        if (module == null || !module.isEnabled() || broken || state == null) {
+            return null;
+        }
+        net.minecraft.class_746 self = class_310.method_1551().field_1724;
+        if (self == null || state.field_53528 != self.method_5628()) {
+            return null;
+        }
+        try {
+            return CapeTexture.asset(Style.of(module.style.get()), module.effects.get()).comp_3627();
+        } catch (Throwable t) {
+            broken = true;
+            return null;
+        }
+    }
+
     public static void apply(class_11890 entity, class_10055 state) {
         CapesModule module = instance;
         if (module == null || !module.isEnabled() || entity != class_310.method_1551().field_1724) {
