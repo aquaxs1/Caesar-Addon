@@ -24,6 +24,9 @@ public final class GuiStyleModule extends ClientModule {
     private final BooleanSetting clientTab = this.addSetting("client-tab", new BooleanSetting("Client Settings Tab", true));
     private final BooleanSetting descriptions = this.addSetting("descriptions", new BooleanSetting("Show Descriptions", true));
     private final BooleanSetting rememberTab = this.addSetting("remember-tab", new BooleanSetting("Remember Last Tab", true));
+    private final BooleanSetting glass = this.addSetting("glass", new BooleanSetting("Glass Look", true));
+    private final NumberSetting glassOpacity = this.addSetting("glass-opacity", new NumberSetting("Glass Opacity", 0.55f, 0.15f, 1.0f).step(0.05f));
+    private final NumberSetting gloss = this.addSetting("gloss", new NumberSetting("Gloss", 0.6f, 0.0f, 1.0f).step(0.05f));
     private final StringListSetting favorites = this.addSetting("favorites", new StringListSetting("Favorites"));
     private final StringListSetting lastTab = this.addSetting("last-tab", new StringListSetting("Last Tab"));
 
@@ -34,6 +37,8 @@ public final class GuiStyleModule extends ClientModule {
         this.clientTab.visibleWhen(() -> !this.style.is(CLASSIC));
         this.descriptions.visibleWhen(() -> !this.style.is(CLASSIC));
         this.rememberTab.visibleWhen(() -> !this.style.is(CLASSIC));
+        this.glassOpacity.visibleWhen(this.glass::get);
+        this.gloss.visibleWhen(this.glass::get);
         this.favorites.visibleWhen(() -> false);
         this.lastTab.visibleWhen(() -> false);
         instance = this;
@@ -65,6 +70,19 @@ public final class GuiStyleModule extends ClientModule {
             case COMPACT, FLOATING -> "Plain";
             default -> "Dots";
         };
+    }
+
+    /** Glass Look: glossy see-through menus (all styles, cards, classic panels). */
+    public static boolean glass() {
+        return instance != null && instance.glass.get();
+    }
+
+    public static float glassOpacity() {
+        return instance == null ? 1.0f : instance.glassOpacity.get();
+    }
+
+    public static float gloss() {
+        return instance == null ? 0.6f : instance.gloss.get();
     }
 
     public static float size() {

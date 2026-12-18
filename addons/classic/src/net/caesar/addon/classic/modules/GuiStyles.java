@@ -166,8 +166,9 @@ public final class GuiStyles {
         ImDrawList dl = ImGui.getWindowDrawList();
         float rail = 58 * u, rnd = 14 * u;
         shadow(x, y, w, h, rnd);
-        dl.addRectFilled(x, y, x + w, y + h, WIN, rnd);
-        dl.addRectFilled(x, y, x + rail, y + h, RAIL, rnd, imgui.flag.ImDrawFlags.RoundCornersLeft);
+        dl.addRectFilled(x, y, x + w, y + h, GlassLook.fill(WIN), rnd);
+        dl.addRectFilled(x, y, x + rail, y + h, GlassLook.fill(RAIL), rnd, imgui.flag.ImDrawFlags.RoundCornersLeft);
+        GlassLook.finish(dl, x, y, x + w, y + h, rnd, 0);
         dl.addLine(x + rail, y, x + rail, y + h, LINE);
         // rail: logo, categories, favourites, client
         laurelMark(dl, x + rail / 2, y + 26 * u);
@@ -203,7 +204,8 @@ public final class GuiStyles {
         // the side bar runs the full height of the screen; only the module list stays clear of the dock
         if (begin("##gs_side", 0, 0, side, sh)) {
             ImDrawList dl = ImGui.getWindowDrawList();
-            dl.addRectFilled(0, 0, side, sh, 0xF60D0A0B, 0);
+            dl.addRectFilled(0, 0, side, sh, GlassLook.fill(0xF60D0A0B), 0);
+            GlassLook.finish(dl, 0, 0, side, sh, 0, imgui.flag.ImDrawFlags.RoundCornersNone);
             dl.addLine(side - 1, 0, side - 1, sh, LINE);
             if (!logo(dl, "caesar_wordmark", 14 * u, 12 * u, side - 28 * u, 40 * u)) {
                 laurelMark(dl, 30 * u, 30 * u);
@@ -259,7 +261,8 @@ public final class GuiStyles {
         if (begin("##gs_bar", bx, by, barW, barH)) {
             ImDrawList dl = ImGui.getWindowDrawList();
             shadow(bx, by, barW, barH, barH / 2);
-            dl.addRectFilled(bx, by, bx + barW, by + barH, WIN, barH / 2);
+            dl.addRectFilled(bx, by, bx + barW, by + barH, GlassLook.fill(WIN), barH / 2);
+            GlassLook.finish(dl, bx, by, bx + barW, by + barH, barH / 2, 0);
             float cx = bx + 8 * u;
             for (int i = 0; i < ids.size(); i++) {
                 float cw = ImGui.calcTextSizeX(labels.get(i)) + pad * 2;
@@ -287,7 +290,8 @@ public final class GuiStyles {
             float h = Math.max(110 * u, listH);
             ImDrawList dl = ImGui.getWindowDrawList();
             shadow(x, y, w, h, 14 * u);
-            dl.addRectFilled(x, y, x + w, y + h, WIN, 14 * u);
+            dl.addRectFilled(x, y, x + w, y + h, GlassLook.fill(WIN), 14 * u);
+            GlassLook.finish(dl, x, y, x + w, y + h, 14 * u, 0);
             title(dl, tabTitle(), x + 18 * u, y + 14 * u);
             dl.addLine(x + 18 * u, y + 52 * u, x + w - 18 * u, y + 52 * u, LINE);
             rows(renderer, "##gs_cbody", x + 8 * u, y + 58 * u, w - 16 * u, h - 64 * u);
@@ -367,7 +371,8 @@ public final class GuiStyles {
         }
         ImDrawList dl = ImGui.getWindowDrawList();
         shadow(x, y, pw, totalH, rnd);
-        dl.addRectFilled(x, y, x + pw, y + totalH, WIN, rnd);
+        dl.addRectFilled(x, y, x + pw, y + totalH, GlassLook.fill(WIN), rnd);
+        GlassLook.finish(dl, x, y, x + pw, y + totalH, rnd, 0);
         int accent = GuiPalette.accent();
         dl.addRectFilled(x, y, x + pw, y + hh, alphaOf(accent, 0.22f), rnd, bodyH > 1 ? imgui.flag.ImDrawFlags.RoundCornersTop : 0);
         dl.addLine(x + 8 * u, y + hh, x + pw - 8 * u, y + hh, alphaOf(accent, 0.35f * open), 1.0f);
@@ -428,7 +433,7 @@ public final class GuiStyles {
         boolean hovered = ImGui.isItemHovered() && !passive;
         float hv = anim("fr" + m.id(), hovered), on = anim("fo" + m.id(), m.isEnabled());
         int accent = GuiPalette.accent();
-        dl.addRectFilled(x, y, x + w, y + h, lerp(CARD, CARD_HOVER, hv), 7 * u);
+        dl.addRectFilled(x, y, x + w, y + h, GlassLook.tile(lerp(CARD, CARD_HOVER, hv), hv), 7 * u);
         if (on > 0.01f) {
             dl.addRectFilled(x, y, x + w, y + h, alphaOf(accent, 0.16f * on), 7 * u);
             dl.addRectFilled(x, y + 5 * u, x + 3 * u, y + h - 5 * u, alphaOf(accent, on), 2 * u);
@@ -480,8 +485,9 @@ public final class GuiStyles {
         ImDrawList dl = ImGui.getWindowDrawList();
         float railW = 78 * u, rnd = 16 * u;
         shadow(x, y, w, h, rnd);
-        dl.addRectFilled(x, y, x + w, y + h, WIN, rnd);
-        dl.addRectFilled(x, y, x + railW, y + h, RAIL, rnd, imgui.flag.ImDrawFlags.RoundCornersLeft);
+        dl.addRectFilled(x, y, x + w, y + h, GlassLook.fill(WIN), rnd);
+        dl.addRectFilled(x, y, x + railW, y + h, GlassLook.fill(RAIL), rnd, imgui.flag.ImDrawFlags.RoundCornersLeft);
+        GlassLook.finish(dl, x, y, x + w, y + h, rnd, 0);
         dl.addLine(x + railW, y, x + railW, y + h, LINE);
         laurelMark(dl, x + railW / 2, y + 28 * u);
         List<String> ids = new ArrayList<>();
@@ -566,8 +572,9 @@ public final class GuiStyles {
         ImDrawList dl = ImGui.getWindowDrawList();
         float nav = 210 * u, rnd = 16 * u;
         shadow(x, y, w, h, rnd);
-        dl.addRectFilled(x, y, x + w, y + h, WIN, rnd);
-        dl.addRectFilled(x, y, x + nav, y + h, RAIL, rnd, imgui.flag.ImDrawFlags.RoundCornersLeft);
+        dl.addRectFilled(x, y, x + w, y + h, GlassLook.fill(WIN), rnd);
+        dl.addRectFilled(x, y, x + nav, y + h, GlassLook.fill(RAIL), rnd, imgui.flag.ImDrawFlags.RoundCornersLeft);
+        GlassLook.finish(dl, x, y, x + w, y + h, rnd, 0);
         dl.addLine(x + nav, y, x + nav, y + h, LINE);
         if (!logo(dl, "caesar_wordmark", x + 16 * u, y + 14 * u, nav - 32 * u, 36 * u)) {
             text(dl, ImGuiManager.getInstance().titleFont(), x + 18 * u, y + 20 * u, TEXT, "CAESAR");
@@ -669,7 +676,10 @@ public final class GuiStyles {
         boolean right = hovered && ImGui.isItemClicked(1);
         float hv = anim("t" + m.id(), hovered), on = anim("o" + m.id(), m.isEnabled());
         float r = 10 * u;
-        dl.addRectFilled(x, y, x + w, y + h, lerp(CARD, CARD_HOVER, hv), r);
+        dl.addRectFilled(x, y, x + w, y + h, GlassLook.tile(lerp(CARD, CARD_HOVER, hv), hv), r);
+        if (GlassLook.on()) {
+            dl.addRect(x, y, x + w, y + h, 0x1CFFFFFF, r, 0, 1.0f);
+        }
         if (on > 0.01f) {
             dl.addRect(x, y, x + w, y + h, alphaOf(GuiPalette.accent(), on), r, 0, 1.5f * u);
         }

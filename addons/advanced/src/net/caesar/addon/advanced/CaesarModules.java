@@ -58,6 +58,8 @@ import net.caesar.addon.advanced.modules.JellyBlocksModule;
 import net.caesar.addon.advanced.modules.WingsCrownModule;
 import net.caesar.addon.advanced.modules.CapesModule;
 import net.caesar.addon.advanced.modules.FreecamAnim;
+import net.caesar.addon.advanced.modules.LarpBaseModule;
+import net.caesar.addon.advanced.modules.LiquidGlassModule;
 import net.caesar.addon.advanced.modules.FreelookAnim;
 import net.caesar.addon.advanced.modules.GuiStyleModule;
 import net.caesar.addon.advanced.modules.TitleScreenModule;
@@ -131,6 +133,8 @@ final class CaesarModules {
         ModuleRegistry.add(new JellyBlocksModule());
         ModuleRegistry.add(new WingsCrownModule());
         ModuleRegistry.add(new CapesModule());
+        ModuleRegistry.add(new LarpBaseModule());
+        ModuleRegistry.add(new LiquidGlassModule());
         FreelookAnim.attach();
         FreecamAnim.attach();
         SettingsTab.listen();
