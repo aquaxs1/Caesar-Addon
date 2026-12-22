@@ -16,6 +16,9 @@
 - Smooth Sober, Transparent Clarity and Spin Wheel draw every kind of setting in their own look: Atmosphere settings of Custom Sky, colours (own colour picker), keys, texts, lists, Copy/Paste Config; the item, enchantment, block and colour windows are dressed to match (SoftRows, SoftSkin, SoftEditorMixin). Right click resets a setting to its default
 - Scrolling an open selection list no longer scrolls the settings behind it
 - Custom Sky stands for Atmosphere in the HUD list and in toggle messages, so it does not show up twice
+- Base Finder: two new signs. "Shafts & Tunnels" finds straight shafts (1x1 or 1x2, 12 deep or more) and straight 1x2 tunnels below Y 60; they back up other signs and do not raise an alert alone, and chunks you dig in yourself are left out. "Redstone Below Y 0" counts pistons, observers, hoppers, dust and the like (DugTerrain)
+- Base Outline: redstone below Y 0 counts as part of a base ("Redstone Below Y 0"), new option "Only Below Y 0"
+- RTP Base Hunt: "Dig Down When Empty" (off by default) digs straight down to "Dig To Y" when a spot shows nothing, checks the chunks down there and then goes on with the next RTP. Stops before visible lava, water and caves, at unbreakable blocks and without a good pickaxe (DigDown)
 - Build: `tools/anubis-1.0/build-2.2.4.sh`. Tested in game (1.21.11, Xvfb): the three menu styles, menu animation frames of Settings, Config and Friends, all 17 skies, both title styles, wings, crowns, capes, emotes and sword skins. Not tested here: sounds, Sodium, Anubis with the addon jars
 
 ## Caesar Addon 2.2.3 / Caesar Client 2.2.3 (+ Mobile)

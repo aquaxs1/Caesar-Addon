@@ -115,6 +115,8 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
     private final BooleanSetting storage = this.addSetting("storage", new BooleanSetting("Storage & Utility", true));
     private final BooleanSetting built = this.addSetting("built", new BooleanSetting("Built Blocks", true));
     private final BooleanSetting rotatedDeepslate = this.addSetting("rotated-deepslate", new BooleanSetting("Rotated Deepslate", true));
+    private final BooleanSetting dug = this.addSetting("dug", new BooleanSetting("Shafts & Tunnels", true));
+    private final BooleanSetting machines = this.addSetting("machines", new BooleanSetting("Redstone Below Y 0", true));
     private final BooleanSetting growth = this.addSetting("growth", new BooleanSetting("Growth Signs", true));
     private final NumberSetting growthSensitivity = this.addSetting("growth-sensitivity", new NumberSetting("Growth Sensitivity", 6.0f, 1.0f, 20.0f).step(1.0f));
     private final NumberSetting simDistance = this.addSetting("sim-distance", new NumberSetting("Simulation Distance", 5.0f, 2.0f, 16.0f).step(1.0f));
@@ -180,6 +182,15 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
     private final it.unimi.dsi.fastutil.longs.Long2FloatOpenHashMap heard = new it.unimi.dsi.fastutil.longs.Long2FloatOpenHashMap();
     private final Long2ObjectOpenHashMap<double[]> heardAt = new Long2ObjectOpenHashMap<>();
     private final Long2ObjectOpenHashMap<String> heardWhat = new Long2ObjectOpenHashMap<>();
+    /** Shafts and tunnels per chunk with the tick they were looked for; dropped when a block in the chunk changes. */
+    private final Long2ObjectOpenHashMap<Dug> dugAt = new Long2ObjectOpenHashMap<>();
+    private static final int DUG_TICKS = 20 * 15;
+    /** How many blocks we dug ourselves per chunk; our own shaft is no sign of a base. */
+    private final it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap ownDug = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
+
+    private record Dug(int tick, DugTerrain.Result result) {
+    }
+
     private SusChunkFinderModule engine;
     private TickEvent lastTick;
     private class_638 trackedLevel;
@@ -272,6 +283,8 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
         this.spawnerState.clear();
         this.structureChunks.clear();
         this.live.clear();
+        this.dugAt.clear();
+        this.ownDug.clear();
         this.grownSince.clear();
         this.heard.clear();
         this.announcedKeys.clear();
@@ -285,6 +298,7 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
 
     private void rescan() {
         this.scannedAt.clear();
+        this.dugAt.clear();
         this.queued.clear();
         this.queue.clear();
         this.blockWeights.clear();
@@ -370,6 +384,7 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
                 this.shown.remove(key);
             }
         }
+        this.dugAt.keySet().removeIf((long k) -> Math.max(Math.abs(class_1923.method_8325(k) - pcx), Math.abs(class_1923.method_8332(k) - pcz)) > keep);
         this.flagged.long2ObjectEntrySet().removeIf(e -> Math.max(Math.abs(e.getValue().cx - pcx), Math.abs(e.getValue().cz - pcz)) > keep && !this.keptFar(mc, e.getValue()));
         if (!this.seedSent.isEmpty()) {
             var sent = this.seedSent.iterator();
@@ -419,6 +434,14 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
         if (event.pos == null || event.oldState == event.newState || event.newState == null || event.oldState == null) {
             return;
         }
+        if (event.oldState.method_26215() != event.newState.method_26215()) {
+            long dugKey = class_1923.method_8331(event.pos.method_10263() >> 4, event.pos.method_10260() >> 4);
+            this.dugAt.remove(dugKey);
+            class_1297 me = class_310.method_1551().field_1724;
+            if (me != null && event.newState.method_26215() && me.method_5649(event.pos.method_10263() + 0.5, event.pos.method_10264() + 0.5, event.pos.method_10260() + 0.5) < 49.0) {
+                this.ownDug.addTo(dugKey, 1);
+            }
+        }
         if (this.engine != null) {
             try {
                 this.engine.onBlockUpdate(event);
@@ -453,8 +476,11 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
         if (this.spawners.get() || this.storage.get()) {
             this.scanBlockEntities(mc, chunk, find, limitY);
         }
-        if (this.built.get() || this.rotatedDeepslate.get()) {
+        if (this.built.get() || this.rotatedDeepslate.get() || this.machines.get() && this.overworld) {
             this.scanBlocks(chunk, find, limitY);
+        }
+        if (this.dug.get() && this.overworld) {
+            this.addDug(chunk, find, key, limitY);
         }
         if (this.entities.get()) {
             this.scanEntities(level, cx, cz, find, limitY);
@@ -1154,6 +1180,31 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
         return false;
     }
 
+    /**
+     * Straight shafts and tunnels. Players dig these on the way to somewhere, so they back up other signs and stay
+     * below the default alert score on their own.
+     */
+    private void addDug(class_2818 chunk, Find find, long key, int limitY) {
+        Dug d = this.dugAt.get(key);
+        if (d == null || this.ticks - d.tick() >= DUG_TICKS) {
+            d = new Dug(this.ticks, DugTerrain.scan(chunk, limitY));
+            this.dugAt.put(key, d);
+        }
+        DugTerrain.Result r = d.result();
+        if (this.ownDug.get(key) >= 6) {
+            return;
+        }
+        if (r.shafts > 0) {
+            find.add(Math.min(6.0f, 3.0f + r.shafts), r.shafts == 1 ? "straight shaft (" + r.shaftDepth + " deep)" : r.shafts + " straight shafts");
+        }
+        if (r.tunnels > 0) {
+            find.add(Math.min(5.0f, 2.0f + r.tunnels), r.tunnels == 1 ? "straight tunnel" : r.tunnels + " straight tunnels");
+        }
+        if (r.any()) {
+            find.mark(r.x, r.y, r.z);
+        }
+    }
+
     private void scanBlocks(class_2818 chunk, Find find, int limitY) {
         class_2826[] sections = chunk.method_12006();
         int minY = chunk.method_31607();
@@ -1161,14 +1212,16 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
         boolean storage = builtOn && this.storage.get();
         boolean rotated = this.rotatedDeepslate.get();
         float builtScore = 0.0f;
-        int count = 0, turned = 0;
+        boolean tech = this.machines.get() && this.overworld;
+        int count = 0, turned = 0, wired = 0;
         for (int i = 0; i < sections.length; i++) {
             class_2826 section = sections[i];
             int baseY = minY + i * 16;
             if (section == null || section.method_38292() || baseY >= limitY) {
                 continue;
             }
-            if (!section.method_19523(s -> builtOn && this.weight(s) > 0.0f || storage && s.method_31709() || rotated && rotatedDeepslate(s))) {
+            boolean techHere = tech && baseY < 0;
+            if (!section.method_19523(s -> builtOn && this.weight(s) > 0.0f || storage && s.method_31709() || rotated && rotatedDeepslate(s) || techHere && DugTerrain.machine(s))) {
                 continue;
             }
             for (int y = 0; y < 16; y++) {
@@ -1180,6 +1233,9 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
                         class_2680 st = section.method_12254(x, y, z);
                         if (storage && st.method_31709()) {
                             this.bareStorage(chunk, find, st, (chunk.method_12004().field_9181 << 4) + x, baseY + y, (chunk.method_12004().field_9180 << 4) + z);
+                        }
+                        if (techHere && baseY + y < 0 && DugTerrain.machine(st) && wired++ < 64) {
+                            find.mark((chunk.method_12004().field_9181 << 4) + x, baseY + y, (chunk.method_12004().field_9180 << 4) + z);
                         }
                         if (rotated && rotatedDeepslate(st)) {
                             if (turned++ < 64) {
@@ -1210,6 +1266,10 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
                 System.out.println("[base-finder] chunk " + find.cx + "," + find.cz + " built " + find.debug);
             }
             find.add(Math.min(10.0f, builtScore), count + " built blocks");
+        }
+        if (wired >= 4) {
+            // a farm or a sorter: single pieces come with mineshafts and ancient cities
+            find.add(Math.min(12.0f, 3.0f + wired * 0.5f), wired + " redstone parts below Y 0");
         }
         if (turned > 0) {
             find.add(Math.min(8.0f, 2.0f + turned * 0.5f), turned + " rotated deepslate");

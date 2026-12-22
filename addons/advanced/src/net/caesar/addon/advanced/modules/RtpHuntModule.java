@@ -78,6 +78,8 @@ public final class RtpHuntModule extends ClientModule {
     private final NumberSetting delay = this.addSetting("delay", new NumberSetting("RTP Delay (s)", 6.0f, 3.0f, 120.0f).step(0.5f));
     private final NumberSetting timeout = this.addSetting("timeout", new NumberSetting("RTP Timeout (s)", 15.0f, 3.0f, 60.0f).step(1.0f));
     private final NumberSetting maxRtps = this.addSetting("max-rtps", new NumberSetting("Max RTPs (0 = unlimited)", 0.0f, 0.0f, 1000.0f).step(1.0f));
+    private final BooleanSetting dig = this.addSetting("dig-down", new BooleanSetting("Dig Down When Empty", false));
+    private final NumberSetting digY = this.addSetting("dig-y", new NumberSetting("Dig To Y", -10.0f, -55.0f, 40.0f).step(1.0f));
     private final BooleanSetting keepGoing = this.addSetting("keep-going", new BooleanSetting("Keep Going After A Find", false));
     private final BooleanSetting sound = this.addSetting("sound", new BooleanSetting("Sound", true));
     private final NumberSetting hearts = this.addSetting("leave-hearts", new NumberSetting("Leave Below Hearts (0 = off)", 4.0f, 0.0f, 10.0f).step(0.5f));
@@ -98,6 +100,9 @@ public final class RtpHuntModule extends ClientModule {
     private boolean lastTryLanded, sending, quiet, menuClicked;
     private long commandSentAt = Long.MIN_VALUE, scanEndedAt, offlineSince, menuSeenAt, lastMenuClickAt, lastBarAt, nextHitCheck;
     private volatile long userActionAt = Long.MIN_VALUE;
+    /** The dig at this spot, and until when the ground around its end is checked. */
+    private DigDown digging;
+    private long digScanUntil;
     private int menuId = -1, ignoredMenuId = -1, menuClicks, found;
     private String lastBar = "";
 
@@ -108,6 +113,7 @@ public final class RtpHuntModule extends ClientModule {
         this.custom.visibleWhen(() -> this.region.is("Custom"));
         this.playerRange.visibleWhen(() -> !this.players.is("Ignore"));
         this.ping.visibleWhen(() -> Webhook.valid(this.url.get()));
+        this.digY.visibleWhen(this.dig::get);
         this.addSetting("test", new ActionSetting("Send Test", () -> Webhook.post(this.url.get(), "RTP Base Hunt",
             "RTP Base Hunt is connected. Finds will appear here.", 0xC8404A, false, msg -> ModuleChat.send(this, msg))));
     }
@@ -157,6 +163,8 @@ public final class RtpHuntModule extends ClientModule {
         this.startChunkZ = (int) Math.floor(me.method_23321()) >> 4;
         this.offlineSince = 0L;
         this.lastTryLanded = false;
+        this.digging = null;
+        this.digScanUntil = 0L;
         this.found = 0;
         this.lastBar = "";
         this.nextHitCheck = 0L;
@@ -183,6 +191,7 @@ public final class RtpHuntModule extends ClientModule {
         boolean was = this.loop.running();
         int rtps = this.loop.landings();
         this.loop.stop();
+        this.endDig();
         class_746 me = class_310.method_1551().field_1724;
         if (me != null) {
             this.closeMenu(me);
@@ -267,6 +276,14 @@ public final class RtpHuntModule extends ClientModule {
         }
         AutoRtpLoop.Config config = this.config();
         boolean levelChanged = mc.field_1687 != this.level;
+        if (this.digging != null && !levelChanged) {
+            double dx = me.method_23317() - this.ax, dz = me.method_23321() - this.az;
+            if (dx * dx + dz * dz < 9.0) {
+                this.ay = me.method_23318(); // going down is not a teleport
+            } else {
+                this.endDig();
+            }
+        }
         if (levelChanged) {
             this.level = mc.field_1687;
         }
@@ -311,6 +328,17 @@ public final class RtpHuntModule extends ClientModule {
         if (pause != null) {
             this.loop.holdUntil(now + 1000L);
         }
+        if (this.digging != null) {
+            this.loop.holdUntil(now + 1000L);
+            if (pause == null) {
+                this.digTick(mc, me, now);
+            } else {
+                this.digging.stop(mc);
+            }
+        } else if (now < this.digScanUntil) {
+            this.loop.holdUntil(now + 250L);
+            this.scanEndedAt = now;
+        }
         int busy = finder.waiting();
         boolean waitingForFinder = this.loop.phase() == AutoRtpLoop.Phase.WAITING && this.lastTryLanded && busy > 0
             && now - this.scanEndedAt < millis(this.finderWait);
@@ -326,6 +354,10 @@ public final class RtpHuntModule extends ClientModule {
             case SCAN_CLEAR -> {
                 this.lastTryLanded = true;
                 this.scanEndedAt = now;
+                if (this.dig.get() && this.loop.landings() > 0 && "Overworld".equals(dimension()) && me.method_23318() > this.digY.get() + 1.0f) {
+                    this.digging = new DigDown(this.digY.getInt(), now);
+                    this.loop.holdUntil(now + 1000L);
+                }
             }
             case LIMIT -> {
                 this.stop(ModuleChat.body().text("Max RTPs reached (").value(config.maxRtps()).text(")" + (this.found == 0 ? ", no base found" : "") + ". RTP Base Hunt stopped."),
@@ -342,6 +374,28 @@ public final class RtpHuntModule extends ClientModule {
             }
         }
         this.progress(now, pause, waitingForFinder ? busy : 0, config);
+    }
+
+    private void digTick(class_310 mc, class_746 me, long now) {
+        switch (this.digging.tick(mc, me, now)) {
+            case DONE -> {
+                this.endDig();
+                this.digScanUntil = now + millis(this.scanTime);
+            }
+            case FAILED -> {
+                ModuleChat.send(this, ModuleChat.body().text("Stopped digging at Y ").value((int) Math.floor(me.method_23318())).text(": " + this.digging.problem() + "."));
+                this.endDig();
+            }
+            default -> {
+            }
+        }
+    }
+
+    private void endDig() {
+        if (this.digging != null) {
+            this.digging.stop(class_310.method_1551());
+            this.digging = null;
+        }
     }
 
     private void send(class_746 me, class_634 net, long now) {
@@ -756,6 +810,10 @@ public final class RtpHuntModule extends ClientModule {
         String text;
         if (pause != null) {
             text = label + " - paused, " + pause;
+        } else if (this.digging != null) {
+            text = label + " - nothing up here, digging to Y " + this.digY.getInt();
+        } else if (now < this.digScanUntil) {
+            text = label + " - checking underground, " + seconds(this.digScanUntil - now);
         } else {
             long next = this.loop.nextSendIn(now);
             text = switch (this.loop.phase()) {

@@ -48,6 +48,8 @@ public final class BaseOutlineModule extends ClientModule {
     private final NumberSetting minKinds = this.addSetting("min-kinds", new NumberSetting("Min Kinds", 2.0f, 1.0f, 6.0f).step(1.0f));
     private final NumberSetting link = this.addSetting("link", new NumberSetting("Link Distance", 6.0f, 2.0f, 16.0f).step(1.0f));
     private final BooleanSetting skipStructures = this.addSetting("skip-structures", new BooleanSetting("Skip Villages & Structures", true));
+    private final BooleanSetting machines = this.addSetting("redstone", new BooleanSetting("Redstone Below Y 0", true));
+    private final BooleanSetting onlyDeep = this.addSetting("only-deep", new BooleanSetting("Only Below Y 0", false));
     private final ColorSetting color = this.addSetting("color", new ColorSetting("Color", 0xFFF0CB78));
     private final BooleanSetting labels = this.addSetting("labels", new BooleanSetting("Labels", true));
     private final NumberSetting scale = this.addSetting("scale", new NumberSetting("Label Scale", 1.0f, 0.5f, 2.0f).step(0.05f));
@@ -198,10 +200,13 @@ public final class BaseOutlineModule extends ClientModule {
                 continue;
             }
             String kind = kind(id);
-            if (kind != null) {
+            if (kind != null && (!this.onlyDeep.get() || be.method_11016().method_10264() < 0)) {
                 found.add(be.method_11016().method_10063());
                 what.add(kind);
             }
+        }
+        if (this.machines.get() && LevelUtil.isOverworld(level)) {
+            addMachines(chunk, found, what);
         }
         long[] before = this.points.get(key);
         if (structure) {
@@ -222,6 +227,25 @@ public final class BaseOutlineModule extends ClientModule {
             this.points.put(key, now);
             this.kinds.put(key, what.toArray(new String[0]));
             this.dirty = true;
+        }
+    }
+
+    /** Pistons, observers, dust and the like below Y 0; hoppers and droppers already count with their block entity. */
+    private static void addMachines(class_2818 chunk, LongArrayList found, List<String> what) {
+        net.minecraft.class_2826[] sections = chunk.method_12006();
+        int minY = chunk.method_31607(), x0 = chunk.method_12004().field_9181 << 4, z0 = chunk.method_12004().field_9180 << 4, n = 0;
+        for (int i = 0; i < sections.length && minY + i * 16 < 0; i++) {
+            net.minecraft.class_2826 section = sections[i];
+            if (section == null || section.method_38292() || !section.method_19523(s -> !s.method_31709() && DugTerrain.machine(s))) {
+                continue;
+            }
+            for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                net.minecraft.class_2680 st = section.method_12254(x, y, z);
+                if (!st.method_31709() && DugTerrain.machine(st) && n++ < 200) {
+                    found.add(new class_2338(x0 + x, minY + i * 16 + y, z0 + z).method_10063());
+                    what.add("redstone");
+                }
+            }
         }
     }
 
