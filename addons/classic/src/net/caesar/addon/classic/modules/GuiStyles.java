@@ -824,8 +824,8 @@ public final class GuiStyles {
         ImGui.pushID("inline_" + m.id());
         ImGui.setCursorPos(lx, y - wy - 2 * u);
         boolean any = false;
-        for (net.anubis.client.module.setting.Setting s : m.settings()) {
-            if (!s.isVisible() || m.isAction() && s == m.showInHud()) {
+        for (net.anubis.client.module.setting.Setting s : SettingOrder.own(m.settings())) {
+            if (!s.isVisible()) {
                 continue;
             }
             if (!any) {
@@ -847,6 +847,7 @@ public final class GuiStyles {
             g.sectionLabel("Config", lx);
             g.configActions(m, lx, lw);
         }
+        SettingOrder.draw(g, m, lx, lw);
         float end = ImGui.getCursorPosY() + wy + 10 * u;
         ImGui.popID();
         float h = Math.max(30 * u, end - y);

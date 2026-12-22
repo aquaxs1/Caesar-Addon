@@ -4,6 +4,7 @@ import net.anubis.client.gui.ClickGuiRenderer;
 import net.anubis.client.module.ClientModule;
 import imgui.ImDrawList;
 import net.caesar.addon.advanced.modules.GuiStyles;
+import net.caesar.addon.advanced.modules.SettingOrder;
 import net.caesar.addon.advanced.modules.SettingsTab;
 import org.spongepowered.asm.mixin.injection.Coerce;
 import org.spongepowered.asm.mixin.Mixin;
@@ -48,6 +49,36 @@ public abstract class GuiStyleMixin {
         if (GuiStyles.replacesDock()) {
             ci.cancel();
         }
+    }
+
+    /** "Show in HUD" and "Toggle Message" come last in the module card. */
+    @org.spongepowered.asm.mixin.injection.Redirect(method = "renderModuleCard(Lnet/anubis/client/module/ClientModule;FFFZZ)V",
+        at = @At(value = "INVOKE", target = "Lnet/anubis/client/module/ClientModule;settings()Ljava/util/List;"), require = 0)
+    private java.util.List<net.anubis.client.module.setting.Setting> caesar$cardOrder(ClientModule module) {
+        return SettingOrder.card(module.settings());
+    }
+
+    @Inject(method = "renderModuleCard(Lnet/anubis/client/module/ClientModule;FFFZZ)V",
+        at = @At(value = "INVOKE", target = "Lnet/anubis/client/gui/ClickGuiRenderer;applySmoothScroll(Ljava/lang/String;F)V"), require = 0)
+    private void caesar$cardFooter(ClientModule module, float delta, float alpha, float view, boolean preview, boolean back, CallbackInfo ci) {
+        SettingOrder.cardFooter(this, module);
+    }
+
+    /** The client's colour windows in the look of the soft menu styles. */
+    @Inject(method = {"renderColorPickerWindow", "renderItemColorPaletteWindow"}, at = @At("HEAD"), require = 0)
+    private void caesar$dressColors(CallbackInfo ci) {
+        net.caesar.addon.advanced.modules.SoftSkin.dress();
+    }
+
+    @Inject(method = {"renderColorPickerWindow", "renderItemColorPaletteWindow"}, at = @At("RETURN"), require = 0)
+    private void caesar$undressColors(CallbackInfo ci) {
+        net.caesar.addon.advanced.modules.SoftSkin.undress();
+    }
+
+    /** Same order where a tab lists the settings of a module (HUD, Settings). */
+    @ModifyVariable(method = "settingRows", at = @At("HEAD"), argsOnly = true, require = 0)
+    private net.anubis.client.module.setting.Setting[] caesar$rowOrder(net.anubis.client.module.setting.Setting[] rows) {
+        return SettingOrder.last(java.util.Arrays.asList(rows)).toArray(new net.anubis.client.module.setting.Setting[0]);
     }
 
     /** Icons for the tabs the build adds to the dock (a gear for Settings, a globe for Browser). */

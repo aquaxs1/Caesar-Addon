@@ -8,14 +8,19 @@ import java.util.List;
 import net.anubis.client.module.ClientModule;
 import net.anubis.client.module.setting.ActionSetting;
 import net.anubis.client.module.setting.BooleanSetting;
+import net.anubis.client.module.setting.ColorSetting;
+import net.anubis.client.module.setting.ItemColorListSetting;
+import net.anubis.client.module.setting.KeySetting;
 import net.anubis.client.module.setting.ModeSetting;
 import net.anubis.client.module.setting.NumberSetting;
 import net.anubis.client.module.setting.Setting;
+import net.anubis.client.module.setting.StringListSetting;
+import net.anubis.client.module.setting.StringSetting;
 
 /**
  * The settings of a module as soft rows (switches, thin sliders with a round knob, pills), after the settings pane of
- * SoberClient by Violet (GPL-3.0). Colours, text, lists and keys keep the client's own rows. Everything is placed
- * inside the current child window; z is the size of one unit in pixels.
+ * SoberClient by Violet (GPL-3.0). Lists of items, enchantments and blocks are the client's, drawn in the same look by
+ * SoftSkin. Everything is placed inside the current child window; z is the size of one unit in pixels.
  */
 final class SoftRows {
     private static final int LABEL = 0xFFFFFFFF, MUTED = 0x99EBEBF5, SOFT = 0x1FFFFFFF, SOFT_HOVER = 0x34FFFFFF, EDGE = 0x24FFFFFF;
@@ -26,44 +31,317 @@ final class SoftRows {
     /** Draws all rows from local (x, y) with width w and returns the local y below them. */
     static float draw(Object renderer, ClientModule m, float x, float y, float w, float z, float a, boolean input) {
         GuiCalls g = new GuiCalls(renderer);
+        SoftUi.unit = z;
         ImGui.pushID("soft_" + m.id());
-        boolean any = false;
-        for (Setting s : m.settings()) {
-            if (!s.isVisible() || m.isAction() && s == m.showInHud()) {
+        float top = y;
+        y = rows(renderer, g, m, SettingOrder.own(m.settings()), x, y, w, z, a, input);
+        List<Setting> footer = SettingOrder.footer(m);
+        if (y == top && footer.isEmpty()) {
+            text("This module has no settings.", false, x, y + 13 * z, 6.6f * z, MUTED, a);
+            y += 22 * z;
+        }
+        y = key(g, m, x, y, w, z, a, input);
+        if (m.inConfigs()) {
+            y = config(g, m, x, y, w, z, a, input);
+        }
+        y = rows(renderer, g, m, footer, x, y, w, z, a, input);
+        ImGui.popID();
+        return y;
+    }
+
+    private static float rows(Object renderer, GuiCalls g, ClientModule m, List<Setting> list, float x, float y, float w, float z, float a, boolean input) {
+        for (Setting s : list) {
+            if (!s.isVisible()) {
                 continue;
             }
-            any = true;
             ImGui.pushID(s.id());
+            float top = y;
+            boolean own = true;
             if (s instanceof BooleanSetting b) {
                 y = bool(b, x, y, w, z, a, input);
             } else if (s instanceof NumberSetting n) {
                 y = number(n, x, y, w, z, a, input);
             } else if (s instanceof ModeSetting mode) {
                 y = mode(mode, x, y, w, z, a, input);
-                ImGui.setCursorPos(x, y);
-                SettingPreviews.after(renderer, m, s, x, w);
-                y = Math.max(y, ImGui.getCursorPosY());
+                own = false; // a right click steps back here
+                if (m instanceof CustomSkyModule sky && s == sky.skyType()) {
+                    ImGui.pushID("atmosphere");
+                    y = rows(renderer, g, CustomSkyModule.atmosphereModule(), sky.atmosphereSettings(), x, y, w, z, a, input);
+                    ImGui.popID();
+                } else {
+                    ImGui.setCursorPos(x, y);
+                    SettingPreviews.after(renderer, m, s, x, w);
+                    y = Math.max(y, ImGui.getCursorPosY());
+                }
             } else if (s instanceof ActionSetting act) {
                 y = action(act, x, y, w, z, a, input);
+                own = false;
+            } else if (s instanceof ColorSetting c) {
+                y = color(c, x, y, w, z, a, input);
+            } else if (s instanceof KeySetting k) {
+                y = keySetting(g, m, k, x, y, w, z, a, input);
+            } else if (s instanceof StringSetting t && t.presets().isEmpty() && !t.isItemPicker() && t.enchantItem() == null) {
+                text(SoftUi.fit(t.name(), false, 7.0f * z, w), false, x, y + 12 * z, 7.0f * z, LABEL, a);
+                if (SoftUi.input("##str", t.getImString(), t.hint(), x, y + 17 * z, w, 18 * z, z, a, input)) {
+                    t.notifyChanged();
+                }
+                y += 40 * z;
+            } else if (s instanceof StringListSetting l && !l.isItemPicker()) {
+                y = strings(l, x, y, w, z, a, input);
+            } else if (s instanceof ItemColorListSetting l) {
+                long on = l.entries().stream().filter(e -> e.enabled().get()).count();
+                text(SoftUi.fit(l.name(), false, 7.0f * z, w - 70 * z), false, x, y + 13.6f * z, 7.0f * z, LABEL, a);
+                String edit = "Edit (" + on + ")";
+                float pw = SoftUi.width(edit, true, 6.6f * z) + 18 * z;
+                if (pill("##edit", edit, x + w - pw, y + 2.5f * z, pw, z, a, false, input)) {
+                    SoftUi.click();
+                    g.editItemColors(l);
+                }
+                y += 22 * z;
             } else {
-                ImGui.setCursorPos(x, y);
-                g.renderSetting(m, s, x, w);
-                y = Math.max(y, ImGui.getCursorPosY());
+                // items, enchantments and blocks: the client's lists in the soft look (SoftEditorMixin)
+                y = SoftSkin.row(g, m, s, x, y, w, z, a);
+                own = false;
+            }
+            if (own) {
+                reset(s, x, top, w, y - top, z, input);
             }
             ImGui.popID();
         }
-        if (!any) {
-            text("This module has no settings.", false, x, y + 13 * z, 6.6f * z, MUTED, a);
-            y += 22 * z;
+        return y;
+    }
+
+    /** Right click on a row: back to the default value. */
+    private static void reset(Setting s, float x, float y, float w, float h, float z, boolean input) {
+        if (input && ImGui.isMouseClicked(1) && ImGui.isWindowHovered() && ImGui.isMouseHoveringRect(sx(x) - 4 * z, sy(y), sx(x + w) + 4 * z, sy(y + h)) && !s.isDefault()) {
+            ImGui.openPopup("##reset");
         }
-        y = key(g, m, x, y, w, z, a, input);
-        if (m.inConfigs()) {
+        if (!ImGui.isPopupOpen("##reset")) {
+            return;
+        }
+        float pw = SoftUi.width("Reset to default", false, 6.6f * z) + 24 * z;
+        ImGui.setNextWindowSize(pw, 24 * z);
+        if (beginPopup("##reset", z)) {
+            if (entry("Reset to default", false, z)) {
+                s.resetToDefault();
+                SoftUi.select();
+                ImGui.closeCurrentPopup();
+            }
+            ImGui.endPopup();
+        }
+        endPopupStyle();
+    }
+
+    private static boolean beginPopup(String id, float z) {
+        ImGui.pushStyleVar(ImGuiStyleVar.WindowPadding, 4 * z, 4 * z);
+        ImGui.pushStyleVar(ImGuiStyleVar.PopupRounding, 8 * z);
+        ImGui.pushStyleVar(ImGuiStyleVar.ItemSpacing, 0, 0);
+        ImGui.pushStyleVar(ImGuiStyleVar.ScrollbarSize, 3 * z);
+        ImGui.pushStyleColor(ImGuiCol.PopupBg, 0xF21C1816);
+        ImGui.pushStyleColor(ImGuiCol.Border, 0x30FFFFFF);
+        return ImGui.beginPopup(id, "##modes".equals(id) ? 0 : imgui.flag.ImGuiWindowFlags.NoScrollbar | imgui.flag.ImGuiWindowFlags.NoScrollWithMouse);
+    }
+
+    private static void endPopupStyle() {
+        ImGui.popStyleColor(2);
+        ImGui.popStyleVar(4);
+    }
+
+    private static boolean entry(String s, boolean sel, float z) {
+        float ih = 16 * z, ix = ImGui.getCursorScreenPosX(), iy = ImGui.getCursorScreenPosY(), iw = ImGui.getContentRegionAvailX();
+        boolean hit = ImGui.invisibleButton("##" + s, Math.max(1, iw), ih);
+        ImDrawList dl = ImGui.getWindowDrawList();
+        SoftUi.rect(dl, ix, iy, iw, ih - z, 5 * z, sel ? SoftUi.fade(SoftUi.accent(), 0.8f) : ImGui.isItemHovered() ? 0x24FFFFFF : 0);
+        SoftUi.text(dl, SoftUi.fit(s, sel, 6.6f * z, iw - 10 * z), sel, ix + 6 * z, iy + 10.4f * z, 6.6f * z, 0xFFFFFFFF);
+        return hit;
+    }
+
+    /** Copy Config, Paste Config and the short answer below them. */
+    private static float config(GuiCalls g, ClientModule m, float x, float y, float w, float z, float a, boolean input) {
+        if (!g.hasConfigCodes()) {
             ImGui.setCursorPos(x, y);
             g.configActions(m, x, w);
-            y = ImGui.getCursorPosY();
+            return ImGui.getCursorPosY();
         }
-        ImGui.popID();
-        return y;
+        float bw = (w - 6 * z) / 2;
+        if (pill("##copy", "Copy Config", x, y + 3 * z, bw, z, a, false, input)) {
+            SoftUi.click();
+            g.copyConfig(m);
+        }
+        boolean sure = g.confirmingPaste(m);
+        if (pill("##paste", sure ? "Confirm paste" : "Paste Config", x + bw + 6 * z, y + 3 * z, bw, z, a, sure, input)) {
+            SoftUi.click();
+            g.pasteConfig(m);
+        }
+        String said = g.configMessage(m);
+        if (said != null) {
+            text(SoftUi.fit(said, false, 6.0f * z, w), false, x, y + 29 * z, 6.0f * z, MUTED, a);
+            return y + 35 * z;
+        }
+        return y + 25 * z;
+    }
+
+    private static float keySetting(GuiCalls g, ClientModule m, KeySetting k, float x, float y, float w, float z, float a, boolean input) {
+        boolean listening = g.listeningFor(k);
+        if (listening) { // the client's own row does the listening; it is clipped away
+            ImGui.setCursorPos(x, y);
+            ImGui.pushClipRect(0, 0, 1, 1, false);
+            g.renderSetting(m, k, x, w);
+            ImGui.popClipRect();
+        }
+        text(SoftUi.fit(k.name(), false, 7.0f * z, w - 60 * z), false, x, y + 13.6f * z, 7.0f * z, LABEL, a);
+        String label = listening ? "Press a key..." : k.value() == -1 ? "None" : g.keyName(k.value());
+        float pw = Math.max(40 * z, SoftUi.width(label, true, 6.6f * z) + 16 * z);
+        if (pill("##softkeyset", label, x + w - pw, y + 2.5f * z, pw, z, a, listening, input)) {
+            SoftUi.click();
+            if (listening) {
+                k.setValue(-1);
+                g.listenFor(null);
+            } else {
+                g.listenFor(k);
+            }
+        }
+        return y + 22 * z;
+    }
+
+    private static float strings(StringListSetting l, float x, float y, float w, float z, float a, boolean input) {
+        text(SoftUi.fit(l.name(), false, 7.0f * z, w - 50 * z), false, x, y + 13.6f * z, 7.0f * z, LABEL, a);
+        if (l.canAdd() && pill("##add", "+ Add", x + w - 38 * z, y + 2.5f * z, 38 * z, z, a, false, input)) {
+            SoftUi.click();
+            l.add();
+        }
+        y += 23 * z;
+        int gone = -1;
+        for (int i = 0; i < l.size(); i++) {
+            ImGui.pushID(i);
+            if (SoftUi.input("##entry", l.entry(i), null, x, y, w - 22 * z, 17 * z, z, a, input)) {
+                l.edited();
+            }
+            if (pill("##remove", "x", x + w - 18 * z, y, 18 * z, z, a, false, input)) {
+                gone = i;
+            }
+            ImGui.popID();
+            y += 21 * z;
+        }
+        if (gone >= 0) {
+            SoftUi.click();
+            l.remove(gone);
+        }
+        return y + 2 * z;
+    }
+
+    // ---- colours: a swatch in the row, field, hue and opacity in a small window ----
+
+    private static final float[] HSV = new float[3];
+    private static final imgui.type.ImString HEX = new imgui.type.ImString(10);
+    private static ColorSetting editing;
+    private static int editedArgb;
+
+    private static float color(ColorSetting c, float x, float y, float w, float z, float a, boolean input) {
+        boolean hit = row(x, y, w, 22 * z, z, a, input);
+        text(SoftUi.fit(c.name(), false, 7.0f * z, w - 80 * z), false, x, y + 13.6f * z, 7.0f * z, LABEL, a);
+        int argb = c.argb();
+        ImDrawList dl = ImGui.getWindowDrawList();
+        String hex = String.format("#%06X", argb & 0xFFFFFF);
+        float px = sx(x + w) - 26 * z, py = sy(y) + 4 * z;
+        text(hex, false, x + w - 32 * z - SoftUi.width(hex, false, 6.2f * z), y + 13.4f * z, 6.2f * z, MUTED, a);
+        SoftUi.rect(dl, px, py, 26 * z, 14 * z, 5 * z, SoftUi.fade(SOFT, a));
+        SoftUi.rect(dl, px, py, 26 * z, 14 * z, 5 * z, SoftUi.fade(argb, a));
+        SoftUi.outline(dl, px, py, 26 * z, 14 * z, 5 * z, SoftUi.fade(0x50FFFFFF, a), 1);
+        if (hit) {
+            SoftUi.click();
+            editing = null;
+            ImGui.openPopup("##color");
+        }
+        if (ImGui.isPopupOpen("##color")) {
+            picker(c, px + 26 * z, py + 17 * z, z);
+        }
+        return y + 22 * z;
+    }
+
+    private static void picker(ColorSetting c, float right, float y, float z) {
+        float fw = 122 * z, fh = 74 * z, w = fw + 14 * z, h = fh + 58 * z, sh = ImGui.getIO().getDisplaySizeY();
+        ImGui.setNextWindowPos(Math.max(4 * z, right - w), y + h > sh - 4 * z ? Math.max(4 * z, y - h - 20 * z) : y);
+        ImGui.setNextWindowSize(w, h);
+        if (beginPopup("##color", z)) {
+            int argb = c.argb();
+            if (editing != c || argb != editedArgb) { // opened, or changed from outside
+                java.awt.Color.RGBtoHSB(argb >> 16 & 0xFF, argb >> 8 & 0xFF, argb & 0xFF, HSV);
+                HEX.set(String.format("#%06X", argb & 0xFFFFFF));
+                editing = c;
+                editedArgb = argb;
+            }
+            ImDrawList dl = ImGui.getWindowDrawList();
+            float x0 = ImGui.getWindowPosX() + 7 * z, y0 = ImGui.getWindowPosY() + 7 * z, alpha = (argb >>> 24) / 255.0f;
+            boolean changed = false;
+            int hue = java.awt.Color.HSBtoRGB(HSV[0], 1, 1), white = 0xFFFFFFFF, black = 0xFF000000;
+            dl.addRectFilledMultiColor(x0, y0, x0 + fw, y0 + fh, white, SoftUi.abgr(hue), SoftUi.abgr(hue), white);
+            dl.addRectFilledMultiColor(x0, y0, x0 + fw, y0 + fh, 0, 0, black, black);
+            float[] at = drag("##field", x0, y0, fw, fh);
+            if (at != null) {
+                HSV[1] = at[0];
+                HSV[2] = 1 - at[1];
+                changed = true;
+            }
+            knob(dl, x0 + HSV[1] * fw, y0 + (1 - HSV[2]) * fh, z, java.awt.Color.HSBtoRGB(HSV[0], HSV[1], HSV[2]));
+            float hy = y0 + fh + 7 * z, ay = hy + 13 * z, bh = 7 * z;
+            for (int i = 0; i < 6; i++) {
+                int from = SoftUi.abgr(java.awt.Color.HSBtoRGB(i / 6.0f, 1, 1)), to = SoftUi.abgr(java.awt.Color.HSBtoRGB((i + 1) / 6.0f, 1, 1));
+                dl.addRectFilledMultiColor(x0 + fw * i / 6, hy, x0 + fw * (i + 1) / 6, hy + bh, from, to, to, from);
+            }
+            at = drag("##hue", x0, hy, fw, bh);
+            if (at != null) {
+                HSV[0] = Math.min(0.9999f, at[0]);
+                changed = true;
+            }
+            knob(dl, x0 + HSV[0] * fw, hy + bh / 2, z, hue);
+            int solid = SoftUi.abgr(java.awt.Color.HSBtoRGB(HSV[0], HSV[1], HSV[2])), clear = solid & 0xFFFFFF;
+            SoftUi.rect(dl, x0, ay, fw, bh, 0, 0x30FFFFFF);
+            dl.addRectFilledMultiColor(x0, ay, x0 + fw, ay + bh, clear, solid, solid, clear);
+            at = drag("##alpha", x0, ay, fw, bh);
+            if (at != null) {
+                alpha = at[0];
+                changed = true;
+            }
+            knob(dl, x0 + alpha * fw, ay + bh / 2, z, 0xFFFFFFFF);
+            int rgb = java.awt.Color.HSBtoRGB(HSV[0], HSV[1], HSV[2]) & 0xFFFFFF;
+            if (SoftUi.input("##hex", HEX, null, 7 * z, ay + 12 * z - ImGui.getWindowPosY(), 62 * z, 16 * z, z, 1, true)) {
+                try {
+                    String typed = HEX.get().trim().replace("#", "");
+                    if (typed.length() == 6) {
+                        rgb = Integer.parseInt(typed, 16);
+                        java.awt.Color.RGBtoHSB(rgb >> 16 & 0xFF, rgb >> 8 & 0xFF, rgb & 0xFF, HSV);
+                        editedArgb = Math.round(alpha * 255) << 24 | rgb;
+                        c.setArgb(editedArgb);
+                        c.notifyChanged();
+                    }
+                } catch (NumberFormatException ignored) {
+                    // not a colour yet
+                }
+            } else if (changed) {
+                editedArgb = Math.round(alpha * 255) << 24 | rgb;
+                c.setArgb(editedArgb);
+                editedArgb = c.argb();
+                c.notifyChanged();
+                HEX.set(String.format("#%06X", rgb));
+            }
+            String percent = Math.round(alpha * 100) + "%";
+            SoftUi.text(dl, percent, true, x0 + fw - SoftUi.width(percent, true, 6.6f * z), ay + 22.5f * z, 6.6f * z, MUTED);
+            ImGui.endPopup();
+        }
+        endPopupStyle();
+    }
+
+    /** Position of the mouse inside an area (0 to 1) while it is held there, else null. */
+    private static float[] drag(String id, float x, float y, float w, float h) {
+        ImGui.setCursorScreenPos(x, y);
+        ImGui.invisibleButton(id, w, h);
+        return ImGui.isItemActive() ? new float[] {Math.max(0, Math.min(1, (ImGui.getMousePosX() - x) / w)), Math.max(0, Math.min(1, (ImGui.getMousePosY() - y) / h))} : null;
+    }
+
+    private static void knob(ImDrawList dl, float x, float y, float z, int argb) {
+        SoftUi.rect(dl, x - 4.4f * z, y - 4.4f * z, 8.8f * z, 8.8f * z, 4.4f * z, 0xFFFFFFFF);
+        SoftUi.rect(dl, x - 3.2f * z, y - 3.2f * z, 6.4f * z, 6.4f * z, 3.2f * z, argb | 0xFF000000);
     }
 
     /** Key and Hold/Toggle. The client's own row does the listening; it is drawn too, but clipped away. */
@@ -211,29 +489,17 @@ final class SoftRows {
         float ih = 16 * z, full = m.modes().size() * ih + 8 * z, h = Math.min(full, 150 * z), sh = ImGui.getIO().getDisplaySizeY();
         ImGui.setNextWindowPos(Math.min(x, ImGui.getIO().getDisplaySizeX() - w - 4 * z), y + h > sh - 4 * z ? Math.max(4 * z, y - h - 21 * z) : y);
         ImGui.setNextWindowSize(w, h);
-        ImGui.pushStyleVar(ImGuiStyleVar.WindowPadding, 4 * z, 4 * z);
-        ImGui.pushStyleVar(ImGuiStyleVar.PopupRounding, 8 * z);
-        ImGui.pushStyleVar(ImGuiStyleVar.ItemSpacing, 0, 0);
-        ImGui.pushStyleVar(ImGuiStyleVar.ScrollbarSize, 3 * z);
-        ImGui.pushStyleColor(ImGuiCol.PopupBg, 0xF21C1816);
-        ImGui.pushStyleColor(ImGuiCol.Border, 0x30FFFFFF);
-        if (ImGui.beginPopup("##modes")) {
-            ImDrawList dl = ImGui.getWindowDrawList();
+        if (beginPopup("##modes", z)) {
             for (String s : m.modes()) {
-                float ix = ImGui.getCursorScreenPosX(), iy = ImGui.getCursorScreenPosY(), iw = ImGui.getContentRegionAvailX();
-                if (ImGui.invisibleButton("##" + s, Math.max(1, iw), ih)) {
+                if (entry(s, m.is(s), z)) {
                     m.set(s);
                     SoftUi.select();
                     ImGui.closeCurrentPopup();
                 }
-                boolean sel = m.is(s);
-                SoftUi.rect(dl, ix, iy, iw, ih - z, 5 * z, sel ? SoftUi.fade(SoftUi.accent(), 0.8f) : ImGui.isItemHovered() ? 0x24FFFFFF : 0);
-                SoftUi.text(dl, SoftUi.fit(s, sel, 6.6f * z, iw - 10 * z), sel, ix + 6 * z, iy + 10.4f * z, 6.6f * z, 0xFFFFFFFF);
             }
             ImGui.endPopup();
         }
-        ImGui.popStyleColor(2);
-        ImGui.popStyleVar(4);
+        endPopupStyle();
     }
 
     private static float action(ActionSetting s, float x, float y, float w, float z, float a, boolean input) {

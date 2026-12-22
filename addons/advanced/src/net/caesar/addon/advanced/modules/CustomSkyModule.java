@@ -122,7 +122,7 @@ public final class CustomSkyModule extends ClientModule {
         super("custom-sky", "Custom Sky", "Atmosphere: the Caesar sky with stars, milky way, aurora and glowing sun and moon. Animated: 17 moving skies such as Galaxy, Sakura or Black Hole. Pictures: panorama skies for day and night, built in or your own PNGs. Only you see it.", ModuleCategory.VISUALS);
         this.shaderFixed.visibleWhen(() -> false);
         for (Object o : this.settings()) {
-            if (o != this.skyType && o != this.shaderFixed && o instanceof net.anubis.client.module.setting.Setting st) {
+            if (o != this.skyType && o != this.shaderFixed && o instanceof net.anubis.client.module.setting.Setting st && !SettingOrder.general(st)) {
                 st.visibleWhen(() -> this.skyType.is(PICTURES));
             }
         }
@@ -157,14 +157,30 @@ public final class CustomSkyModule extends ClientModule {
     /** The Atmosphere settings, drawn in the Custom Sky card right under Sky Type. */
     public void renderAtmosphereSettings(GuiCalls g, float x, float w) {
         AtmosphereModule atm = atmosphere();
-        if (atm == null || !this.skyType.is(ATMOSPHERE)) {
-            return;
-        }
-        for (net.anubis.client.module.setting.Setting st : atm.settings()) {
+        for (net.anubis.client.module.setting.Setting st : this.atmosphereSettings()) {
             if (st.isVisible()) {
                 imgui.ImGui.pushID("atmosphere_" + st.id());
                 g.renderSetting(atm, st, x, w);
                 imgui.ImGui.popID();
+            }
+        }
+    }
+
+    /** Settings of the Atmosphere sky while it is chosen. HUD and message settings are Custom Sky's own. */
+    java.util.List<net.anubis.client.module.setting.Setting> atmosphereSettings() {
+        AtmosphereModule atm = atmosphere();
+        return atm == null || !this.skyType.is(ATMOSPHERE) ? java.util.List.of() : SettingOrder.own(atm.settings());
+    }
+
+    static ClientModule atmosphereModule() {
+        return atmosphere();
+    }
+
+    /** Custom Sky stands for Atmosphere in the HUD list and in the toggle messages, so it does not show up twice. */
+    private static void quiet(AtmosphereModule atm) {
+        for (net.anubis.client.module.setting.Setting st : atm.settings()) {
+            if (SettingOrder.general(st) && st instanceof BooleanSetting b && b.get()) {
+                b.set(false);
             }
         }
     }
@@ -190,6 +206,7 @@ public final class CustomSkyModule extends ClientModule {
             active = null;
             if (atm != null) {
                 this.fixShader(atm);
+                quiet(atm);
                 if (!atm.isEnabled()) {
                     atm.setEnabled(true);
                 }

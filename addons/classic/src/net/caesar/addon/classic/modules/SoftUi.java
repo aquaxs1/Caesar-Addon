@@ -75,7 +75,7 @@ final class SoftUi {
         }
     }
 
-    private static ImFont font(boolean bold, int px) {
+    static ImFont font(boolean bold, int px) {
         ImFont[] set = bold ? BOLD : REGULAR;
         ImFont best = null;
         for (ImFont f : set) {
@@ -270,6 +270,38 @@ final class SoftUi {
         rect(dl, kx, y + h / 7, k, k, k / 2, fade(0xFFFFFFFF, a));
     }
 
+    /** Inter as an ImGui font for text the client draws itself; em in units of z. */
+    static ImFont uiFont(boolean bold, float em) {
+        return font(bold, Math.max(6, Math.round(em * unit * LINE)));
+    }
+
+    /** Size of one soft unit in pixels, kept from the last soft panel. */
+    static float unit = 1.6f;
+
+    /** Text field in a soft box; true when the text was changed. */
+    static boolean input(String id, imgui.type.ImString buf, String hint, float x, float y, float w, float h, float z, float a, boolean input) {
+        ImFont f = font(false, Math.max(6, Math.round(6.8f * z * LINE)));
+        ImGui.pushFont(f);
+        ImGui.pushStyleColor(imgui.flag.ImGuiCol.FrameBg, abgr(fade(0x1FFFFFFF, a)));
+        ImGui.pushStyleColor(imgui.flag.ImGuiCol.Border, abgr(fade(0x24FFFFFF, a)));
+        ImGui.pushStyleColor(imgui.flag.ImGuiCol.Text, abgr(fade(0xFFFFFFFF, a)));
+        ImGui.pushStyleColor(imgui.flag.ImGuiCol.TextDisabled, abgr(fade(0x99EBEBF5, a)));
+        ImGui.pushStyleVar(imgui.flag.ImGuiStyleVar.FramePadding, 7 * z, Math.max(0, (h - f.getFontSize()) / 2));
+        ImGui.pushStyleVar(imgui.flag.ImGuiStyleVar.FrameRounding, 6 * z);
+        ImGui.pushStyleVar(imgui.flag.ImGuiStyleVar.FrameBorderSize, 1);
+        ImGui.setCursorPos(x, y);
+        ImGui.setNextItemWidth(w);
+        int flags = input ? 0 : imgui.flag.ImGuiInputTextFlags.ReadOnly;
+        boolean changed = hint == null ? ImGui.inputText(id, buf, flags) : ImGui.inputTextWithHint(id, hint, buf, flags);
+        if (changed) {
+            sound("glass_type", 0.95f + (float) Math.random() * 0.1f, 0.3f);
+        }
+        ImGui.popStyleVar(3);
+        ImGui.popStyleColor(4);
+        ImGui.popFont();
+        return changed;
+    }
+
     /** Magnifier and text input for a search pill at (x, y, w, h); the pill itself is drawn by the style. */
     static void searchField(String id, ImDrawList dl, float x, float y, float w, float h, float z, float a, boolean input) {
         float r = 3 * z, mx = x + 13 * z, my = y + h / 2 - 0.6f * z;
@@ -369,7 +401,7 @@ final class SoftUi {
     static void scroll(String id, float step, boolean input) {
         float[] s = SCROLL.computeIfAbsent(id, k -> new float[2]);
         float max = ImGui.getScrollMaxY();
-        if (input && ImGui.isWindowHovered(imgui.flag.ImGuiHoveredFlags.ChildWindows | imgui.flag.ImGuiHoveredFlags.AllowWhenBlockedByActiveItem)) {
+        if (input && ImGui.isWindowHovered(imgui.flag.ImGuiHoveredFlags.ChildWindows | imgui.flag.ImGuiHoveredFlags.NoPopupHierarchy | imgui.flag.ImGuiHoveredFlags.AllowWhenBlockedByActiveItem)) {
             s[1] -= ImGui.getIO().getMouseWheel() * step;
         }
         s[1] = Math.max(0, Math.min(max, s[1]));

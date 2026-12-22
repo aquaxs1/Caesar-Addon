@@ -128,6 +128,66 @@ public final class GuiCalls {
         this.set("listeningFirstFrame", module != null);
     }
 
+    /** Same for a key setting of a module. */
+    public boolean listeningFor(net.anubis.client.module.setting.KeySetting key) {
+        return this.get("listeningKeySetting") == key;
+    }
+
+    public void listenFor(net.anubis.client.module.setting.KeySetting key) {
+        this.set("listeningKeySetting", key);
+        this.set("listeningKeyFirstFrame", key != null);
+        if (key != null) {
+            this.listenForKey(null);
+        }
+    }
+
+    /** Opens the client's window for a list of items with colours. */
+    public void editItemColors(Setting setting) {
+        this.set("activeItemColorPalette", setting);
+        this.set("activeItemColorEntry", null);
+        this.set("editingItemDefaultColor", false);
+        this.set("itemColorWindowOpen", true);
+    }
+
+    // ---- copying and pasting the settings of one module ----
+
+    public boolean hasConfigCodes() {
+        return this.renderer != null && find(this.renderer.getClass(), "copyModuleConfig", ClientModule.class) != null
+            && find(this.renderer.getClass(), "pasteModuleConfig", ClientModule.class) != null
+            && find(this.renderer.getClass(), "confirmClick", String.class) != null;
+    }
+
+    public void copyConfig(ClientModule module) {
+        this.call("copyModuleConfig", new Class<?>[]{ClientModule.class}, module);
+    }
+
+    public boolean confirmingPaste(ClientModule module) {
+        return Boolean.TRUE.equals(this.call("isConfirming", new Class<?>[]{String.class}, "paste:" + module.id()));
+    }
+
+    /** The first click asks, the second one pastes. */
+    public void pasteConfig(ClientModule module) {
+        if (Boolean.TRUE.equals(this.call("confirmClick", new Class<?>[]{String.class}, "paste:" + module.id()))) {
+            this.call("pasteModuleConfig", new Class<?>[]{ClientModule.class}, module);
+        }
+    }
+
+    /** Result of the last copy or paste of this module for a few seconds, else null. */
+    public String configMessage(ClientModule module) {
+        return module.id().equals(this.get("moduleCodeFor")) && this.get("moduleCodeAt") instanceof Long at && System.nanoTime() - at < 2_500_000_000L
+            ? (String) this.get("moduleCodeMessage") : null;
+    }
+
+    private Object get(String field) {
+        try {
+            java.lang.reflect.Field f = this.renderer.getClass().getDeclaredField(field);
+            f.setAccessible(true);
+            return f.get(this.renderer);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
+
     private void set(String field, Object value) {
         try {
             java.lang.reflect.Field f = this.renderer.getClass().getDeclaredField(field);
