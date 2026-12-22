@@ -83,9 +83,12 @@ public final class CustomSkyModule extends ClientModule {
     private static volatile CustomSkyModule active;
     private static RenderPipeline pipeline;
 
-    static final String ATMOSPHERE = "Atmosphere", PICTURES = "Pictures";
-    private final ModeSetting skyType = this.addSetting("sky-type", new ModeSetting("Sky Type", ATMOSPHERE, ATMOSPHERE, PICTURES));
+    static final String ATMOSPHERE = "Atmosphere", PICTURES = "Pictures", ANIMATED = "Animated";
+    private final ModeSetting skyType = this.addSetting("sky-type", new ModeSetting("Sky Type", ATMOSPHERE, ATMOSPHERE, ANIMATED, PICTURES));
     private final BooleanSetting shaderFixed = this.addSetting("atmosphere-shader-fixed", new BooleanSetting("Atmosphere Shader Fixed", false));
+    private final ModeSetting animatedSky = this.addSetting("animated-sky", new ModeSetting("Animated Sky", "Aurora", SkyShaders.names()));
+    private final NumberSetting animatedSpeed = this.addSetting("animated-speed", new NumberSetting("Animation Speed (%)", 100.0f, 0.0f, 300.0f).step(10.0f));
+    private final NumberSetting animatedQuality = this.addSetting("animated-quality", new NumberSetting("Sky Quality (%)", 60.0f, 25.0f, 100.0f).step(5.0f));
     private final ModeSetting daySky = this.addSetting("day-sky", new ModeSetting("Day Sky", SkyPainter.CLEAR_DAY, modes(SkyPainter.CLEAR_DAY)));
     private final ModeSetting nightSky = this.addSetting("night-sky", new ModeSetting("Night Sky", SkyPainter.STARRY_NIGHT, modes(SkyPainter.STARRY_NIGHT)));
     private final NumberSetting brightness = this.addSetting("brightness", new NumberSetting("Brightness (%)", 100.0f, 30.0f, 150.0f).step(5.0f));
@@ -116,13 +119,18 @@ public final class CustomSkyModule extends ClientModule {
     private boolean ownsAtmosphere;
 
     public CustomSkyModule() {
-        super("custom-sky", "Custom Sky", "Atmosphere: the Caesar sky with stars, milky way, aurora and glowing sun and moon. Pictures: panorama skies for day and night, built in or your own PNGs. Only you see it.", ModuleCategory.VISUALS);
+        super("custom-sky", "Custom Sky", "Atmosphere: the Caesar sky with stars, milky way, aurora and glowing sun and moon. Animated: 17 moving skies such as Galaxy, Sakura or Black Hole. Pictures: panorama skies for day and night, built in or your own PNGs. Only you see it.", ModuleCategory.VISUALS);
         this.shaderFixed.visibleWhen(() -> false);
         for (Object o : this.settings()) {
             if (o != this.skyType && o != this.shaderFixed && o instanceof net.anubis.client.module.setting.Setting st) {
                 st.visibleWhen(() -> this.skyType.is(PICTURES));
             }
         }
+        this.animatedSky.visibleWhen(() -> this.skyType.is(ANIMATED));
+        this.animatedSpeed.visibleWhen(() -> this.skyType.is(ANIMATED));
+        this.animatedQuality.visibleWhen(() -> this.skyType.is(ANIMATED));
+        this.brightness.visibleWhen(() -> !this.skyType.is(ATMOSPHERE));
+        this.matchFog.visibleWhen(() -> !this.skyType.is(ATMOSPHERE));
         this.skyType.onChange(this::applyType);
     }
 
@@ -206,6 +214,7 @@ public final class CustomSkyModule extends ClientModule {
             this.ownsAtmosphere = false;
         }
         active = null;
+        this.animated = false;
         for (Sky sky : this.skies.values()) {
             sky.close();
         }
@@ -222,7 +231,7 @@ public final class CustomSkyModule extends ClientModule {
 
     @EventHandler
     public void onToggle(ModuleToggleEvent event) {
-        if (event.enabled && event.module instanceof AtmosphereModule && this.skyType.is(PICTURES)) {
+        if (event.enabled && event.module instanceof AtmosphereModule && !this.skyType.is(ATMOSPHERE)) {
             this.atmosphereTurnedOn = true;
         }
     }
@@ -311,7 +320,17 @@ public final class CustomSkyModule extends ClientModule {
         }
     }
 
+    /** The animated sky replaced the disc this frame (its shader works on this PC). */
+    private boolean animated;
+
     private void read(class_12076 state) {
+        if (this.skyType.is(ANIMATED)) {
+            this.overworld = state.field_64464 == class_2874.class_12326.field_64386;
+            this.dayReady = false;
+            this.nightReady = false;
+            return;
+        }
+        this.animated = false;
         this.day = this.pick(this.daySky.get());
         this.night = this.pick(this.nightSky.get());
         this.dayReady = this.day != null && this.day.ready(this);
@@ -358,6 +377,10 @@ public final class CustomSkyModule extends ClientModule {
     /** Sky disc, before vanilla draws it. True replaces it (both skies are pictures). */
     public static boolean replaceDisc() {
         CustomSkyModule m = active;
+        if (m != null && m.overworld && m.skyType.is(ANIMATED)) {
+            m.animated = SkyShaders.draw(m.animatedSky.get(), m.brightness.get() / 100.0f, m.animatedSpeed.get() / 100.0f, Math.round(m.animatedQuality.get()));
+            return m.animated;
+        }
         if (m == null || !m.overworld || !m.dayReady || !m.nightReady) {
             return false;
         }
@@ -386,22 +409,22 @@ public final class CustomSkyModule extends ClientModule {
     /** The game's orange glow at sunrise and sunset stays over a picture day sky unless "Sunset Glow" is off. */
     public static boolean hideSunrise() {
         CustomSkyModule m = active;
-        return m != null && m.overworld && m.dayReady && !m.glow.get();
+        return m != null && m.overworld && (m.animated || m.dayReady && !m.glow.get());
     }
 
     public static boolean hideStars() {
         CustomSkyModule m = active;
-        return m != null && m.overworld && m.nightReady;
+        return m != null && m.overworld && (m.animated || m.nightReady);
     }
 
     public static boolean hideDarkDisc() {
         CustomSkyModule m = active;
-        return m != null && m.overworld && (m.dayReady || m.nightReady);
+        return m != null && m.overworld && (m.animated || m.dayReady || m.nightReady);
     }
 
     public static boolean hideSunAndMoon() {
         CustomSkyModule m = active;
-        return m != null && m.overworld && !m.sunMoon.get() && (m.dayReady || m.nightReady);
+        return m != null && m.overworld && (m.animated || !m.sunMoon.get() && (m.dayReady || m.nightReady));
     }
 
     /** End sky, before vanilla draws it. True replaces it with the night sky. */
@@ -417,6 +440,13 @@ public final class CustomSkyModule extends ClientModule {
     /** Fog colour (camera in air): leans to the sky's horizon colour in the direction you look. */
     public static void fog(class_4184 camera, class_638 level, Vector4f colour) {
         CustomSkyModule m = active;
+        if (m != null && m.animated && m.matchFog.get() && level.method_8597().comp_5220() == class_2874.class_12326.field_64386) {
+            float[] f = SkyShaders.fog(m.animatedSky.get(), m.brightness.get() / 100.0f);
+            colour.x = mix(colour.x, f[0], 0.9f);
+            colour.y = mix(colour.y, f[1], 0.9f);
+            colour.z = mix(colour.z, f[2], 0.9f);
+            return;
+        }
         if (m == null || !m.matchFog.get() || !(m.dayReady || m.nightReady) || level.method_8597().comp_5220() != class_2874.class_12326.field_64386) {
             return;
         }

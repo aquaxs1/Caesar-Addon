@@ -186,12 +186,19 @@ public final class MenuAnimationModule extends ClientModule {
         }
         try {
             ImDrawList dl = list != null ? list : ImGui.getWindowDrawList();
-            dl.pushClipRect(x + offset[0], y + offset[1], x + w + offset[0], y + h + offset[1], false);
+            // both the resting place and the moved one: ImGui drops letters outside the clip rectangle while they are
+            // still at the resting place, before the vertices are moved
+            dl.pushClipRect(x + Math.min(0, offset[0]), y + Math.min(0, offset[1]), x + w + Math.max(0, offset[0]), y + h + Math.max(0, offset[1]), false);
             STACK.push(new Object[] {dl, whole ? 0 : dl.getVtxCurrentIdx(), offset});
         } catch (Throwable t) {
             noShift = true;
             STACK.push(REST);
         }
+    }
+
+    /** Right after ImGui.beginChild: the child window (it has its own draw list) moves with the window it is in. */
+    public static void beginChildWindow() {
+        beginWindow(current(), ImGui.getWindowPosX(), ImGui.getWindowPosY(), ImGui.getWindowWidth(), ImGui.getWindowHeight(), true);
     }
 
     /** Call right before ImGui.end / endChild of a window started with {@link #beginWindow}. */

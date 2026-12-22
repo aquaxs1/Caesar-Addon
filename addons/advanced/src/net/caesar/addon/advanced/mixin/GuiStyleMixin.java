@@ -36,6 +36,20 @@ public abstract class GuiStyleMixin {
         }
     }
 
+    /** Transparent Clarity: the menu's dark layer over the world is drawn much lighter. */
+    @org.spongepowered.asm.mixin.injection.Redirect(method = "render", at = @At(value = "INVOKE", target = "Limgui/ImDrawList;addRectFilled(FFFFI)V", ordinal = 0), require = 0)
+    private void caesar$lightDim(ImDrawList dl, float x1, float y1, float x2, float y2, int color) {
+        dl.addRectFilled(x1, y1, x2, y2, GuiStyles.clearWorld() ? Math.round((color >>> 24) * 0.3f) << 24 | color & 0xFFFFFF : color);
+    }
+
+    /** Smooth Sober has the dock's tabs at the top of its panel. */
+    @Inject(method = "renderDock", at = @At("HEAD"), cancellable = true, require = 0)
+    private void caesar$hideDock(float delta, float alpha, CallbackInfo ci) {
+        if (GuiStyles.replacesDock()) {
+            ci.cancel();
+        }
+    }
+
     /** Icons for the tabs the build adds to the dock (a gear for Settings, a globe for Browser). */
     @Inject(method = "drawDockIcon", at = @At("HEAD"), cancellable = true, require = 0)
     private static void caesar$dockIcon(ImDrawList dl, @Coerce Object tab, float cx, float cy, float r, int color, int accent, CallbackInfo ci) {

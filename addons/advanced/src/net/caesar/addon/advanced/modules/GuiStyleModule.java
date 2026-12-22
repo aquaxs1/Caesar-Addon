@@ -15,15 +15,23 @@ import net.minecraft.class_310;
  */
 public final class GuiStyleModule extends ClientModule {
     public static final String WINDOW = "Window", SIDEBAR = "Sidebar", COMPACT = "Compact", CLASSIC = "Classic Panels",
-        FLOATING = "Floating Panels", RAIL = "Rail Groups", WORKSPACE = "Workspace";
+        FLOATING = "Floating Panels", RAIL = "Rail Groups", WORKSPACE = "Workspace",
+        SOBER = "Smooth Sober", CLARITY = "Transparent Clarity", WHEEL = "Spin Wheel";
     private static GuiStyleModule instance;
 
-    private final ModeSetting style = this.addSetting("style", new ModeSetting("Style", WINDOW, WINDOW, SIDEBAR, COMPACT, FLOATING, RAIL, WORKSPACE, CLASSIC));
+    private final ModeSetting style = this.addSetting("style", new ModeSetting("Style", WINDOW, WINDOW, SIDEBAR, COMPACT, FLOATING, RAIL, WORKSPACE, SOBER, CLARITY, WHEEL, CLASSIC));
     private final ModeSetting background = this.addSetting("background", new ModeSetting("Background", "Style Default", "Style Default", "Dots", "Gradient", "Plain", "None"));
     private final NumberSetting size = this.addSetting("size", new NumberSetting("Menu Size", 1.0f, 0.75f, 1.3f).step(0.05f));
     private final BooleanSetting clientTab = this.addSetting("client-tab", new BooleanSetting("Client Settings Tab", true));
     private final BooleanSetting descriptions = this.addSetting("descriptions", new BooleanSetting("Show Descriptions", true));
     private final BooleanSetting rememberTab = this.addSetting("remember-tab", new BooleanSetting("Remember Last Tab", true));
+    private final NumberSetting soberOpacity = this.addSetting("sober-opacity", new NumberSetting("Panel Opacity", 0.44f, 0.0f, 1.0f).step(0.02f));
+    private final NumberSetting clarityOpacity = this.addSetting("clarity-opacity", new NumberSetting("Panel Tint", 0.14f, 0.0f, 1.0f).step(0.02f));
+    private final NumberSetting wheelOpacity = this.addSetting("wheel-opacity", new NumberSetting("Wheel Opacity", 0.72f, 0.1f, 1.0f).step(0.02f));
+    private final BooleanSetting frost = this.addSetting("frost", new BooleanSetting("Blur Behind Panel", true));
+    private final BooleanSetting panelSky = this.addSetting("panel-sky", new BooleanSetting("Animated Panel Sky", true));
+    private final BooleanSetting sounds = this.addSetting("sounds", new BooleanSetting("Menu Sounds", true));
+    private final NumberSetting soundVolume = this.addSetting("sound-volume", new NumberSetting("Sound Volume", 0.7f, 0.05f, 1.0f).step(0.05f));
     private final BooleanSetting glass = this.addSetting("glass", new BooleanSetting("Glass Look", true));
     private final NumberSetting glassOpacity = this.addSetting("glass-opacity", new NumberSetting("Glass Opacity", 0.55f, 0.15f, 1.0f).step(0.05f));
     private final NumberSetting gloss = this.addSetting("gloss", new NumberSetting("Gloss", 0.6f, 0.0f, 1.0f).step(0.05f));
@@ -31,14 +39,22 @@ public final class GuiStyleModule extends ClientModule {
     private final StringListSetting lastTab = this.addSetting("last-tab", new StringListSetting("Last Tab"));
 
     public GuiStyleModule() {
-        super("gui-style", "GUI Style", "How the module menu looks: Window, Sidebar, Compact, Floating Panels (67Client layout), Rail Groups (Goobaa layout), Workspace (Larp layout) or the Classic Panels. Client Settings Tab puts the Caesar Client modules into their own tab.", ModuleCategory.CLIENT);
+        super("gui-style", "GUI Style", "How the module menu looks: Window, Sidebar, Compact, Floating Panels (67Client layout), Rail Groups (Goobaa layout), Workspace (Larp layout), Smooth Sober (SoberClient panel), Transparent Clarity (see-through), Spin Wheel (modules on a wheel) or the Classic Panels. Client Settings Tab puts the Caesar Client modules into their own tab.", ModuleCategory.CLIENT);
         this.background.visibleWhen(() -> !this.style.is(CLASSIC));
         this.size.visibleWhen(() -> !this.style.is(CLASSIC));
         this.clientTab.visibleWhen(() -> !this.style.is(CLASSIC));
         this.descriptions.visibleWhen(() -> !this.style.is(CLASSIC));
         this.rememberTab.visibleWhen(() -> !this.style.is(CLASSIC));
-        this.glassOpacity.visibleWhen(this.glass::get);
-        this.gloss.visibleWhen(this.glass::get);
+        this.soberOpacity.visibleWhen(() -> this.style.is(SOBER));
+        this.clarityOpacity.visibleWhen(() -> this.style.is(CLARITY));
+        this.wheelOpacity.visibleWhen(() -> this.style.is(WHEEL));
+        this.frost.visibleWhen(GuiStyleModule::soft);
+        this.panelSky.visibleWhen(() -> this.style.is(SOBER));
+        this.sounds.visibleWhen(GuiStyleModule::soft);
+        this.soundVolume.visibleWhen(() -> soft() && this.sounds.get());
+        this.glass.visibleWhen(() -> !soft());
+        this.glassOpacity.visibleWhen(() -> !soft() && this.glass.get());
+        this.gloss.visibleWhen(() -> !soft() && this.glass.get());
         this.favorites.visibleWhen(() -> false);
         this.lastTab.visibleWhen(() -> false);
         instance = this;
@@ -68,8 +84,37 @@ public final class GuiStyleModule extends ClientModule {
         return switch (style()) {
             case SIDEBAR, WORKSPACE -> "Gradient";
             case COMPACT, FLOATING -> "Plain";
+            case SOBER, CLARITY, WHEEL -> "None";
             default -> "Dots";
         };
+    }
+
+    /** The styles drawn with SoftUi (own font, sounds and opening motion). */
+    public static boolean soft() {
+        String s = style();
+        return s.equals(SOBER) || s.equals(CLARITY) || s.equals(WHEEL);
+    }
+
+    /** Tint strength of the active soft style's panel. */
+    public static float panelOpacity() {
+        GuiStyleModule m = instance;
+        return m == null ? 0.44f : switch (style()) {
+            case CLARITY -> m.clarityOpacity.get();
+            case WHEEL -> m.wheelOpacity.get();
+            default -> m.soberOpacity.get();
+        };
+    }
+
+    public static boolean frost() {
+        return instance == null || instance.frost.get();
+    }
+
+    public static boolean panelSky() {
+        return instance == null || instance.panelSky.get();
+    }
+
+    public static float soundVolume() {
+        return instance == null || !instance.sounds.get() || !soft() ? 0.0f : instance.soundVolume.get();
     }
 
     /** Glass Look: glossy see-through menus (all styles, cards, classic panels). */

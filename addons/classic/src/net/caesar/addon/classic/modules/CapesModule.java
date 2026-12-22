@@ -87,7 +87,15 @@ public final class CapesModule extends ClientModule {
         Lightning("Lightning"),
         NightSky("Night Sky"),
         Smoke("Smoke"),
-        Chrome("Chrome");
+        Chrome("Chrome"),
+        Legion("Legion"),
+        Galaxy("Galaxy"),
+        Aurora("Aurora"),
+        Lava("Lava"),
+        Ocean("Ocean"),
+        Sakura("Sakura"),
+        Matrix("Matrix"),
+        Synthwave("Synthwave");
 
         final String label;
 

@@ -38,6 +38,13 @@ public abstract class MenuAnimationMixin {
         GlassLook.finishWindow(ImGui.getStyle().getWindowRounding());
     }
 
+    /** The card's soft shadow is drawn on the background list, outside the card's own window: it moves along here. */
+    @Redirect(method = "beginCard(Ljava/lang/String;FFF)[F", at = @At(value = "INVOKE", target = "Lnet/anubis/client/gui/ClickGuiRenderer;drawShadow(FFFFFI)V"), require = 0)
+    private void caesar$moveShadow(float x, float y, float w, float h, float rounding, int layers, String title, float a, float b, float c) {
+        float[] o = MenuAnimationModule.offset("card:" + title, 0);
+        ClickGuiRenderer.drawShadow(o == null ? x : x + o[0], o == null ? y : y + o[1], w, h, rounding, layers);
+    }
+
     /** Glass Look: see-through card and panel backgrounds (the first colour both push is the window background). */
     @org.spongepowered.asm.mixin.injection.ModifyArg(method = {"beginCard(Ljava/lang/String;FFF)[F", "beginPanel"},
         at = @At(value = "INVOKE", target = "Limgui/ImGui;pushStyleColor(II)V", ordinal = 0, remap = false), index = 1, require = 0)
@@ -55,5 +62,22 @@ public abstract class MenuAnimationMixin {
     @org.spongepowered.asm.mixin.injection.Inject(method = "endCard", at = @At("HEAD"), require = 0)
     private void caesar$animateCardEnd(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
         MenuAnimationModule.endWindow();
+    }
+
+    /**
+     * Lists and columns inside a card (Configs, Friends, module settings, ...) are child windows with their own draw
+     * list, so they have to be moved along with the card.
+     */
+    @Redirect(method = "*", at = @At(value = "INVOKE", target = "Limgui/ImGui;beginChild(Ljava/lang/String;FFZI)Z", remap = false), require = 0)
+    private boolean caesar$beginChild(String id, float w, float h, boolean border, int flags) {
+        boolean open = ImGui.beginChild(id, w, h, border, flags);
+        MenuAnimationModule.beginChildWindow();
+        return open;
+    }
+
+    @Redirect(method = "*", at = @At(value = "INVOKE", target = "Limgui/ImGui;endChild()V", remap = false), require = 0)
+    private void caesar$endChild() {
+        MenuAnimationModule.endWindow();
+        ImGui.endChild();
     }
 }

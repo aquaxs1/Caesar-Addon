@@ -16,12 +16,12 @@ import net.anubis.client.module.setting.StringSetting;
 public final class TitleScreenModule extends ClientModule {
     public static final String SATURNALIA = "Saturnalia", IMPERIUM = "Imperium", VILLA = "Villa", MARE = "Mare Nostrum",
         CLASSIC = "Classic", PICTURE = "Forum (Picture)", SNOWY = "Snowy Forest", VANILLA_PLUS = "Vanilla Plus", SAKURA = "Sakura Home",
-        ISLAND = "Island", LARP = "Larp Nebula";
+        ISLAND = "Island", LARP = "Larp Nebula", ECLIPSE = "Eclipse", VALLEY = "Silver Valley";
     public static final String SCENE_NEBULA = "Nebula", SCENE_AURORA = "Aurora", SCENE_GRADIENT = "Gradient", SCENE_WAVES = "Waves", SCENE_NONE = "None";
     private static TitleScreenModule instance;
 
     final ModeSetting style = this.addSetting("style", new ModeSetting("Style", SATURNALIA, SATURNALIA, IMPERIUM, VILLA, MARE, CLASSIC,
-        SNOWY, VANILLA_PLUS, SAKURA, ISLAND, LARP, PICTURE));
+        SNOWY, VANILLA_PLUS, SAKURA, ISLAND, ECLIPSE, VALLEY, LARP, PICTURE));
     final BooleanSetting larpGate = this.addSetting("larp-gate", new BooleanSetting("Press To Enter", true));
     final ModeSetting larpScene = this.addSetting("larp-scene", new ModeSetting("Larp Atmosphere", SCENE_NEBULA, SCENE_NEBULA, SCENE_AURORA, SCENE_GRADIENT, SCENE_WAVES, SCENE_NONE));
     final BooleanSetting widgets = this.addSetting("widgets", new BooleanSetting("Glass Widgets", true));

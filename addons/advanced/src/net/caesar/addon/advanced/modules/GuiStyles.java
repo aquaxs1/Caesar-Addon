@@ -23,14 +23,16 @@ import net.caesar.addon.advanced.PanelView;
  * (HUD, Theme, Configs, Friends) stays as it is. Colours are ImGui ABGR.
  */
 public final class GuiStyles {
-    private static final String FAV = "\u0001fav", CLIENT = "\u0001client", SEARCH = "\u0001search";
+    static final String FAV = "\u0001fav", CLIENT = "\u0001client", SEARCH = "\u0001search";
     private static final int TEXT = 0xFFF4F2F2, MUTED = 0xFF9C9494, FAINT = 0x40FFFFFF;
     private static final int WIN = 0xF2141012, RAIL = 0xFF0D0A0B, CARD = 0xFF1E191A, CARD_HOVER = 0xFF28211F, LINE = 0x1AFFFFFF;
-    private static final ImString SEARCH_BUF = new ImString(64);
+    static final ImString SEARCH_BUF = new ImString(64);
     private static final Map<String, Float> ANIM = new HashMap<>();
-    private static String tab;
+    static String tab;
     private static long lastPanels;
-    private static boolean passive;
+    static boolean passive;
+    /** Set by styles that open with their own motion: Menu Animations leaves the next windows alone. */
+    static boolean ownMotion;
     private static Object lastCard;
     private static Method openSettings, drawIcon;
     private static float u = 1.0f;
@@ -75,6 +77,18 @@ public final class GuiStyles {
         }
     }
 
+    /** Transparent Clarity is open in a world: no blur, and only a light dim (GuiStyleMixin, ClearWorldMixin). */
+    public static boolean clearWorld() {
+        net.minecraft.class_310 mc = net.minecraft.class_310.method_1551();
+        return GuiStyleModule.CLARITY.equals(GuiStyleModule.style()) && mc.field_1687 != null && mc.field_1755 != null
+            && mc.field_1755.getClass().getSimpleName().equals("ImGuiScreen");
+    }
+
+    /** True while the active style shows the dock's tabs itself. */
+    public static boolean replacesDock() {
+        return GuiStyleModule.SOBER.equals(GuiStyleModule.style()) && SoberPanel.replacesDock();
+    }
+
     /** Order of the style windows this frame, for the cascade delay of Menu Animations. */
     private static int winIndex;
 
@@ -95,9 +109,13 @@ public final class GuiStyles {
                 case GuiStyleModule.FLOATING -> floating(renderer, sw, sh);
                 case GuiStyleModule.RAIL -> rail(renderer, sw, sh);
                 case GuiStyleModule.WORKSPACE -> workspace(renderer, sw, sh);
+                case GuiStyleModule.SOBER -> SoberPanel.draw(renderer, sw, sh, alpha);
+                case GuiStyleModule.CLARITY -> ClarityPanel.draw(renderer, sw, sh, alpha);
+                case GuiStyleModule.WHEEL -> WheelPanel.draw(renderer, sw, sh, alpha);
                 default -> window(renderer, sw, sh);
             }
         } finally {
+            ownMotion = false;
             ImGui.popStyleVar();
         }
     }
@@ -843,7 +861,7 @@ public final class GuiStyles {
 
     // ---- data ----
 
-    private static List<ModuleCategory> categories() {
+    static List<ModuleCategory> categories() {
         List<ModuleCategory> out = new ArrayList<>();
         boolean split = GuiStyleModule.clientTab();
         for (ModuleCategory c : ModuleCategory.values()) {
@@ -857,7 +875,7 @@ public final class GuiStyles {
         return out;
     }
 
-    private static ModuleCategory clientCategory() {
+    static ModuleCategory clientCategory() {
         for (ModuleCategory c : ModuleCategory.values()) {
             if ("CLIENT".equals(c.name())) {
                 return c;
@@ -866,7 +884,7 @@ public final class GuiStyles {
         return null;
     }
 
-    private static boolean hasClient() {
+    static boolean hasClient() {
         ModuleCategory c = clientCategory();
         return c != null && !PanelView.inCategory(c).isEmpty();
     }
@@ -876,7 +894,7 @@ public final class GuiStyles {
         return cs.isEmpty() ? FAV : cs.get(0).name();
     }
 
-    private static List<ClientModule> current() {
+    static List<ClientModule> current() {
         String q = SEARCH_BUF.get().trim().toLowerCase(Locale.ROOT);
         if (!q.isEmpty()) {
             List<ClientModule> out = new ArrayList<>();
@@ -915,7 +933,7 @@ public final class GuiStyles {
         return n.startsWith(q) ? 0 : n.contains(q) ? 1 : 2;
     }
 
-    private static String tabTitle() {
+    static String tabTitle() {
         if (!SEARCH_BUF.get().isBlank()) {
             return "Search";
         }
@@ -933,14 +951,14 @@ public final class GuiStyles {
         return "";
     }
 
-    private static String emptyText() {
+    static String emptyText() {
         if (!SEARCH_BUF.get().isBlank()) {
             return "No module matches \"" + SEARCH_BUF.get().trim() + "\".";
         }
         return FAV.equals(tab) ? "No favorites yet: click the star on a module to pin it here." : "Nothing here.";
     }
 
-    private static void select(String id) {
+    static void select(String id) {
         tab = id;
         SEARCH_BUF.set("");
         GuiStyleModule.rememberTab(id);
@@ -948,7 +966,7 @@ public final class GuiStyles {
 
     // ---- widgets ----
 
-    private static boolean begin(String id, float x, float y, float w, float h) {
+    static boolean begin(String id, float x, float y, float w, float h) {
         // asked every frame, also behind a card, so closing a card does not count as opening the menu again
         float[] fly = MenuAnimationModule.offset(id, winIndex++);
         if (passive) {
@@ -962,7 +980,7 @@ public final class GuiStyles {
             flags |= ImGuiWindowFlags.NoInputs;
         }
         boolean open = ImGui.begin(id, flags);
-        MenuAnimationModule.beginWindow(open && !passive ? fly : null, x, y, w, h, true);
+        MenuAnimationModule.beginWindow(open && !passive && !ownMotion ? fly : null, x, y, w, h, true);
         try {
             // keep the style windows at the back so the module settings card (and every popup) is always on top,
             // whatever order the client created its windows in
@@ -973,7 +991,7 @@ public final class GuiStyles {
         return open;
     }
 
-    private static void dimChild() {
+    static void dimChild() {
         if (passive) {
             float x = ImGui.getWindowPosX(), y = ImGui.getWindowPosY();
             ImGui.getWindowDrawList().addRectFilled(x, y, x + ImGui.getWindowWidth(), y + ImGui.getWindowHeight(), 0x70000000);
@@ -981,10 +999,10 @@ public final class GuiStyles {
     }
 
     /** Ends a style window; behind an open settings card it is dimmed like the rest of the screen. */
-    private static void endWin() {
+    static void endWin() {
         if (passive) {
             float x = ImGui.getWindowPosX(), y = ImGui.getWindowPosY();
-            ImGui.getWindowDrawList().addRectFilled(x, y, x + ImGui.getWindowWidth(), y + ImGui.getWindowHeight(), 0x70000000, 14 * u);
+            ImGui.getWindowDrawList().addRectFilled(x, y, x + ImGui.getWindowWidth(), y + ImGui.getWindowHeight(), 0x70000000, ownMotion ? 0 : 14 * u);
         }
         MenuAnimationModule.endWindow();
         ImGui.end();
@@ -1086,7 +1104,7 @@ public final class GuiStyles {
         dl.addLine(x + s / 2, y, x - s / 2, y + s, col, 1.6f * u);
     }
 
-    private static void star(ImDrawList dl, float cx, float cy, float r, int col) {
+    static void star(ImDrawList dl, float cx, float cy, float r, int col) {
         float[] px = new float[10], py = new float[10];
         for (int i = 0; i < 10; i++) {
             double a = -Math.PI / 2 + i * Math.PI / 5;
@@ -1103,7 +1121,7 @@ public final class GuiStyles {
     private static final Map<String, net.anubis.client.gui.ThemeImages.Texture> LOGOS = new HashMap<>();
 
     // Draws a bundled Caesar logo (assets/caesar/textures/gui/<name>.png) fitted into the box, centred.
-    private static boolean logo(ImDrawList dl, String name, float x, float y, float w, float h) {
+    static boolean logo(ImDrawList dl, String name, float x, float y, float w, float h) {
         net.anubis.client.gui.ThemeImages.Texture t = LOGOS.get(name);
         if (t == null && !LOGOS.containsKey(name)) {
             try (java.io.InputStream in = GuiStyles.class.getResourceAsStream("/assets/caesar/textures/gui/" + name + ".png")) {
@@ -1151,7 +1169,7 @@ public final class GuiStyles {
         }
     }
 
-    private static void icon(ImDrawList dl, ModuleCategory c, float cx, float cy, float s, int col) {
+    static void icon(ImDrawList dl, ModuleCategory c, float cx, float cy, float s, int col) {
         if (c == null) {
             return;
         }

@@ -33,22 +33,24 @@ public final class WingsCrownModule extends ClientModule {
     private static volatile WingsCrownModule instance;
 
     private final BooleanSetting wings = this.addSetting("wings", new BooleanSetting("Wings", true));
+    private final ModeSetting wingStyle = this.addSetting("wing-style", new ModeSetting("Wing Style", "Caesar", "Caesar", "Angel", "Demon", "Butterfly", "Energy"));
     private final NumberSetting wingSize = this.addSetting("wing-size", new NumberSetting("Wing Size (%)", 100.0f, 60.0f, 140.0f).step(5.0f));
     private final BooleanSetting animate = this.addSetting("wing-animation", new BooleanSetting("Wing Animation", true));
     private final BooleanSetting crown = this.addSetting("crown", new BooleanSetting("Crown", true));
-    private final ModeSetting crownStyle = this.addSetting("crown-style", new ModeSetting("Crown Style", "Caesar", "Caesar", "Royal", "Halo"));
+    private final ModeSetting crownStyle = this.addSetting("crown-style", new ModeSetting("Crown Style", "Caesar", "Caesar", "Royal", "Halo", "Laurel", "Horns", "Ice", "Cat Ears"));
     private final ColorSetting crownColor = this.addSetting("crown-color", new ColorSetting("Crown Color", 0xFFE6B84A));
     private final ColorSetting gemColor = this.addSetting("gem-color", new ColorSetting("Gem Color", 0xFFD4373F));
 
     private final AccessoryMesh mesh = new AccessoryMesh();
     private final Map<Integer, Baked[]> wingCache = new HashMap<>();
     private Baked crownMesh;
-    private String bakedStyle;
+    private String bakedStyle, bakedWings;
     private float bakedSize = -1.0f;
     private int bakedAccent, crownAccent, crownMetal;
 
     public WingsCrownModule() {
         super("wings-crown", "Wings & Crown", "Wings on your back and a crown on your head. With an elytra on, the elytra shows instead of the wings. Only you see them.", ModuleCategory.VISUALS);
+        this.wingStyle.visibleWhen(this.wings::get);
         this.wingSize.visibleWhen(this.wings::get);
         this.animate.visibleWhen(this.wings::get);
         this.crownColor.visibleWhen(this.crown::get);
@@ -77,16 +79,18 @@ public final class WingsCrownModule extends ClientModule {
             int step = Math.round(raw * 40.0f);
             float spread = step / 40.0f;
             float size = module.wingSize.get() / 100.0f;
-            if (size != module.bakedSize || accent != module.bakedAccent) {
+            String kind = module.wingStyle.get();
+            if (size != module.bakedSize || !kind.equals(module.bakedWings) || accent != module.bakedAccent) {
                 module.wingCache.clear();
                 module.bakedSize = size;
+                module.bakedWings = kind;
                 module.bakedAccent = accent;
             }
             Baked[] pair = module.wingCache.computeIfAbsent(step, key -> new Baked[] {
-                Baked.of(module.mesh.reset(), m -> m.wing(new Matrix4f(), 1, spread, 0.0f, size, accent)),
-                Baked.of(module.mesh.reset(), m -> m.wing(new Matrix4f(), -1, spread, 0.0f, size, accent))
+                Baked.of(module.mesh.reset(), m -> wing(m, kind, 1, spread, size, accent)),
+                Baked.of(module.mesh.reset(), m -> wing(m, kind, -1, spread, size, accent))
             });
-            float flap = module.animate.get() ? (float) Math.sin(state.field_53328 * 0.09f) * 0.05f * (1.0f - spread) : 0.0f;
+            float flap = module.animate.get() ? (float) Math.sin(state.field_53328 * ("Butterfly".equals(kind) ? 0.22f : 0.09f)) * ("Butterfly".equals(kind) ? 0.2f : 0.05f) * (1.0f - spread) : 0.0f;
             matrices.method_22903();
             model.field_3391.method_22703(matrices);
             matrices.method_22905(0.0625f, 0.0625f, 0.0625f);
@@ -109,7 +113,15 @@ public final class WingsCrownModule extends ClientModule {
                     boolean halo = "Halo".equals(style);
                     module.crownMesh = Baked.of(new AccessoryMesh(), m -> m.triangles(tris, metal, halo));
                 } else {
-                    module.crownMesh = Baked.of(new AccessoryMesh(), m -> m.crown(new Matrix4f(), accent, metal));
+                    module.crownMesh = Baked.of(new AccessoryMesh(), m -> {
+                        switch (style) {
+                            case "Laurel" -> m.laurel(metal, accent);
+                            case "Horns" -> m.horns(metal, accent);
+                            case "Ice" -> m.ice(metal, accent);
+                            case "Cat Ears" -> m.catEars(metal, accent);
+                            default -> m.crown(new Matrix4f(), accent, metal);
+                        }
+                    });
                 }
                 module.crownAccent = accent;
                 module.crownMetal = metal;
@@ -120,6 +132,16 @@ public final class WingsCrownModule extends ClientModule {
             matrices.method_22905(0.0625f, 0.0625f, 0.0625f);
             module.crownMesh.submit(matrices, queue, light);
             matrices.method_22909();
+        }
+    }
+
+    private static void wing(AccessoryMesh m, String style, int side, float spread, float size, int accent) {
+        switch (style) {
+            case "Angel" -> m.angelWing(side, spread, size, accent);
+            case "Demon" -> m.demonWing(side, spread, size, accent);
+            case "Butterfly" -> m.butterflyWing(side, spread, size, accent);
+            case "Energy" -> m.energyWing(side, spread, size, accent);
+            default -> m.wing(new Matrix4f(), side, spread, 0.0f, size, accent);
         }
     }
 

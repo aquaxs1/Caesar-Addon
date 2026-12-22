@@ -25,6 +25,7 @@ public final class SettingsTab {
     private static Boolean available;
     private static Field tabField;
     private static Method switchTab;
+    private static List<String> tabNames;
     private static boolean listening;
     private static int ticks;
 
@@ -100,6 +101,22 @@ public final class SettingsTab {
         }
     }
 
+    /** Names of the menu's dock tabs in their order; empty when they cannot be switched from here. */
+    static List<String> tabs() {
+        if (tabNames == null) {
+            List<String> l = new ArrayList<>();
+            try {
+                for (Object c : Class.forName(TAB_CLASS).getEnumConstants()) {
+                    l.add(((Enum<?>) c).name());
+                }
+            } catch (Throwable ignored) {
+                // another ClickGUI: its own dock stays
+            }
+            tabNames = List.copyOf(l);
+        }
+        return tabNames;
+    }
+
     public static void switchTo(Object renderer, String name) {
         try {
             Class<?> t = Class.forName(TAB_CLASS);
@@ -168,9 +185,11 @@ public final class SettingsTab {
             for (int col = 0; col < 2; col++) {
                 ImGui.setCursorPos(pad - 6 * u + col * (colW + gap), bodyY);
                 if (ImGui.beginChild("##caesar_settings_col" + page + "_" + col, colW + 12 * u, bodyH, false, 24)) {
+                    MenuAnimationModule.beginChildWindow();
                     float x = 6 * u, cw = colW;
                     column(g, page, col, x, cw, u);
                     ImGui.dummy(1, 18 * u);
+                    MenuAnimationModule.endWindow();
                 }
                 ImGui.endChild();
             }

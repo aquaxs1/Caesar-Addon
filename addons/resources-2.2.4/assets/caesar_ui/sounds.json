@@ -1,0 +1,42 @@
+{
+  "glass_check_off": {
+    "sounds": [
+      "caesar_ui:glass_check_off"
+    ]
+  },
+  "glass_check_on": {
+    "sounds": [
+      "caesar_ui:glass_check_on"
+    ]
+  },
+  "glass_click": {
+    "sounds": [
+      "caesar_ui:glass_click"
+    ]
+  },
+  "glass_close": {
+    "sounds": [
+      "caesar_ui:glass_close"
+    ]
+  },
+  "glass_hover": {
+    "sounds": [
+      "caesar_ui:glass_hover"
+    ]
+  },
+  "glass_open": {
+    "sounds": [
+      "caesar_ui:glass_open"
+    ]
+  },
+  "glass_select": {
+    "sounds": [
+      "caesar_ui:glass_select"
+    ]
+  },
+  "glass_type": {
+    "sounds": [
+      "caesar_ui:glass_type"
+    ]
+  }
+}

@@ -101,6 +101,43 @@ public final class GuiCalls {
         this.call("renderInlineModuleToggle", new Class<?>[]{ClientModule.class, float.class, float.class}, module, x, w);
     }
 
+    /** The menu's name of a key, or "Key" where the client has no such helper. */
+    public String keyName(int key) {
+        Method m = this.renderer == null ? null : find(this.renderer.getClass(), "keyName", int.class);
+        try {
+            return m == null ? "Key" : String.valueOf(m.invoke(null, key));
+        } catch (ReflectiveOperationException e) {
+            return "Key";
+        }
+    }
+
+    /** True while the menu waits for a key for this module. */
+    public boolean listening(ClientModule module) {
+        try {
+            java.lang.reflect.Field f = this.renderer.getClass().getDeclaredField("listeningModule");
+            f.setAccessible(true);
+            return f.get(this.renderer) == module;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** Starts waiting for a key for this module, like a click on its Key button (its keybind row must be drawn); null stops. */
+    public void listenForKey(ClientModule module) {
+        this.set("listeningModule", module);
+        this.set("listeningFirstFrame", module != null);
+    }
+
+    private void set(String field, Object value) {
+        try {
+            java.lang.reflect.Field f = this.renderer.getClass().getDeclaredField(field);
+            f.setAccessible(true);
+            f.set(this.renderer, value);
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // not in this build of the ClickGUI
+        }
+    }
+
     /** The menu's card title; plain text where the client has no title helper. */
     public void title(String text, float x, float y) {
         Method m = this.renderer == null ? null : find(this.renderer.getClass(), "drawCaesarTitle", String.class, float.class, float.class, boolean.class);

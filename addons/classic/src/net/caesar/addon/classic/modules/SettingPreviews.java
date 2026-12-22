@@ -16,7 +16,7 @@ import net.anubis.client.module.setting.ModeSetting;
 import net.anubis.client.module.setting.Setting;
 
 /**
- * Picture pickers under the style settings of visual modules (Custom Totems, Capes): every style is shown as a
+ * Picture pickers under the style settings of visual modules (Custom Totems, Sword Skins, Capes): every style is shown as a
  * picture, a click picks it. Called by SettingPreviewMixin after the menu draws a setting.
  */
 public final class SettingPreviews {
@@ -29,6 +29,7 @@ public final class SettingPreviews {
     public static void after(Object renderer, ClientModule module, Setting setting, float x, float w) {
         try {
             CustomTotemsModule totems = ModuleRegistry.get(CustomTotemsModule.class);
+            SwordSkinsModule swords = ModuleRegistry.get(SwordSkinsModule.class);
             CapesModule capes = ModuleRegistry.get(CapesModule.class);
             CustomSkyModule sky = ModuleRegistry.get(CustomSkyModule.class);
             if (sky != null && setting == sky.skyType()) {
@@ -40,6 +41,13 @@ public final class SettingPreviews {
                     names[i] = CustomTotemsModule.STYLES[i][1];
                 }
                 grid(totems.style, ids, names, x, w, 42, 42);
+            } else if (swords != null && setting == swords.style) {
+                String[] ids = new String[SwordSkinsModule.STYLES.length], names = new String[ids.length];
+                for (int i = 0; i < ids.length; i++) {
+                    ids[i] = "sword:" + SwordSkinsModule.STYLES[i][0];
+                    names[i] = SwordSkinsModule.STYLES[i][1];
+                }
+                grid(swords.style, ids, names, x, w, 42, 42);
             } else if (capes != null && setting == capes.style) {
                 CapesModule.Style[] all = CapesModule.Style.values();
                 String[] ids = new String[all.length], names = new String[all.length];
@@ -109,6 +117,13 @@ public final class SettingPreviews {
             if (id.startsWith("totem:")) {
                 try (InputStream in = SettingPreviews.class.getResourceAsStream("/assets/caesar/textures/item/totem/" + id.substring(6) + ".png")) {
                     img = in == null ? null : ImageIO.read(in);
+                }
+            } else if (id.startsWith("sword:")) {
+                try (InputStream in = SettingPreviews.class.getResourceAsStream("/assets/caesar/textures/item/sword/" + id.substring(6) + ".png")) {
+                    img = in == null ? null : ImageIO.read(in);
+                    if (img != null && img.getHeight() > img.getWidth()) { // animated: first frame only
+                        img = img.getSubimage(0, 0, img.getWidth(), img.getWidth());
+                    }
                 }
             } else if (id.startsWith("cape:")) {
                 img = CapeTexture.preview(CapesModule.Style.valueOf(id.substring(5)));

@@ -107,6 +107,8 @@ public final class TitleScreens {
             case TitleScreenModule.VANILLA_PLUS -> TitleSober.vanillaPlus(ctx);
             case TitleScreenModule.SAKURA -> TitleSober.sakura(ctx);
             case TitleScreenModule.ISLAND -> TitleSober.island(ctx);
+            case TitleScreenModule.ECLIPSE -> TitleSober.eclipse(ctx);
+            case TitleScreenModule.VALLEY -> TitleSober.valley(ctx);
             case TitleScreenModule.LARP -> {
                 if (sceneOnly) {
                     TitleLarp.backdrop(ctx);

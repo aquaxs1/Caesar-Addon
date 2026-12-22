@@ -54,6 +54,7 @@ import net.caesar.addon.advanced.modules.NetheriteSeedFinderModule;
 import net.caesar.addon.advanced.modules.GameFontModule;
 import net.caesar.addon.advanced.modules.AnticheatStatusModule;
 import net.caesar.addon.advanced.modules.CustomTotemsModule;
+import net.caesar.addon.advanced.modules.SwordSkinsModule;
 import net.caesar.addon.advanced.modules.JellyBlocksModule;
 import net.caesar.addon.advanced.modules.WingsCrownModule;
 import net.caesar.addon.advanced.modules.CapesModule;
@@ -130,6 +131,7 @@ final class CaesarModules {
         ModuleRegistry.add(new GameFontModule());
         ModuleRegistry.add(new AnticheatStatusModule());
         ModuleRegistry.add(new CustomTotemsModule());
+        ModuleRegistry.add(new SwordSkinsModule());
         ModuleRegistry.add(new JellyBlocksModule());
         ModuleRegistry.add(new WingsCrownModule());
         ModuleRegistry.add(new CapesModule());

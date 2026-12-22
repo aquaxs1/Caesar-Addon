@@ -18,7 +18,7 @@ import net.minecraft.class_642;
 /** Glass widgets and the extra effects of the title screens (see {@link TitleScreens}). */
 final class TitleKit {
     static final String DISCORD = "https://discord.gg/Yn2jKvVUc8";
-    private static final String[] NEWS = {"New widgets: music, weather, system", "Title screen behind every menu", "Background palettes"};
+    private static final String[] NEWS = {"3 new menu styles", "17 animated skies", "New emotes, wings, capes, swords"};
     /** Minecraft's 16 chat colours (RGB) for the section-sign codes 0-9 and a-f. */
     private static final int[] MC_COLORS = {0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xFFAA00, 0xAAAAAA,
         0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF};
@@ -281,7 +281,7 @@ final class TitleKit {
         ImDrawList dl = ctx.bg();
         float u = ctx.scale(), line = 24 * u, h = 40 * u + NEWS.length * line;
         TitleScreens.glass(dl, x, y, w, h, 16 * u, a);
-        ctx.text(dl, ctx.tagFont(), x + 16 * u, y + 11 * u, 0xFFFFFFFF, 0.6f * a, "WHAT'S NEW  ·  2.2.3");
+        ctx.text(dl, ctx.tagFont(), x + 16 * u, y + 11 * u, 0xFFFFFFFF, 0.6f * a, "WHAT'S NEW  ·  2.2.4");
         float ly = y + 34 * u;
         for (String n : NEWS) {
             dl.addCircleFilled(x + 20 * u, ly + ctx.textHeight(ctx.bodyFont()) / 2, 2.5f * u, c(0xFFFFD27A, a), 8);

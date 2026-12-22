@@ -85,7 +85,13 @@ final class TitleSober {
         if (TitleScreens.sceneDone()) {
             return;
         }
-        // menu (SoberScreen layout, sizes in its 323-pixel reference height)
+        soberMenu(ctx);
+    }
+
+    /** SoberScreen's centred menu, sizes in its 323-pixel reference height. */
+    private static void soberMenu(MenuContext ctx) {
+        ImDrawList dl = ctx.bg();
+        float w = ctx.width(), h = ctx.height(), t = ctx.time();
         float s = h / 323f;
         float top = h / 2 - 92 * s, logoY = top + 22 * s;
         float a0 = appear(ctx, 0.0f);
@@ -108,6 +114,93 @@ final class TitleSober {
         float u = ctx.scale();
         TitleKit.column(ctx, 36 * u, h * 0.5f - 160 * u, 300 * u, 1.0f, "clock", "servers");
         TitleKit.column(ctx, w - 336 * u, h * 0.5f - 120 * u, 300 * u, 1.0f, "news", "discord");
+    }
+
+    // ------------------------------------------------------------------ Eclipse, Silver Valley (SoberClient's Silver)
+
+    private static double cycle(double v) {
+        return v - Math.floor(v);
+    }
+
+    private static void light(ImDrawList dl, float x, float y, float r, double alpha255) {
+        SoftUi.dot(dl, x, y, r, (int) Math.max(0, Math.min(255, alpha255)) << 24 | c(0xFFFFFFFF) & 0xFFFFFF);
+    }
+
+    private static void picture(ImDrawList dl, String name, float x, float y, float w, float h, double alpha255) {
+        ThemeImages.Texture t = tex("sober/" + name);
+        if (t != null) {
+            dl.addImage(t.id(), x, y, x + w, y + h, 0, 0, 1, 1, c(0xFFFFFFFF, (float) Math.max(0, Math.min(1, alpha255 / 255))));
+        }
+    }
+
+    /** Eclipse over a waterfall: mist, comets on the ring, falling water, spray and rising dust. */
+    static void eclipse(MenuContext ctx) {
+        ImDrawList dl = ctx.bg();
+        float w = ctx.width(), h = ctx.height(), ratio = 1672.0f / 941.0f;
+        float iw = Math.max(w, h * ratio), ih = iw / ratio, x = (w - iw) * 0.55f, y = (h - ih) * 0.25f, s = iw / 1672;
+        double t = ctx.time();
+        dl.addRectFilled(0, 0, w, h, c(0xFF08080A));
+        picture(dl, "eclipse.png", x, y, iw, ih, 255);
+        for (int i = 0; i < 5; i++) {
+            double v = cycle(t * (0.009 + i * 0.0017) + i * 0.217);
+            float px = 360 + (float) v * 1460, py = 735 + 73 * (i % 3) + 18 * (float) Math.sin(t * 0.25 + i);
+            picture(dl, i % 2 == 0 ? "veil0.png" : "veil1.png", x + (px - 310) * s, y + (py - 85) * s, 620 * s, 182 * s, 118 * Math.sin(Math.PI * v));
+        }
+        picture(dl, "veil1.png", x + (609 + 55 * (float) Math.sin(t * 0.13)) * s, y + 522 * s, 356 * s, 121 * s, 99);
+        for (int i = 0; i < 4; i++) {
+            for (int k = 0; k < 12; k++) {
+                double a = t * 0.235 + i * Math.PI / 2 - k * 0.009, ca = Math.cos(a), sa = Math.sin(a);
+                float px = (float) (1196 + 429 * ca + 19 * sa), py = (float) (210 - 163 * ca + 50 * sa);
+                if (sa < 0 && px > 951 && px < 1407 || px > 1200 && px < 1510 && py > 135) {
+                    continue; // behind the planet
+                }
+                light(dl, x + px * s, y + py * s, s * (k == 0 ? 6 : 2), 220 - k * 17);
+                if (k == 0) {
+                    light(dl, x + px * s, y + py * s, 16 * s, 106);
+                }
+            }
+        }
+        for (int i = 0; i < 48; i++) {
+            double v = cycle(i * 0.61803399 + t * (0.59 + 0.039 * (i % 7)));
+            float f = (float) (0.32 * v + 0.68 * v * v), py = 565 + 313 * f;
+            float px = 1252 + i * 23 % 57 - 12 * (float) (1 - Math.exp(-f * 15)) + 2 * (float) Math.sin(t * 3 + i), len = (15 + 54 * f) * (1 + i % 4 * 0.16f);
+            picture(dl, "veil2.png", x + (px - 3) * s, y + (py - len / 2) * s, (5 + i % 5) * s, len * s, 166 * Math.sin(Math.PI * v));
+        }
+        for (int i = 0; i < 17; i++) {
+            float v = (float) cycle(t * 0.54 + i * 0.371);
+            light(dl, x + (1267 + (i % 2 == 0 ? 1 : -1) * (15 + i * 3) * v) * s, y + (865 - 49 * v + 19 * v * v) * s, (6 + 20 * v) * s, 97 * (1 - v));
+        }
+        if (TitleScreenModule.weather()) {
+            for (int i = 0; i < 64; i++) {
+                float v = (float) cycle(t * (0.012 + 0.002 * (i % 6)) + i * 0.75487766);
+                light(dl, x + s * (float) (1672 * cycle(i * 0.618034) + 19 * Math.sin(t * 0.29 + i) + v * 23), y + 941 * s * (1 - v), s * (2 + i % 4),
+                    (85 + 56 * Math.sin(t * 0.71 + i)) * Math.sin(v * Math.PI));
+            }
+        }
+        dl.addRectFilledMultiColor(0, 0, w * 0.75f, h, c(0x90000000), c(0), c(0), c(0x90000000));
+        if (!TitleScreens.sceneDone()) {
+            soberMenu(ctx);
+        }
+    }
+
+    /** Quiet valley with rising lights on both sides. */
+    static void valley(MenuContext ctx) {
+        ImDrawList dl = ctx.bg();
+        float w = ctx.width(), h = ctx.height();
+        double t = ctx.time();
+        float k = Math.max(w / 1672, h / 941) * (1.04f + 0.015f * (float) Math.sin(t * 0.06)), lx = ctx.lookX() * 10 * k, ly = ctx.lookY() * 6 * k;
+        dl.addRectFilled(0, 0, w, h, c(0xFF08080A));
+        picture(dl, "valley.png", (w - 1672 * k) / 2 - lx, (h - 941 * k) * 0.28f - ly, 1672 * k, 941 * k, 255);
+        dl.addRectFilled(0, 0, w, h, c(0x5B040810));
+        if (TitleScreenModule.weather()) {
+            for (int i = 0; i < 36; i++) {
+                float v = (float) cycle(i * 0.618 + t * (0.016 + i % 4 * 0.004)), p = (float) (0.025 + 0.16 * cycle(i * 0.4142) + 0.012 * Math.sin(t * 0.3 + i));
+                light(dl, w * (i % 2 == 0 ? p : 1 - p), h * (1 - v), Math.max(1, k * (3 + i % 4)), 159 * Math.sin(Math.PI * v));
+            }
+        }
+        if (!TitleScreens.sceneDone()) {
+            soberMenu(ctx);
+        }
     }
 
     /** SoberScreen's glass pill: grows a little and turns white on hover, with an icon before the label. */
