@@ -225,6 +225,7 @@ public final class FlagReasons {
     final class Probes {
         BaseFinderModule base;
         BaseOutlineModule outline;
+        SoundFinderModule sounds;
         ActivityTrackerModule activity;
         LongOpenHashSet activityShown;
         SusChunkFinderModule sus;
@@ -243,6 +244,9 @@ public final class FlagReasons {
             }
             if (ModuleRegistry.get(BaseOutlineModule.class) instanceof BaseOutlineModule m && m.isEnabled() && (!display || m.showReasons())) {
                 this.outline = m;
+            }
+            if (ModuleRegistry.get(SoundFinderModule.class) instanceof SoundFinderModule m && m.isEnabled() && (!display || m.showReasons())) {
+                this.sounds = m;
             }
             if (ModuleRegistry.get(ActivityTrackerModule.class) instanceof ActivityTrackerModule m && on(m, display)
                     && read(ActivityTrackerModule.class, "shown", m) instanceof LongOpenHashSet set) {
@@ -285,11 +289,14 @@ public final class FlagReasons {
             if (this.outline != null) {
                 out.put("Base Outline", this.outline.chunks());
             }
+            if (this.sounds != null) {
+                out.put("Sound Finder", this.sounds.chunks());
+            }
             return out;
         }
 
         boolean any() {
-            return this.activity != null || this.sus != null || this.better != null || this.scanner != null || this.outline != null;
+            return this.activity != null || this.sus != null || this.better != null || this.scanner != null || this.outline != null || this.sounds != null;
         }
 
         boolean flags(long key) {
@@ -297,7 +304,8 @@ public final class FlagReasons {
                 || this.sus != null && this.sus.flaggedChunks().contains(key)
                 || this.better != null && this.better.flaggedChunks().contains(key)
                 || this.scanner != null && this.scannerShown.contains(key)
-                || this.outline != null && this.outline.chunks().contains(key);
+                || this.outline != null && this.outline.chunks().contains(key)
+                || this.sounds != null && this.sounds.spotIn(key) != null;
         }
     }
 
@@ -359,6 +367,16 @@ public final class FlagReasons {
                     lines.add(new String[]{"ACTIVE: Activity Tracker flags it too", ""});
                 }
                 sections.add(new Section("Base Outline", pct(a.blocks(), probes.outline.minBlocks()), lines));
+            }
+        }
+        if (probes.sounds != null && (k = near(sets.get("Sound Finder"), key)) != Long.MIN_VALUE) {
+            SoundFinderModule.Spot s = probes.sounds.spotIn(k);
+            if (s != null) {
+                List<String[]> lines = new ArrayList<>();
+                for (String part : s.parts()) {
+                    lines.add(new String[]{"heard " + part, ""});
+                }
+                sections.add(new Section("Sound Finder", pct(s.score, SoundFinderModule.findScore()), lines));
             }
         }
         // Base Finder has its own box; it only joins here so the chance covers everything that agrees on the spot

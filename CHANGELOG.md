@@ -1,5 +1,9 @@
 # Changelog
 
+## Caesar Addon 2.2.5 / Caesar Client 2.2.5 (+ Mobile), in progress
+- Sound Finder (new module, Base Raid): marks where sounds under the ground come from (note blocks, jukeboxes, pistons, dispensers, chests, doors, work blocks, players, villagers), with box, tracer, label, chat and toast alerts. Besides sound packets it reads block events and level events, which vanilla sends up to 64 blocks away (note block sounds 48, other sounds 16). It only uses what the server sends to the client and sends nothing itself. "Check Server" tells whether sounds from below Max Y arrive on the current server and how far down you can hear. Spots join the reasons card, /finds, Discord Alerts and RTP Base Hunt (FlagReasons)
+- Build: `tools/anubis-1.0/build-2.2.5.sh`. Tested in game on the integrated server (test/SoundProbe.java): note block, piston and dispenser heard from 55 blocks above, nothing from 69, filters for natural sounds, near sounds and Max Y. Not tested: DonutSMP, Anubis with the addon jars, Mobile
+
 ## Caesar Addon 2.2.4 / Caesar Client 2.2.4 (+ Mobile)
 - GUI Style "Smooth Sober": port of the SoberClient menu (Violet, GPL-3.0): frosted panel over the blurred game, drifting mist, stars and comets, Saturn next to the logo, Inter font, sidebar with categories, module cards that open a settings drawer, spring animations and click, hover, open and close sounds. The dock's tabs sit in the panel. New settings: opacity, Frosted Background, Panel Background Animation, Menu Sounds and volume (SoberPanel, SoftUi, SoftRows, SoftFonts, FrostGlass)
 - GUI Style "Transparent Clarity": almost clear panel with categories on top and modules in three columns, settings open next to the list. While it is open the game's menu blur is off and the dimming is lighter, so the world stays visible (ClarityPanel, ClearWorldMixin)

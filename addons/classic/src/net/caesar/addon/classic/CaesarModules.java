@@ -14,6 +14,7 @@ import net.caesar.addon.classic.modules.DiscordLinkModule;
 import net.caesar.addon.classic.modules.DiscordAlertsModule;
 import net.caesar.addon.classic.modules.NewChunksModule;
 import net.caesar.addon.classic.modules.BaseOutlineModule;
+import net.caesar.addon.classic.modules.SoundFinderModule;
 import net.caesar.addon.classic.modules.HitMarkerModule;
 import net.caesar.addon.classic.modules.TrailsModule;
 import net.caesar.addon.classic.modules.PlayerArrowsModule;
@@ -91,6 +92,7 @@ final class CaesarModules {
         ModuleRegistry.add(new DiscordAlertsModule());
         ModuleRegistry.add(new NewChunksModule());
         ModuleRegistry.add(new BaseOutlineModule());
+        ModuleRegistry.add(new SoundFinderModule());
         ModuleRegistry.add(new HitMarkerModule());
         ModuleRegistry.add(new TrailsModule());
         ModuleRegistry.add(new PlayerArrowsModule());
