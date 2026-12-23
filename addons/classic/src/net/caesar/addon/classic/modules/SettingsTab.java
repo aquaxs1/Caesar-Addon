@@ -261,9 +261,9 @@ public final class SettingsTab {
                 if (col == 0) {
                     section(g, "Font", byId("game-font"), byId("game-font"), x, w);
                     section(g, "Hand Pose", null, byId("hand-pose"), x, w);
-                    section(g, "Configs", byId("autosave-config"), null, x, w);
                 } else {
                     performance(g, x, w);
+                    section(g, "Autosave Config", byId("autosave-config"), null, x, w);
                     discord(g, x, w, u);
                 }
             }
