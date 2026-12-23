@@ -262,7 +262,14 @@ final class TitleWidgets {
         static volatile byte[] cover;
         static volatile int coverVersion;
         static volatile long seen;
-        static final AtomicInteger REQUEST = new AtomicInteger();
+        /** Clicks not handed on yet: skips to the next (+) or previous (-) song, and presses of play/pause. */
+        private static final AtomicInteger SKIPS = new AtomicInteger(), TOGGLES = new AtomicInteger();
+        /** Until when the clicked state counts: the player needs a moment before it reports the new one. */
+        private static volatile long settleUntil;
+        private static final Object WAKE = new Object();
+        private static final int COVER_SIDE = 256;
+        private static byte[] coverSource;
+        private static int coverSourceVersion = -1;
         private static Thread thread;
         private static ThemeImages.Texture coverTexture;
         private static int coverTextureVersion = -1;
@@ -271,6 +278,62 @@ final class TitleWidgets {
             seen = System.currentTimeMillis();
             if (thread == null) {
                 thread = daemon(Media::run, "Caesar title music");
+            }
+        }
+
+        /** A click on the widget (render thread): shown at once, handed to the player by the reader thread right away. */
+        static void click(int kind) {
+            if (kind == 1) {
+                if (!available) {
+                    return;
+                }
+                position = positionNow();
+                sampledAt = System.currentTimeMillis();
+                playing = !playing;
+                settleUntil = sampledAt + 2500;
+                TOGGLES.incrementAndGet();
+            } else {
+                SKIPS.addAndGet(kind == 2 ? 1 : -1);
+            }
+            synchronized (WAKE) {
+                WAKE.notifyAll();
+            }
+        }
+
+        private static boolean clicked() {
+            return TOGGLES.get() != 0 || SKIPS.get() != 0;
+        }
+
+        private static void pause(long ms) {
+            synchronized (WAKE) {
+                if (!clicked()) {
+                    try {
+                        WAKE.wait(ms);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+            }
+        }
+
+        /** The picture at the size the widget needs, made here so the title screen does not stop for a large cover. */
+        private static byte[] shrink(byte[] bytes) {
+            try {
+                java.awt.image.BufferedImage in = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(bytes));
+                if (in == null || Math.max(in.getWidth(), in.getHeight()) <= COVER_SIDE) {
+                    return bytes;
+                }
+                float k = COVER_SIDE / (float) Math.max(in.getWidth(), in.getHeight());
+                int w = Math.max(1, Math.round(in.getWidth() * k)), h = Math.max(1, Math.round(in.getHeight() * k));
+                java.awt.image.BufferedImage out = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                java.awt.Graphics2D g = out.createGraphics();
+                g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                g.drawImage(in.getScaledInstance(w, h, java.awt.Image.SCALE_AREA_AVERAGING), 0, 0, null);
+                g.dispose();
+                java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();
+                return javax.imageio.ImageIO.write(out, "png", png) ? png.toByteArray() : bytes;
+            } catch (Exception | LinkageError e) {
+                return bytes;
             }
         }
 
@@ -287,26 +350,38 @@ final class TitleWidgets {
                         source = Platform.isWindows() ? new MediaSession(null) : PlayerSource.spotify();
                     }
                     PlayerSource p = (PlayerSource) source;
-                    int req = REQUEST.getAndSet(0);
-                    if (req == 1) {
+                    if ((TOGGLES.getAndSet(0) & 1) == 1) {
                         p.togglePlayPause();
-                    } else if (req == 2) {
+                    }
+                    int skips = SKIPS.getAndSet(0);
+                    if (skips > 0) {
                         p.skipNext();
-                    } else if (req == 3) {
+                    } else if (skips < 0) {
                         p.skipPrevious();
                     }
                     MediaSession.Snapshot s = p.poll();
+                    if (TOGGLES.get() != 0) {
+                        continue; // clicked while reading: this state is old already
+                    }
                     if (s != null && s.title() != null && !s.title().isBlank()) {
                         title = s.title();
                         artist = s.artist();
                         duration = s.durationMs();
-                        position = s.positionMs();
-                        sampledAt = s.sampledAtMs() > 0 ? s.sampledAtMs() : System.currentTimeMillis();
-                        playing = s.state() == MediaSession.PlaybackState.PLAYING;
+                        boolean now = s.state() == MediaSession.PlaybackState.PLAYING;
+                        if (now == playing || System.currentTimeMillis() > settleUntil) {
+                            position = s.positionMs();
+                            sampledAt = s.sampledAtMs() > 0 ? s.sampledAtMs() : System.currentTimeMillis();
+                            playing = now;
+                        }
                         rate = s.rate() > 0 ? s.rate() : 1;
-                        if (s.hasThumbnail() && s.thumbnailVersion() != coverVersion) {
-                            cover = s.thumbnail();
-                            coverVersion = s.thumbnailVersion();
+                        if (s.hasThumbnail() && s.thumbnailVersion() != coverSourceVersion) {
+                            coverSourceVersion = s.thumbnailVersion();
+                            byte[] art = s.thumbnail();
+                            if (!java.util.Arrays.equals(art, coverSource)) { // players send the same cover again on pause and play
+                                coverSource = art;
+                                cover = shrink(art);
+                                coverVersion++;
+                            }
                         }
                         available = true;
                     } else {
@@ -320,7 +395,7 @@ final class TitleWidgets {
                         return;
                     }
                 }
-                sleep(REQUEST.get() != 0 ? 50 : 1000);
+                pause(System.currentTimeMillis() < settleUntil ? 250 : 1000);
             }
         }
 
@@ -336,6 +411,7 @@ final class TitleWidgets {
             byte[] bytes = cover;
             if (bytes != null && coverTextureVersion != coverVersion) {
                 coverTextureVersion = coverVersion;
+                ThemeImages.get().retireTexture(coverTexture);
                 try {
                     coverTexture = ThemeImages.decode(bytes, "title music cover", false);
                 } catch (Throwable e) {
@@ -408,13 +484,7 @@ final class TitleWidgets {
             dl.addRectFilled(Math.min(cx + d * s * 0.5f, cx + d * s * 0.8f), cy - s * 0.8f, Math.max(cx + d * s * 0.5f, cx + d * s * 0.8f), cy + s * 0.8f, col);
         }
         if (over && ctx.clicked() && !TitleScreens.wasClicked) {
-            Media.REQUEST.set(kind);
-            if (kind == 1 && Media.available) {
-                // flip at once, the next poll confirms it
-                Media.position = Media.positionNow();
-                Media.sampledAt = System.currentTimeMillis();
-                Media.playing = !Media.playing;
-            }
+            Media.click(kind);
         }
     }
 

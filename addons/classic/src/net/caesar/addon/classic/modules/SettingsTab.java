@@ -21,7 +21,7 @@ import net.anubis.client.module.setting.Setting;
 public final class SettingsTab {
     private static final String TAB_CLASS = "net.anubis.client.gui.ClickGuiRenderer$Tab";
     private static final Set<String> MOVED = Set.of("hud", "radar", "spotify-hud", "keystrokes", "anticheat-status", "gui-style", "title-screen", "caesar-panel", "performance",
-        "performance-mode", "game-font", "caesar-discord", "hand-pose", "atmosphere", "browser");
+        "performance-mode", "game-font", "caesar-discord", "hand-pose", "atmosphere", "browser", "autosave-config");
     private static Boolean available;
     private static Field tabField;
     private static Method switchTab;
@@ -261,6 +261,7 @@ public final class SettingsTab {
                 if (col == 0) {
                     section(g, "Font", byId("game-font"), byId("game-font"), x, w);
                     section(g, "Hand Pose", null, byId("hand-pose"), x, w);
+                    section(g, "Configs", byId("autosave-config"), null, x, w);
                 } else {
                     performance(g, x, w);
                     discord(g, x, w, u);

@@ -16,6 +16,7 @@ import net.caesar.addon.advanced.modules.NewChunksModule;
 import net.caesar.addon.advanced.modules.BaseOutlineModule;
 import net.caesar.addon.advanced.modules.SoundFinderModule;
 import net.caesar.addon.advanced.modules.AutoTunnelModule;
+import net.caesar.addon.advanced.modules.AutosaveConfigModule;
 import net.caesar.addon.advanced.modules.HitMarkerModule;
 import net.caesar.addon.advanced.modules.TrailsModule;
 import net.caesar.addon.advanced.modules.PlayerArrowsModule;
@@ -127,6 +128,7 @@ final class CaesarModules {
         ModuleRegistry.add(new ReachModule());
         ModuleRegistry.add(new GrimGlideModule());
         ModuleRegistry.add(new ModHiderModule());
+        ModuleRegistry.add(new AutosaveConfigModule());
         ModuleRegistry.add(new HideStreamModule());
         ModuleRegistry.add(new AntiEspBypassModule());
         ModuleRegistry.add(new FakeRolesModule());
