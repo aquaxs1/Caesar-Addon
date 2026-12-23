@@ -74,7 +74,7 @@ final class DigDown {
         if (state.method_26214(level, block) < 0.0f) {
             return this.fail("unbreakable block");
         }
-        if (!this.tool(me, state)) {
+        if (!tool(me, state)) {
             return this.fail("no good pickaxe in the hotbar");
         }
         double dx = block.method_10263() + 0.5 - me.method_23317(), dz = block.method_10260() + 0.5 - me.method_23321();
@@ -152,7 +152,7 @@ final class DigDown {
     }
 
     /** Selects the fastest usable tool for the block; false when stone would have to be dug without a pickaxe. */
-    private boolean tool(class_746 me, class_2680 state) {
+    static boolean tool(class_746 me, class_2680 state) {
         class_1661 inv = me.method_31548();
         int best = -1;
         float speed = 1.0f;

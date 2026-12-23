@@ -1124,7 +1124,7 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
             }
             float w = storageWeight(id);
             if (w > 0.0f) {
-                find.add(w, label(id));
+                find.addStorage(id, w);
                 find.mark(pos.method_10263(), pos.method_10264(), pos.method_10260());
             }
         }
@@ -1306,7 +1306,7 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
         }
         float w = storageWeight(id);
         if (w > 0.0f) {
-            find.add(w, label(id));
+            find.addStorage(id, w);
             find.mark(x, y, z);
         }
     }
@@ -1390,8 +1390,9 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
         return switch (id) {
             case "beacon", "conduit" -> 8.0f;
             case "ender_chest", "enchanting_table", "crafter" -> 5.0f;
-            case "hopper", "trapped_chest", "sign", "hanging_sign", "daylight_detector", "comparator", "brewing_stand" -> 3.0f;
+            case "hopper", "trapped_chest", "daylight_detector", "comparator", "brewing_stand" -> 3.0f;
             case "bed", "banner", "jukebox", "dispenser", "dropper", "chiseled_bookshelf" -> 2.0f;
+            case "sign", "hanging_sign" -> 0.5f; // and Find.addStorage caps them per chunk
             case "chest", "barrel", "furnace", "blast_furnace", "smoker", "lectern", "campfire", "skull" -> 1.0f;
             default -> 0.0f;
         };
@@ -1808,6 +1809,8 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
         float seed;
         /** Generated structure the chunk lies in (seed), or null. */
         String structure;
+        private static final float MAX_SIGNS = 2.0f;
+        private float signs;
         int spawners;
         int naturalSpawners;
         boolean seedPending;
@@ -1825,6 +1828,18 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
         void add(float weight, String what) {
             this.score += weight;
             this.why.merge(what, weight, Float::sum);
+        }
+
+        /** Signs hang in every shop and on every claim, so all signs of a chunk together stay a hint. */
+        void addStorage(String id, float weight) {
+            if (id.endsWith("sign")) {
+                weight = Math.min(weight, MAX_SIGNS - this.signs);
+                if (weight <= 0.0f) {
+                    return;
+                }
+                this.signs += weight;
+            }
+            this.add(weight, label(id));
         }
 
         void mark(int x, int y, int z) {

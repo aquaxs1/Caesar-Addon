@@ -160,6 +160,7 @@ final class FindLog {
         }
         try {
             RtpHuntModule.offer(e);
+            AutoTunnelModule.offer(e);
         } catch (Throwable ignored) {
             // the hunt must never break the list
         }
