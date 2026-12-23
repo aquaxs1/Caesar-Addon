@@ -24,7 +24,6 @@ import net.anubis.client.module.setting.BooleanSetting;
 import net.anubis.client.module.setting.ColorSetting;
 import net.anubis.client.module.setting.NumberSetting;
 import net.anubis.client.util.FoglessLines;
-import net.anubis.client.util.LevelUtil;
 import net.minecraft.class_1297;
 import net.minecraft.class_1799;
 import net.minecraft.class_1802;
@@ -58,6 +57,12 @@ public final class SoundFinderModule extends ClientModule {
     private static final double MERGE = 4.0;
     private static final long SAME_SOUND_MS = 250L;
     private static final float FIND_SCORE = 6.0f;
+    /** Moving this far within one tick is a teleport (RTP, home, spawn). */
+    private static final double TELEPORT = 64.0;
+    /** Nothing is heard from further away; such a sound was still on its way during a teleport. */
+    private static final double MAX_HEARING = 128.0;
+    /** Spots further away than this are forgotten. */
+    private static final double KEEP_RANGE = 384.0;
 
     /** What a sound says about its source, and how much it counts as a sign of a base. */
     enum Kind {
@@ -73,7 +78,8 @@ public final class SoundFinderModule extends ClientModule {
         }
     }
 
-    private final NumberSetting maxY = this.addSetting("max-y", new NumberSetting("Max Y", 0.0f, -64.0f, 128.0f).step(1.0f));
+    private final BooleanSetting onlyDeep = this.addSetting("only-deep", new BooleanSetting("Only Detect Under Y 0", true));
+    private final NumberSetting maxY = this.addSetting("limit-y", new NumberSetting("Max Y", 320.0f, -64.0f, 320.0f).step(1.0f));
     private final NumberSetting ignoreNear = this.addSetting("ignore-near", new NumberSetting("Ignore Near Me", 6.0f, 0.0f, 24.0f).step(1.0f));
     private final BooleanSetting notes = this.addSetting("notes", new BooleanSetting("Note Blocks & Jukeboxes", true));
     private final BooleanSetting redstone = this.addSetting("redstone", new BooleanSetting("Redstone", true));
@@ -100,6 +106,7 @@ public final class SoundFinderModule extends ClientModule {
     private final List<Spot> spots = new ArrayList<>();
     private volatile Long2ObjectOpenHashMap<Spot> flagged = new Long2ObjectOpenHashMap<>();
     private class_638 trackedLevel;
+    private double lastX, lastZ;
     private int ticks;
 
     // "Check Server": what arrived since the module was turned on or the world changed
@@ -115,6 +122,7 @@ public final class SoundFinderModule extends ClientModule {
         BooleanSetting notifications = this.usesNotifications();
         this.sound.visibleWhen(notifications::get);
         this.scale.visibleWhen(this.labels::get);
+        this.maxY.visibleWhen(() -> !this.onlyDeep.get());
         this.addSetting("print", new ActionSetting("Print Spots", this::print));
         this.addSetting("check", new ActionSetting("Check Server", this::check));
         this.addSetting("clear", new ActionSetting("Clear", this::reset));
@@ -134,6 +142,10 @@ public final class SoundFinderModule extends ClientModule {
     private void reset() {
         this.queue.clear();
         this.queued.set(0);
+        this.forget();
+    }
+
+    private void forget() {
         this.spots.clear();
         this.flagged = new Long2ObjectOpenHashMap<>();
         this.since = System.currentTimeMillis();
@@ -310,7 +322,12 @@ public final class SoundFinderModule extends ClientModule {
         if (level != this.trackedLevel) {
             this.trackedLevel = level;
             this.reset();
+        } else if (sq(me.method_23317() - this.lastX) + sq(me.method_23321() - this.lastZ) > TELEPORT * TELEPORT) {
+            // what was heard at the old place says nothing about the new one; the queue may already hold new sounds
+            this.forget();
         }
+        this.lastX = me.method_23317();
+        this.lastZ = me.method_23321();
         long now = System.currentTimeMillis();
         for (Heard h; (h = this.queue.poll()) != null; ) {
             this.queued.decrementAndGet();
@@ -318,7 +335,7 @@ public final class SoundFinderModule extends ClientModule {
         }
         if (++this.ticks % 20 == 0) {
             long keep = (long) (this.memory.get() * 60000.0f);
-            this.spots.removeIf(s -> now - s.last > keep);
+            this.spots.removeIf(s -> now - s.last > keep || sq(s.x() - this.lastX) + sq(s.z() - this.lastZ) > KEEP_RANGE * KEEP_RANGE);
             Long2ObjectOpenHashMap<Spot> found = new Long2ObjectOpenHashMap<>();
             for (Spot s : this.spots) {
                 if (s.score >= FIND_SCORE && s.count >= this.minSounds.getInt()) {
@@ -346,18 +363,17 @@ public final class SoundFinderModule extends ClientModule {
         }
         double dx = x - me.method_23317(), dy = y - me.method_23318(), dz = z - me.method_23321();
         double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (distance <= this.ignoreNear.get()) {
+        if (distance <= this.ignoreNear.get() || distance > MAX_HEARING) {
             return;
         }
         this.heardAll++;
         this.farthest = Math.max(this.farthest, distance);
         this.lowest = Math.min(this.lowest, y);
-        // Max Y is about the overworld's underground; the Nether and the End have none
-        if (LevelUtil.isOverworld(level)) {
-            if (y >= this.maxY.get()) {
-                return;
-            }
+        if (y < 0.0) {
             this.heardBelow++;
+        }
+        if (y >= (this.onlyDeep.get() ? 0.0f : this.maxY.get())) {
+            return;
         }
         if (!this.wanted(h.kind)) {
             return;
@@ -414,7 +430,7 @@ public final class SoundFinderModule extends ClientModule {
         }
     }
 
-    /** Tells whether this server sends sounds from below Max Y at all, and how far down you can hear from here. */
+    /** Tells whether this server sends sounds from below Y 0 at all, and how far down you can hear from here. */
     private void check() {
         class_746 me = class_310.method_1551().field_1724;
         if (!this.isEnabled() || me == null) {
@@ -423,7 +439,7 @@ public final class SoundFinderModule extends ClientModule {
         }
         long seconds = Math.max(1L, (System.currentTimeMillis() - this.since) / 1000L);
         int y = (int) Math.floor(me.method_23318());
-        ModuleChat.send(this, "Last " + (seconds < 120 ? seconds + " s" : seconds / 60 + " min") + ": " + this.heardAll + " sounds, " + this.heardBelow + " of them below Y " + this.maxY.getInt() + "."
+        ModuleChat.send(this, "Last " + (seconds < 120 ? seconds + " s" : seconds / 60 + " min") + ": " + this.heardAll + " sounds, " + this.heardBelow + " of them below Y 0."
             + (this.heardAll == 0 ? "" : " Lowest Y " + (int) Math.floor(this.lowest) + ", farthest " + Math.round(this.farthest) + " blocks."));
         ModuleChat.send(this, "From Y " + y + " a normal server lets you hear note blocks, pistons and chests down to Y " + (y - 64) + ", other sounds down to Y " + (y - 16) + ".");
     }
