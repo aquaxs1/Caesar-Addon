@@ -29,12 +29,40 @@ public class LightProbe {
         cmd("tp Probe 6000 90 6000"); sleep(1500); ch("rtp (expect 0)"); loaded(6000, 6000, 3); sleep(5000); ch("new terrain, untouched");
         log("DONE"); sleep(300); Runtime.getRuntime().halt(0);
     }
+    static void clear2() { on(() -> { try { ((java.util.Map<?, ?>) get(module("Light Finder"), "changes")).clear(); } catch (Throwable e) { log("FAIL " + e); } }); sleep(100); }
+    static void reveal(String n) { // the server shows light it kept to itself
+        on(() -> { try { Object m = module("Light Finder"); Object level = get(m, "trackedLevel"); java.util.Map<Long, Object> known = (java.util.Map<Long, Object>) get(m, "known");
+            java.lang.reflect.Method cmp = null, snap = null; for (java.lang.reflect.Method x : m.getClass().getDeclaredMethods()) { x.setAccessible(true); if (x.getName().equals("compare")) cmp = x; if (x.getName().equals("snapshot")) snap = x; }
+            java.lang.reflect.Constructor<?> c = cmp.getParameterTypes()[1].getDeclaredConstructors()[0]; c.setAccessible(true); int k = 0;
+            for (long key : new java.util.ArrayList<>(known.keySet())) { int cx = (int) key, cz = (int) (key >> 32); Object now = snap.invoke(null, level, cx, cz); java.util.Map<Integer, byte[]> real = (java.util.Map<Integer, byte[]>) get(now, "sections");
+                boolean lit = false; for (byte[] b : real.values()) for (byte v : b) lit |= v != 0; if (!lit) continue; k++; java.util.Map<Integer, byte[]> old = (java.util.Map<Integer, byte[]>) get(known.get(key), "sections"); old.replaceAll((a, b) -> new byte[2048]);
+                cmp.invoke(m, level, c.newInstance(cx, cz, false, real), System.currentTimeMillis() + 0L); }
+            log(n + ": " + k + " lit chunks shown at once, suspects " + ((java.util.List<?>) get(m, "suspects")).size()); } catch (Throwable e) { log("FAIL " + e); } });
+        sleep(2500); ch(n); clear();
+    }
+    static void nature() {
+        en("Light Finder"); on(() -> { try { Object s = get(module("Light Finder"), "mode"); s.getClass().getMethod("set", String.class).invoke(s, "Changes"); } catch (Throwable e) { log("FAIL " + e); } });
+        if (System.getProperty("probe.base").contains("natr")) { cmd("tp Probe 6000 90 6000"); sleep(1500); loaded(6000, 6000, 3); sleep(3000); ch("new terrain (0)"); for (int y = -4; y <= 0; y++) for (int d = -1; d <= 1; d++) seen(6056 + d, y, 5988); reveal("reveal, natural terrain (0)"); log("DONE"); sleep(300); Runtime.getRuntime().halt(0); }
+        cmd("tp Probe 3016 70 3016 -90 25"); sleep(1500); loaded(3008, 3008, 3);
+        for (int d = 0; d <= 6; d++) { int x = 3016 + d * 16; cmd("fill " + (x - 7) + " -33 3009 " + (x + 7) + " -26 3023 stone"); cmd("fill " + (x - 6) + " -32 3010 " + (x + 6) + " -27 3022 air"); } sleep(3500); ch("rooms dug (0)"); clear();
+        String[][] t = {{"glow_lichen[down=true]", "-32"}, {"cave_vines[berries=true]", "-27"}, {"lava", "-32"}, {"sea_pickle[pickles=4,waterlogged=true]", "-32"}, {"magma_block", "-32"}, {"amethyst_cluster", "-32"}};
+        boolean two = System.getProperty("probe.base").contains("natt"); if (!two) for (String[] b : t) { for (int d = 0; d <= 6; d++) cmd("setblock " + (3016 + d * 16) + " " + b[1] + " 3016 " + b[0]); sleep(4000); ch(b[0] + " on (0)"); clear();
+            for (int d = 0; d <= 6; d++) cmd("fill " + (3010 + d * 16) + " -32 3010 " + (3022 + d * 16) + " -27 3022 air"); sleep(b[0].equals("lava") ? 6000 : 2500); ch(b[0] + " off (0)"); clear(); }
+        if (!two) { log("DONE"); sleep(300); Runtime.getRuntime().halt(0); }
+        for (int d = 0; d <= 6; d++) { cmd("setblock " + (3012 + d * 16) + " -32 3012 glow_lichen[down=true]"); cmd("setblock " + (3012 + d * 16) + " -27 3020 cave_vines[berries=true]"); } sleep(2500); clear();
+        for (int d = 0; d <= 6; d++) cmd("setblock " + (3019 + d * 16) + " -32 3016 torch"); sleep(3000); ch("torch next to lichen and berries (6)"); clear();
+        for (int d = 0; d <= 6; d++) cmd("setblock " + (3019 + d * 16) + " -32 3016 air"); sleep(3000); ch("torch off (6)"); clear();
+        for (int k = 0; k < 2; k++) { for (int d = 0; d <= 6; d++) cmd("setblock " + (3022 + d * 16) + " -32 3022 " + (k == 0 ? "redstone_torch" : "air")); sleep(3000); ch("redstone torch " + k); clear2(); }
+        reveal("reveal, torches gone"); cmd("tp Probe 6000 90 6000"); sleep(1500); loaded(6000, 6000, 3); sleep(3000); ch("new terrain (0)"); reveal("reveal, natural terrain (0)");
+        log("DONE"); sleep(300); Runtime.getRuntime().halt(0);
+    }
     static void pngc(String n) { sleep(700); try { new ProcessBuilder("import", "-window", "root", "/tmp/w/lc_" + System.getProperty("probe.base") + "_" + n + ".png").start().waitFor(); } catch (Exception e) { } }
     static void chk() { on(() -> { try { Object m = module("Light Finder"); log("lit " + ((java.util.Set<?>) get(m, "lit")).size() + " of " + ((java.util.Set<?>) get(m, "scanned")).size()); call(m, "check"); } catch (Throwable e) { log("FAIL " + e); } }); sleep(200); }
     static void bool2() { on(() -> { try { Object s = get(module("Light Finder"), "mode"); s.getClass().getMethod("set", String.class).invoke(s, "Lamps"); } catch (Throwable e) { log("FAIL " + e); } }); sleep(100); }
     static void run() {
         cmd("difficulty peaceful"); cmd("time set noon"); cmd("gamerule spawn_mobs false"); cmd("gamemode spectator Probe");
         if (System.getProperty("probe.base").startsWith("lightc")) changes();
+        if (System.getProperty("probe.base").startsWith("lightnat")) nature();
         bool2();
         if (System.getProperty("probe.base").equals("lightn")) {
             en("Light Finder"); for (int[] p : new int[][]{{0, 0}}) { cmd("tp Probe " + p[0] + " 80 " + p[1]); sleep(2000); loaded(p[0], p[1], 3); dump("natural " + p[0]); chk(); }
