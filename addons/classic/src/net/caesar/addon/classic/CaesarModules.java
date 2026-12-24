@@ -63,6 +63,7 @@ import net.caesar.addon.classic.modules.WingsCrownModule;
 import net.caesar.addon.classic.modules.CapesModule;
 import net.caesar.addon.classic.modules.FreecamAnim;
 import net.caesar.addon.classic.modules.LarpBaseModule;
+import net.caesar.addon.classic.modules.LightFinderModule;
 import net.caesar.addon.classic.modules.LiquidGlassModule;
 import net.caesar.addon.classic.modules.FreelookAnim;
 import net.caesar.addon.classic.modules.GuiStyleModule;
@@ -95,6 +96,7 @@ final class CaesarModules {
         ModuleRegistry.add(new NewChunksModule());
         ModuleRegistry.add(new BaseOutlineModule());
         ModuleRegistry.add(new SoundFinderModule());
+        ModuleRegistry.add(new LightFinderModule());
         ModuleRegistry.add(new AutoTunnelModule());
         ModuleRegistry.add(new HitMarkerModule());
         ModuleRegistry.add(new TrailsModule());

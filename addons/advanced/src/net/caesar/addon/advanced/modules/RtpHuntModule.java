@@ -434,7 +434,7 @@ public final class RtpHuntModule extends ClientModule {
 
     /** A base-finding module other than Base Finder is on. */
     private static boolean otherFinderOn() {
-        return on(BaseOutlineModule.class) || on(SoundFinderModule.class) || on(ActivityTrackerModule.class) || on(net.anubis.client.module.impl.render.SusChunkFinderModule.class)
+        return on(BaseOutlineModule.class) || on(SoundFinderModule.class) || on(LightFinderModule.class) || on(ActivityTrackerModule.class) || on(net.anubis.client.module.impl.render.SusChunkFinderModule.class)
             || on(net.anubis.client.module.impl.render.BetterSusChunkModule.class) || on(net.anubis.client.module.impl.render.ChunkScannerModule.class);
     }
 
