@@ -13,9 +13,29 @@ public class LightProbe {
     static void png(String n) { sleep(1200); try { new ProcessBuilder("import", "-window", "root", "/tmp/w/light_" + n + ".png").start().waitFor(); } catch (Exception e) { } }
     static void seen(int x, int y, int z) { on(() -> log("client sees " + mc().field_1687.method_8320(new net.minecraft.class_2338(x, y, z)) + " light " + mc().field_1687.method_8314(net.minecraft.class_1944.field_9282, new net.minecraft.class_2338(x, y, z)))); sleep(150); }
     static void loaded(int bx, int bz, int r) { long t0 = System.currentTimeMillis(); int n = 0; for (int i = 0; i < 80; i++) { n = 0; try { for (int x = -r; x <= r; x++) for (int z = -r; z <= r; z++) if (mc().field_1687.method_2935().method_12123((bx >> 4) + x, (bz >> 4) + z)) n++; } catch (Throwable e) { } if (n == (2 * r + 1) * (2 * r + 1)) break; sleep(500); } log("loaded " + n + " chunks in " + (System.currentTimeMillis() - t0) + " ms"); sleep(4000); }
+    static void ch(String t) { on(() -> { try { Object m = module("Light Finder"); StringBuilder b = new StringBuilder(); for (Object e : ((Map<?, ?>) get(m, "changes")).values()) { net.minecraft.class_2338 p = (net.minecraft.class_2338) get(e, "pos"); b.append(" | ").append(get(e, "what")).append(" chunk+").append((p.method_10263() >> 4) - 188).append(',').append((p.method_10260() >> 4) - 188).append(" ").append(p.method_23854()).append(" lvl ").append(get(e, "level")).append(" n=").append(get(e, "count")); }
+        Object g = get(m, "goal"); log(t + ": " + ((Map<?, ?>) get(m, "changes")).size() + " own " + ((java.util.Set<?>) get(m, "own")).size() + " known " + ((Map<?, ?>) get(m, "known")).size() + " goal " + (g == null ? "-" : call(g, "summary")) + b); } catch (Throwable e) { log("FAIL " + e); e.printStackTrace(System.out); } }); sleep(150); }
+    static void clear() { on(() -> { try { call(module("Light Finder"), "reset"); } catch (Throwable e) { log("FAIL " + e); } }); sleep(150); }
+    static void changes() {
+        en("Light Finder"); on(() -> { try { Object s = get(module("Light Finder"), "mode"); s.getClass().getMethod("set", String.class).invoke(s, "Changes"); } catch (Throwable e) { log("FAIL " + e); } });
+        cmd("tp Probe 3016 70 3016 -90 25"); sleep(2000); loaded(3008, 3008, 3); ch("natural, just loaded");
+        if (System.getProperty("probe.base").equals("lightct")) { sleep(8000); ch("natural A, 12 s later"); cmd("tp Probe 6000 90 6000"); sleep(1500); loaded(6000, 6000, 3); sleep(8000); ch("natural B, untouched"); log("DONE"); sleep(300); Runtime.getRuntime().halt(0); }
+        for (int d = 0; d <= 6; d++) { int x = 3016 + d * 16; cmd("fill " + (x - 3) + " -32 3013 " + (x + 3) + " -28 3019 stone"); cmd("fill " + (x - 2) + " -31 3014 " + (x + 2) + " -29 3018 air"); } sleep(4000); ch("rooms dug"); clear();
+        for (int d = 0; d <= 6; d++) cmd("setblock " + (3016 + d * 16) + " -31 3016 torch"); sleep(3500); ch("torches on (chunk +0..+6)"); pngc("on"); clear();
+        for (int d = 0; d <= 6; d++) cmd("setblock " + (3016 + d * 16) + " -31 3016 air"); sleep(3500); ch("torches off"); clear();
+        for (int d = 0; d <= 6; d++) cmd("setblock " + (3014 + d * 16) + " -31 3016 redstone_wire"); sleep(2500); ch("redstone wire"); pngc("red"); clear();
+        for (int d = 0; d <= 6; d++) cmd("setblock " + (3014 + d * 16) + " 5 3016 redstone_lamp"); sleep(1500); ch("above Y 0 (expect 0)"); clear();
+        cmd("tp Probe 3016 -29 3016"); sleep(1500); cmd("setblock 3018 -31 3016 torch"); sleep(2500); ch("own chunk below 0 (expect no +0)");
+        cmd("tp Probe 6000 90 6000"); sleep(1500); ch("rtp (expect 0)"); loaded(6000, 6000, 3); sleep(5000); ch("new terrain, untouched");
+        log("DONE"); sleep(300); Runtime.getRuntime().halt(0);
+    }
+    static void pngc(String n) { sleep(700); try { new ProcessBuilder("import", "-window", "root", "/tmp/w/lc_" + System.getProperty("probe.base") + "_" + n + ".png").start().waitFor(); } catch (Exception e) { } }
     static void chk() { on(() -> { try { Object m = module("Light Finder"); log("lit " + ((java.util.Set<?>) get(m, "lit")).size() + " of " + ((java.util.Set<?>) get(m, "scanned")).size()); call(m, "check"); } catch (Throwable e) { log("FAIL " + e); } }); sleep(200); }
+    static void bool2() { on(() -> { try { Object s = get(module("Light Finder"), "mode"); s.getClass().getMethod("set", String.class).invoke(s, "Lamps"); } catch (Throwable e) { log("FAIL " + e); } }); sleep(100); }
     static void run() {
         cmd("difficulty peaceful"); cmd("time set noon"); cmd("gamerule spawn_mobs false"); cmd("gamemode spectator Probe");
+        if (System.getProperty("probe.base").startsWith("lightc")) changes();
+        bool2();
         if (System.getProperty("probe.base").equals("lightn")) {
             en("Light Finder"); for (int[] p : new int[][]{{0, 0}}) { cmd("tp Probe " + p[0] + " 80 " + p[1]); sleep(2000); loaded(p[0], p[1], 3); dump("natural " + p[0]); chk(); }
             log("DONE"); sleep(300); Runtime.getRuntime().halt(0);

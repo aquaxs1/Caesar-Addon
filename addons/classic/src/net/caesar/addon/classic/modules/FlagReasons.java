@@ -391,7 +391,7 @@ public final class FlagReasons {
             LightFinderModule.Place p = probes.light.placeIn(k);
             if (p != null) {
                 List<String[]> lines = new ArrayList<>();
-                lines.add(new String[]{p.summary() + " underground", ""});
+                lines.add(new String[]{p.summary() + " below Y 0", ""});
                 sections.add(new Section("Light Finder", pct(p.score(), LightFinderModule.findScore()), lines));
             }
         }
