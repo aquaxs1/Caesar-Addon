@@ -18,8 +18,8 @@ import java.util.List;
 final class ChunkPrint {
     private static final int CELLS = 4096;
 
-    /** A block players use that is listed without being there: gone since the chunk was loaded, or hidden by the server. */
-    record Trace(String name, int sectionY) {
+    /** A block players use that is listed without being there: gone since the chunk was loaded, or hidden by the server. id: its number as in {@link #has}. */
+    record Trace(int id, String name, int sectionY) {
     }
 
     private final RadarStates states;
@@ -141,8 +141,8 @@ final class ChunkPrint {
             this.tell(block, s);
             if (unused) {
                 generated |= i <= 1 && this.states.isFiller(palette[i]);
-                if (this.states.isMade(palette[i])) {
-                    this.traces.add(new Trace(this.states.name(palette[i]), this.lowest + s));
+                if (this.states.isMade(palette[i], deep > 0)) {
+                    this.traces.add(new Trace(block, this.states.name(palette[i]), this.lowest + s));
                 }
             }
         }

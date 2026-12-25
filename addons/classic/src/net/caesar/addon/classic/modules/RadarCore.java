@@ -26,8 +26,9 @@ final class RadarCore {
     private static final double OLD_SECONDS = 60.0, NEW_SECONDS = 6.0;
     /** More changed chunks per second than this: the server shows ground it had hidden, nobody works there. */
     private static final int BURST = 40;
-    /** Being somewhere this long makes it a place of your own. */
+    /** Being somewhere this long makes it a place of your own, together with this many chunks around. */
     private static final long HOME_MS = 600_000L;
+    private static final int HOME_CHUNKS = 5;
 
     /** Something at an exact place that gives a base away. */
     record Spot(double x, double y, double z, String what, double weight) {
@@ -47,6 +48,8 @@ final class RadarCore {
         long dark;
         /** Sections still raw from the world generator, see {@link ChunkPrint#rawHigh}. */
         int rawHigh, rawLow;
+        /** Blocks that are listed but not there, see {@link ChunkPrint#traces}. */
+        List<ChunkPrint.Trace> gone = List.of();
         /** judged: the changes are not your own. live: something changed or moved there while you were too far away to be the reason. */
         boolean judged, live;
         List<Spot> found = List.of(), lamps = List.of();
@@ -164,7 +167,7 @@ final class RadarCore {
         this.joined = true;
     }
 
-    /** The place you come home to. */
+    /** A place you know and do not have to find: your home, the spawn. */
     void own(double x, double z) {
         this.homes.merge(key((int) Math.floor(x / 16.0), (int) Math.floor(z / 16.0)), HOME_MS + 1L, Long::sum);
     }
@@ -232,7 +235,6 @@ final class RadarCore {
     }
 
     private boolean mine(int cx, int cz, long now) {
-        long end = now;
         for (Iterator<Stand> it = this.track.descendingIterator(); it.hasNext(); ) {
             Stand s = it.next();
             if (Math.max(Math.abs(s.cx - cx), Math.abs(s.cz - cz)) <= this.ownSim) {
@@ -241,9 +243,8 @@ final class RadarCore {
             if (now - s.from > BEHIND_MS) {
                 return false;
             }
-            end = s.from;
         }
-        return this.track.isEmpty() || now - end < 0L;
+        return this.track.isEmpty();
     }
 
     /**
@@ -284,10 +285,8 @@ final class RadarCore {
         }
         found.replaceAll(e -> new Spot(e.x, e.y, e.z, e.what, weight(e.what, crowds.get(e.what))));
         found.removeIf(e -> e.weight <= 0.0);
-        for (ChunkPrint.Trace t : this.print.traces) {
-            found.add(new Spot(cx * 16 + 8.0, t.sectionY() * 16 + 8.0, cz * 16 + 8.0, t.name(), 6.0));
-        }
         f.found = found;
+        f.gone = List.copyOf(this.print.traces);
     }
 
     /** A chunk that was there before anybody listened: what changed in it, and when, cannot be told any more, how long its plants grew can. */
@@ -542,10 +541,24 @@ final class RadarCore {
         f.cell.minutes = minutes;
     }
 
+    /** The blocks that are listed but not there. A server that hides ores names chests and more in every chunk, those are left out. */
+    private List<Spot> gone(Fact f) {
+        if (f.gone.isEmpty()) {
+            return List.of();
+        }
+        List<Spot> out = new ArrayList<>(f.gone.size());
+        for (ChunkPrint.Trace t : f.gone) {
+            if (this.trusted(t.id())) {
+                out.add(new Spot(f.cell.cx * 16 + 8.0, t.sectionY() * 16 + 8.0, f.cell.cz * 16 + 8.0, t.name(), 6.0));
+            }
+        }
+        return out;
+    }
+
     /** One stray torch in a cave is no base, several lamps or a hidden shulker box nearly are. */
     private void judgeTraces(Fact f) {
         double best = 0.0, more = 0.0, hint = 0.0;
-        for (List<Spot> list : List.of(f.found, f.lamps.isEmpty() || this.isLitCave(f) ? List.<Spot>of() : f.lamps)) {
+        for (List<Spot> list : List.of(f.found, this.gone(f), f.lamps.isEmpty() || this.isLitCave(f) ? List.<Spot>of() : f.lamps)) {
             for (Spot s : list) {
                 if (s.weight < SURE) {
                     hint += s.weight;
@@ -571,6 +584,7 @@ final class RadarCore {
             }
             if (f.cell.trace > 0.0) { // single torches and chests are everywhere under the ground
                 spots.addAll(f.found);
+                spots.addAll(this.gone(f));
                 spots.addAll(f.lamps);
                 spots.removeIf(s -> s.weight < SURE);
             }
@@ -582,7 +596,7 @@ final class RadarCore {
             }
         }
         for (Map.Entry<Long, Long> h : this.homes.entrySet()) {
-            if (Math.max(Math.abs(keyX(h.getKey()) - cx), Math.abs(keyZ(h.getKey()) - cz)) <= 3) {
+            if (Math.max(Math.abs(keyX(h.getKey()) - cx), Math.abs(keyZ(h.getKey()) - cz)) <= HOME_CHUNKS) {
                 home += h.getValue();
             }
         }

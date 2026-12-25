@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -65,12 +66,14 @@ import net.minecraft.class_2708;
 import net.minecraft.class_2724;
 import net.minecraft.class_2818;
 import net.minecraft.class_2826;
+import net.minecraft.class_2874;
 import net.minecraft.class_310;
 import net.minecraft.class_4184;
 import net.minecraft.class_4273;
 import net.minecraft.class_638;
 import net.minecraft.class_6606;
 import net.minecraft.class_746;
+import net.minecraft.class_8589;
 
 /**
  * Finds bases from far away, also when the server hides every block and every player of them. A base cannot hide what the server does around it: chunks near a player are
@@ -88,7 +91,9 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
     /** Chunks beyond the ones you see in which a base can still be found. */
     static final int BEYOND = 12;
     private static final double TELEPORT = 64.0;
-    private static final long HOME_MS = 20_000L;
+    /** After one of these commands a teleport brings you to a place you know, not to a find. */
+    private static final Set<String> KNOWN = Set.of("home", "homes", "spawn", "afk", "hub", "lobby", "warp");
+    private static final long KNOWN_MS = 20_000L;
     private static final int MAX_QUEUE = 3000;
     private static final int LOOK_TICKS = 20, LATE_CHUNKS = 12;
     private static final long LAMP_NANOS = 1_200_000L;
@@ -161,8 +166,10 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
     /** Chunks were loaded before the module was turned on: what is in them is read once from the game. */
     private boolean late;
     private volatile double netX, netZ;
-    /** Until then a teleport brings you to a place of your own: you sent /home. */
-    private volatile long homeUntil;
+    /** Until then a teleport brings you to a place of {@link #KNOWN}. */
+    private volatile long knownUntil;
+    /** Lowest section and number of sections of the world the next chunks belong to; the game itself switches a moment after the packet. */
+    private volatile int lowest = -4, sections = 24;
     /** View distance as the server set it; the one in the video settings can be smaller. */
     private volatile int serverView = 8;
     private class_638 level;
@@ -203,6 +210,10 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         this.level = class_310.method_1551().field_1687;
         this.late = this.level != null;
         this.lateAt = 0;
+        if (this.level != null) {
+            this.lowest = this.level.method_31607() >> 4;
+            this.sections = this.level.method_31605() >> 4;
+        }
         if (class_310.method_1551().field_1724 instanceof class_746 me) {
             this.lastX = me.method_23317();
             this.lastZ = me.method_23321();
@@ -210,8 +221,8 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         this.on(PacketReceiveNettyEvent.TYPE, this::onPacket);
         this.on(PacketSendEvent.TYPE, e -> {
             String command = PayModule.commandOf(e.packet);
-            if (command != null && command.trim().toLowerCase(Locale.ROOT).startsWith("home")) {
-                this.homeUntil = System.currentTimeMillis() + HOME_MS;
+            if (command != null) {
+                this.knownUntil = KNOWN.contains(command.trim().toLowerCase(Locale.ROOT).split("\\s+")[0]) ? System.currentTimeMillis() + KNOWN_MS : 0L;
             }
         });
     }
@@ -312,10 +323,10 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             class_10182 to = me == null ? position.comp_3228() : class_10182.method_63639(class_10182.method_63638(me), position.comp_3228(), position.comp_3229());
             double x = to.comp_3148().field_1352, z = to.comp_3148().field_1350;
             if (sq(x - this.netX) + sq(z - this.netZ) > TELEPORT * TELEPORT) {
-                boolean home = now < this.homeUntil;
+                boolean known = now < this.knownUntil;
                 this.run(c -> {
                     c.arrive(x, z, now);
-                    if (home) {
+                    if (known) {
                         c.own(x, z);
                     }
                 });
@@ -325,20 +336,27 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         } else if (packet instanceof class_2678 login) {
             int id = login.comp_88();
             this.serverView = login.comp_98();
+            this.height(login.comp_1727());
             this.run(c -> c.login(id, now));
             this.netX = Double.MAX_VALUE;
         } else if (packet instanceof class_4273 radius) {
             this.serverView = radius.method_20206();
-        } else if (packet instanceof class_2724) {
+        } else if (packet instanceof class_2724 world) {
+            this.height(world.comp_1728());
             this.run(c -> c.clear(now));
             this.netX = Double.MAX_VALUE;
         }
     }
 
+    private void height(class_8589 world) {
+        class_2874 type = world.comp_1553().comp_349();
+        this.lowest = type.comp_651() >> 4;
+        this.sections = type.comp_652() >> 4;
+    }
+
     /** Copies what is needed out of the packet; the game goes on writing into its light. */
     private void chunk(class_2672 packet, long now) {
-        class_638 world = class_310.method_1551().field_1687;
-        int lowest = world == null ? -4 : world.method_31607() >> 4, count = world == null ? 24 : world.method_31605() >> 4;
+        int lowest = this.lowest, count = this.sections;
         class_2540 buffer = packet.method_38598().method_38586();
         byte[] data = new byte[buffer.readableBytes()];
         buffer.method_52979(data);
