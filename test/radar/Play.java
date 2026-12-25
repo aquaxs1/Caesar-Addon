@@ -6,25 +6,29 @@ import java.util.*;
 import java.util.zip.GZIPInputStream;
 
 /**
- * Plays a recording of the module's own "Record" button (config/caesar/recordings/*.rec.gz) back to the radar's core: Play file.rec.gz [seconds between looks] [why].
- * Prints every place the core would show, with "why" also what is known about the chunks around it, and the notes the client wrote (finds of all modules).
+ * Plays a recording of the module's own "Record" button (config/caesar/recordings/*.rec.gz) back to the radar's core: Play file.rec.gz [its other files in order] [seconds between looks].
+ * Prints every place the core would show, and the notes the client wrote (finds of all modules).
  */
 public class Play {
     static final Map<Integer, Integer> KINDS = new TreeMap<>();
 
     public static void main(String[] a) throws Exception {
-        double every = a.length > 1 ? Double.parseDouble(a[1]) : 10.0;
+        double every = 10.0;
+        List<InputStream> parts = new ArrayList<>();
+        for (String s : a) {
+            if (s.matches("[0-9.]+")) every = Double.parseDouble(s);
+            else parts.add(new GZIPInputStream(new BufferedInputStream(Files.newInputStream(Path.of(s)), 1 << 20), 1 << 16));
+        }
         RadarStates states = Replay.states();
         RadarCore core = new RadarCore(states);
         int view = 8, sim = 5, lowest = -4, sections = 24;
         double x = 0, z = 0, next = 5.0, t = 0.0;
-        InputStream raw = new BufferedInputStream(Files.newInputStream(Path.of(a[0])), 1 << 20);
-        try (DataInputStream in = new DataInputStream(a[0].endsWith(".gz") ? new BufferedInputStream(new GZIPInputStream(raw, 1 << 16), 1 << 20) : raw)) {
+        try (DataInputStream in = new DataInputStream(new BufferedInputStream(new SequenceInputStream(Collections.enumeration(parts)), 1 << 20))) {
             while (true) {
-                int kind = in.read();
-                if (kind < 0) break;
+                int kind;
                 byte[] b;
-                try { t = in.readDouble(); b = in.readNBytes(in.readInt()); } catch (EOFException e) { break; }
+                // a recording the game did not end itself is cut off somewhere
+                try { kind = in.read(); if (kind < 0) break; t = in.readDouble(); b = in.readNBytes(in.readInt()); } catch (EOFException e) { break; }
                 KINDS.merge(kind, 1, Integer::sum);
                 long now = (long) (t * 1000.0);
                 while (t >= next) { look(core, next, x, z); next += every; }

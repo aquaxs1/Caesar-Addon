@@ -56,6 +56,8 @@ import net.minecraft.class_7923;
  */
 final class RadarRecorder {
     private static final long MAX_BYTES = 200L << 20, MAX_WAITING = 96L << 20;
+    /** From this size on the recording goes on in another file: many chats take files of up to 30 MB. */
+    private static final long PART_BYTES = 25L << 20;
     static final long MAX_MS = 20L * 60_000L;
     private static final int LOGIN = 1, CHUNK = 2, ENTITY = 3, POSITION = 4, BLOCK = 5, BLOCKS = 6, MOVE = 7, SYNC = 8, REMOVE = 9, UNLOAD = 10, VIEW = 11, SIMULATION = 12, LIGHT = 13, STAND = 14, LEVEL_EVENT = 15,
         BLOCK_EVENT = 16, SOUND = 17, ENTITY_SOUND = 18, NOTE = 19, WORLD = 20;
@@ -73,7 +75,10 @@ final class RadarRecorder {
         return t;
     });
     private final AtomicLong waiting = new AtomicLong();
-    private final DataOutputStream out;
+    /** Belongs to the writer's thread, like the start of the current part. */
+    private DataOutputStream out;
+    private long partStart;
+    private volatile int parts;
     private volatile long written;
     private volatile boolean closed;
 
@@ -81,10 +86,19 @@ final class RadarRecorder {
     RadarRecorder(int view, int simulation, int lowest, int sections) throws IOException {
         this.file = folder().resolve("radar-" + DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss").format(LocalDateTime.now()) + ".rec.gz");
         Files.createDirectories(this.file.getParent());
-        this.out = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(new Counting(Files.newOutputStream(this.file)), 1 << 16), 1 << 16));
+        this.nextPart();
         this.login(-1, view, simulation);
         this.world(lowest, sections);
         running = this;
+    }
+
+    /** Begins the next file. The records just go on in it: all files one after the other are the whole recording. */
+    private void nextPart() throws IOException {
+        int part = this.parts + 1;
+        Path to = part == 1 ? this.file : this.file.resolveSibling(this.file.getFileName().toString().replace(".rec.gz", "_" + part + ".rec.gz"));
+        this.out = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(new Counting(Files.newOutputStream(to)), 1 << 16), 1 << 16));
+        this.partStart = this.written;
+        this.parts = part;
     }
 
     static Path folder() {
@@ -106,6 +120,11 @@ final class RadarRecorder {
     /** Compressed size so far. */
     long size() {
         return this.written;
+    }
+
+    /** How many files it takes. */
+    int parts() {
+        return this.parts;
     }
 
     /** Ends the recording; done runs on the recorder's thread once everything is in the file. */
@@ -343,6 +362,10 @@ final class RadarRecorder {
                     this.out.writeDouble(at);
                     this.out.writeInt(body.length);
                     this.out.write(body);
+                    if (this.written - this.partStart > PART_BYTES) {
+                        this.out.close();
+                        this.nextPart();
+                    }
                 } catch (IOException e) {
                     this.closed = true;
                 } finally {

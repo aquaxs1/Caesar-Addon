@@ -328,7 +328,7 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         }
         this.recorder = null;
         r.close(() -> class_310.method_1551().execute(() -> {
-            this.say(ModuleChat.body().good("Recording saved").text(" (" + Math.max(1, r.size() >> 20) + " MB): ").value("config/caesar/recordings/" + r.file.getFileName()));
+            this.say(ModuleChat.body().good("Recording saved").text(" (" + Math.max(1, r.size() >> 20) + " MB" + (r.parts() > 1 ? " in " + r.parts() + " files" : "") + "): ").value("config/caesar/recordings/" + r.file.getFileName()));
             if (open) {
                 class_156.method_668().method_60932(r.file.getParent());
             }

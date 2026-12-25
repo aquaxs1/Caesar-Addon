@@ -24,7 +24,7 @@ server can be recorded once and played back to it as often as needed, in seconds
 - `edge.sh <classes>` does the same for the recordings of `border.py`, where every find is a false one. `EdgeKinds` lists what the core takes for changes near a base and far from it
 - `gjson.py <name>` makes the list of visits for a recording that has none, one per teleport (for the bots that make the world in `wild.py`)
 
-- `Play <file.rec.gz> [seconds]` plays back what the module's own "Record" button wrote (`RadarRecorder`), for finds on servers that cannot be set up here. It prints the places the core shows every few seconds and the finds all modules had
+- `Play <file.rec.gz> [its other files in order] [seconds]` plays back what the module's own "Record" button wrote (`RadarRecorder`, a new file every 25 MB), for finds on servers that cannot be set up here. It prints the places the core shows every few seconds and the finds all modules had
 
 **Format** of a recording: one byte for the kind, a double for the seconds since the start, an int for the length, then the content, all big endian. Strings are an int for the length and UTF-8
 - 1 login: own entity (-1: joined before the recording), view distance, simulation distance. 2 chunk: x, z, length, block data as sent, four light masks (sky, empty sky, block, empty block), sky light, block light (count, then 2048 bytes each), block entities (count, then x, z, y, type)
