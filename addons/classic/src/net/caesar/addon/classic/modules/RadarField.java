@@ -48,10 +48,10 @@ final class RadarField {
     private static final int LIVED = 3;
     /** Chance for the middle of a base in any single chunk, for people who are there now and for places that are only used now and then. */
     private static final double PRIOR = 3.0E-5;
-    /** Chunks next to each other are not independent witnesses. */
+    /** Plants and changes in chunks next to each other are not independent witnesses. Mob numbers are: a chunk is loaded or it is not. */
     private static final double TRUST = 0.7;
-    private static final double[] ONLINE_TIMES = {0.10, 0.15, 0.20, 0.20, 0.20, 0.15}, LIVED_TIMES = {0.0, 0.0, 0.0, 0.3, 0.35, 0.35};
-    private static final double[] WILD = {16.0, 4.0, 1.6, 0.8, 0.4, 0.2};
+    private static final double[] ONLINE_TIMES = {0.10, 0.15, 0.20, 0.15, 0.15, 0.15, 0.10}, LIVED_TIMES = {0.0, 0.0, 0.0, 0.25, 0.25, 0.25, 0.25};
+    private static final double[] WILD = {16.0, 4.0, 1.6, 0.8, 0.4, 0.25, 0.15};
     /** Traces count for the chunk they are in and, less, for its neighbours. */
     private static final double[] REACH = {1.0, 1.0, 0.75, 0.4, 0.15};
     private static final double MAX_TRACE = 12.0, MAX_HINT = 3.0;
@@ -59,7 +59,7 @@ final class RadarField {
     private static final double STRAY = 0.04;
 
     private static final int MAX = 8192;
-    private static final Beta CHANGED_IN = new Beta(0.7, 1.2), CHANGED_OUT = new Beta(0.4, 60.0), OLD_IN = new Beta(7.0, 1.2), OLD_OUT = new Beta(0.4, 12.0);
+    private static final Beta CHANGED_IN = new Beta(0.7, 1.2), CHANGED_OUT = new Beta(0.4, 60.0), OLD_IN = new Beta(12.0, 1.0), OLD_OUT = new Beta(0.5, 12.0);
 
     private final int sim, load;
     private int x0, z0, w, h;
@@ -278,9 +278,9 @@ final class RadarField {
                     now += ONLINE_TIMES[t] * fit;
                     before += LIVED_TIMES[t] * fit;
                 }
-                double signs = excess(in(this.changedSum, near), in(this.seenSum, near), this.allChanged, this.allSeen, CHANGED_IN, CHANGED_OUT)
+                double signs = TRUST * excess(in(this.changedSum, near), in(this.seenSum, near), this.allChanged, this.allSeen, CHANGED_IN, CHANGED_OUT)
                     + excess(in(this.oldSum, far), in(this.mobSum, far), this.allOld, this.allMobs, OLD_IN, OLD_OUT);
-                online[i] = PRIOR * now * Math.exp(TRUST * signs + trace);
+                online[i] = PRIOR * now * Math.exp(signs + trace);
                 lived[i] = PRIOR * before * Math.exp(trace);
                 double both = online[i] + lived[i];
                 total += both;
@@ -323,11 +323,13 @@ final class RadarField {
                 minutes = Math.max(minutes, c.minutes);
             }
         }
-        double grown = 0.0, most = 0.5; // the plants have to beat "nothing special" clearly before they name a time
+        // the shortest stay that fits the plants about as well as the best one: many of them stop growing after an hour
+        double grown = 0.0, most = 0.5;
         for (int t = LIVED; t < T; t++) {
-            double fit = in(this.clockSum[t], near);
-            if (fit > most) {
-                most = fit;
+            most = Math.max(most, in(this.clockSum[t], near));
+        }
+        for (int t = LIVED; t < T && grown == 0.0 && most > 0.5; t++) {
+            if (in(this.clockSum[t], near) >= most - Math.max(2.0, 0.1 * most)) {
                 grown = GrowthClock.MINUTES[t];
             }
         }

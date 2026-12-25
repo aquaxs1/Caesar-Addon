@@ -68,8 +68,15 @@ final class RadarCore {
             return this.spots.isEmpty() ? this.area.z() : this.spots.get(0).z();
         }
 
+        /** Chance for a base there. That somebody is there is one thing, but players also just pass by: the longer somebody stayed, the more it is a base. */
         int percent() {
-            return (int) Math.max(1, Math.min(99, Math.round(this.area.chance() * 100.0)));
+            return (int) Math.max(1, Math.min(99, Math.round(this.area.chance() * this.settled() * 100.0)));
+        }
+
+        private double settled() {
+            double stay = this.area.online() ? 0.4 + 0.55 * (1.0 - Math.exp(-Math.max(3.0, this.area.minutes()) / 15.0)) : 0.0;
+            double lived = this.area.grown() >= 120.0 ? 0.97 : this.area.grown() >= 60.0 ? 0.92 : this.area.grown() >= 30.0 ? 0.8 : 0.5;
+            return this.spots.isEmpty() ? Math.max(stay, lived) : 1.0;
         }
     }
 

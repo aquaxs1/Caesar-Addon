@@ -607,13 +607,11 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
     }
 
     static String title(RadarCore.Find f) {
-        if (f.percent() < 50) {
-            return "Maybe a base";
+        boolean online = f.area().online();
+        if (f.percent() < 60) {
+            return online && f.area().chance() >= 0.6 ? "Someone is there" : "Maybe a base";
         }
-        if (!f.area().online()) {
-            return "Base, owner is away";
-        }
-        return f.area().minutes() >= 10.0 || f.area().grown() >= 30.0 ? "Base, someone is there" : "Someone is there";
+        return online ? "Base, someone is there" : "Base, nobody is there";
     }
 
     /** What speaks for it, the strongest first. */

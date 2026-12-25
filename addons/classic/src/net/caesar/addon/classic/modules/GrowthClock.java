@@ -1,5 +1,7 @@
 package net.caesar.addon.classic.modules;
 
+import java.util.Arrays;
+
 /**
  * Plants as clocks, for {@link BaseRadarModule}. They only grow while a player is close (simulation distance), so they tell how long
  * a chunk was in use in total, even when nobody is online now.
@@ -12,7 +14,7 @@ package net.caesar.addon.classic.modules;
  */
 final class GrowthClock {
     /** The times that are compared; the first one stands for "never used". */
-    static final double[] MINUTES = {0.5, 3.0, 10.0, 30.0, 90.0, 300.0};
+    static final double[] MINUTES = {0.5, 3.0, 10.0, 30.0, 60.0, 120.0, 300.0};
     static final int N = MINUTES.length;
     private static final double TICK_SECONDS = 4096.0 / 3.0 / 20.0;
     /** Share of plants that follow no rule: planted, harvested or altered by the server. */
@@ -32,8 +34,10 @@ final class GrowthClock {
     }
 
     private final RadarStates states;
-    private final double[] sum = new double[N], now = new double[N];
-    private int plants;
+    /** Per kind of plant: log likelihood of all of them together for each time, and how many there are. */
+    private final double[][] sums = new double[16][N];
+    private final int[] count = new int[16];
+    private final double[] now = new double[N];
 
     GrowthClock(RadarStates states) {
         this.states = states;
@@ -55,9 +59,10 @@ final class GrowthClock {
 
     /** Log likelihood of what grows in this chunk for each time, relative to the best one, or null when nothing in it tells the time. */
     float[] read(ChunkPrint chunk) {
-        java.util.Arrays.fill(this.sum, 0.0);
-        this.plants = 0;
-        int[] count = new int[16];
+        for (double[] sum : this.sums) {
+            Arrays.fill(sum, 0.0);
+        }
+        Arrays.fill(this.count, 0);
         int leaves = 0;
         for (int s = 0; s < chunk.sections(); s++) {
             int[] palette = chunk.palette(s);
@@ -75,10 +80,8 @@ final class GrowthClock {
                     leaves++;
                     continue;
                 }
-                if (count[kind] < MAX_PLANTS && this.plant(chunk, kind, this.states.age(id), i & 15, s << 4 | i >> 8, i >> 4 & 15)) {
-                    count[kind]++;
-                    this.plants++;
-                    this.add();
+                if (this.plant(chunk, kind, this.states.age(id), i & 15, s << 4 | i >> 8, i >> 4 & 15)) {
+                    this.add(kind);
                 }
             }
         }
@@ -86,19 +89,30 @@ final class GrowthClock {
             for (int t = 0; t < N; t++) {
                 this.now[t] = Math.pow(LEAVES[t], Math.min(leaves, 4));
             }
-            this.plants++;
-            this.add();
+            this.add(RadarStates.DYING_LEAVES);
         }
-        if (this.plants == 0) {
+        double[] all = new double[N];
+        int kinds = 0;
+        for (int k = 0; k < this.count.length; k++) {
+            if (this.count[k] > 0) {
+                kinds++;
+                // all of them are looked at (the first ones found would be the shortest), but many of a kind do not count for more than some
+                double part = Math.min(1.0, (double) MAX_PLANTS / this.count[k]);
+                for (int t = 0; t < N; t++) {
+                    all[t] += this.sums[k][t] * part;
+                }
+            }
+        }
+        if (kinds == 0) {
             return null;
         }
         double best = Double.NEGATIVE_INFINITY;
-        for (double v : this.sum) {
+        for (double v : all) {
             best = Math.max(best, v);
         }
         float[] out = new float[N];
         for (int t = 0; t < N; t++) {
-            out[t] = (float) (this.sum[t] - best);
+            out[t] = (float) (all[t] - best);
         }
         return out;
     }
@@ -113,13 +127,14 @@ final class GrowthClock {
         return false;
     }
 
-    private void add() {
+    private void add(int kind) {
+        this.count[kind]++;
         double mean = 0.0;
         for (double p : this.now) {
             mean += p / N;
         }
         for (int t = 0; t < N; t++) {
-            this.sum[t] += Math.log((1.0 - ODD) * this.now[t] + ODD * mean + 1.0E-12);
+            this.sums[kind][t] += Math.log((1.0 - ODD) * this.now[t] + ODD * mean + 1.0E-12);
         }
     }
 
