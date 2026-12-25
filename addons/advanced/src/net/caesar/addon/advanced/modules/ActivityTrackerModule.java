@@ -254,8 +254,10 @@ public final class ActivityTrackerModule extends ClientModule {
                 break; // in the order they came
             }
             it.remove();
-            if (!this.ignoreTunnels.get() || !inTunnel(level, b.pos.method_10263(), b.pos.method_10264(), b.pos.method_10260())) {
-                this.signal(b.pos.method_10263() + 0.5, b.pos.method_10264() + 0.5, b.pos.method_10260() + 0.5, 2.0f, "block broken");
+            int x = b.pos.method_10263(), y = b.pos.method_10264(), z = b.pos.method_10260();
+            // ground the server sent as air looks like one huge tunnel
+            if (!this.ignoreTunnels.get() || !inTunnel(level, x, y, z) || HiddenGround.isEmpty(level, x, y, z)) {
+                this.signal(x + 0.5, y + 0.5, z + 0.5, 2.0f, "block broken");
             }
         }
         Map<Long, Integer> perSection = new HashMap<>();
