@@ -72,7 +72,7 @@ public final class RtpHuntModule extends ClientModule {
     private final ModeSetting region = this.addSetting("region", new ModeSetting("Region", "EU Central", REGIONS));
     private final StringSetting custom = this.addSetting("custom-command", new StringSetting("Custom Command", "rtp").hint("Without the slash, e.g. rtp east"));
     private final StringSetting menuItem = this.addSetting("menu-item", new StringSetting("Menu Item", "").hint("Clicked if the command opens a menu, e.g. overworld"));
-    private final NumberSetting minPercent = this.addSetting("min-percent", new NumberSetting("Min Percent", 60.0f, 20.0f, 99.0f).step(1.0f));
+    private final NumberSetting minPercent = this.addSetting("min-percent", new NumberSetting("Min Percent", PingLevel.DEFAULT, 20.0f, 99.0f).step(1.0f));
     private final NumberSetting scanTime = this.addSetting("scan-time", new NumberSetting("Scan Time (s)", 8.0f, 2.0f, 30.0f).step(0.5f));
     private final NumberSetting finderWait = this.addSetting("finder-wait", new NumberSetting("Wait For Base Finder (s)", 20.0f, 0.0f, 60.0f).step(1.0f));
     private final NumberSetting delay = this.addSetting("delay", new NumberSetting("RTP Delay (s)", 6.0f, 3.0f, 120.0f).step(0.5f));
@@ -121,6 +121,17 @@ public final class RtpHuntModule extends ClientModule {
     @Override
     public boolean persistEnabled() {
         return false;
+    }
+
+    // 2.2.6: finders ping from 80 % on, not from 60 % any more. A percentage somebody chose stays.
+    @Override
+    public int settingsVersion() {
+        return 1;
+    }
+
+    @Override
+    public void migrateSettings(int from) {
+        PingLevel.lift(this.minPercent);
     }
 
     @Override

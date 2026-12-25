@@ -30,8 +30,7 @@ public class Replay {
                 DataInputStream d = new DataInputStream(new ByteArrayInputStream(b));
                 switch (type) {
                     case 1 -> { l.id = d.readInt(); l.view = d.readInt(); l.sim = d.readInt(); }
-                    case 2 -> { Chunk c = new Chunk(); c.t = t; c.cx = d.readInt(); c.cz = d.readInt(); c.data = d.readNBytes(d.readInt()); c.skyMask = d.readInt(); c.skyEmpty = d.readInt(); c.blockMask = d.readInt(); c.blockEmpty = d.readInt();
-                        c.sky = arr(d); c.block = arr(d); c.be = new int[d.readInt()][4]; for (int[] e : c.be) for (int i = 0; i < 4; i++) e[i] = d.readInt(); l.chunks.add(c); }
+                    case 2 -> { Chunk c = chunk(d); c.t = t; l.chunks.add(c); }
                     case 3 -> { Ent e = new Ent(); e.t = t; e.id = d.readInt(); e.x = d.readDouble(); e.y = d.readDouble(); e.z = d.readDouble(); e.type = new String(d.readNBytes(d.readInt())); l.ents.add(e); }
                     case 4 -> l.pos.add(new double[]{t, d.readDouble(), d.readDouble(), d.readDouble()});
                     case 5 -> { l.blocks.add(new int[]{d.readInt(), d.readInt(), d.readInt(), d.readInt()}); l.blockT.add(t); }
@@ -40,6 +39,11 @@ public class Replay {
             }
         }
         return l;
+    }
+    static Chunk chunk(DataInputStream d) throws IOException {
+        Chunk c = new Chunk(); c.cx = d.readInt(); c.cz = d.readInt(); c.data = d.readNBytes(d.readInt()); c.skyMask = d.readInt(); c.skyEmpty = d.readInt(); c.blockMask = d.readInt(); c.blockEmpty = d.readInt();
+        c.sky = arr(d); c.block = arr(d); c.be = new int[d.readInt()][4]; for (int[] e : c.be) for (int i = 0; i < 4; i++) e[i] = d.readInt();
+        return c;
     }
     static byte[][] arr(DataInputStream d) throws IOException { byte[][] a = new byte[d.readInt()][]; for (int i = 0; i < a.length; i++) a[i] = d.readNBytes(2048); return a; }
 }

@@ -89,7 +89,7 @@ import net.minecraft.class_9848;
  * Scans every loaded chunk for things players leave behind: storage and utility blocks, beds, signs,
  * item frames, armor stands, built blocks and, above all, spawners that a player has already been near
  * (an untouched spawner still has its initial delay of 20 ticks). Each chunk gets a score; chunks above
- * the alert score are marked, announced, listed and written to a log file.
+ * the alert score are marked and listed. From "Ping & Tracer From %" on they are also announced, written to a log file and get a tracer.
  *
  * <p>Growth signs (how far kelp, amethyst, vines, bamboo, cocoa and bee nests have grown, which only
  * happens while a player keeps the area loaded) come from Anubis' own Sus Chunk Finder scan by 4ldenz,
@@ -146,6 +146,7 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
     private final ColorSetting spawnerColor = this.addSetting("spawner-color", new ColorSetting("Spawner Color", 0xFFE05050));
     private final BooleanSetting keepFar = this.addSetting("keep-far", new BooleanSetting("Keep Far Marks", true));
     private final NumberSetting keepRange = this.addSetting("keep-range", new NumberSetting("Keep Range (chunks)", 64.0f, 8.0f, 256.0f).step(8.0f));
+    private final NumberSetting ping = this.addSetting(PingLevel.ID, PingLevel.setting());
     private final BooleanSetting tracers = this.addSetting("tracers", new BooleanSetting("Tracers", true));
     private final BooleanSetting labels = this.addSetting("labels", new BooleanSetting("Labels", true));
     private final NumberSetting maxLabels = this.addSetting("max-labels", new NumberSetting("Max Labels", 5.0f, 1.0f, 20.0f).step(1.0f));
@@ -164,6 +165,8 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
     private final LongOpenHashSet queued = new LongOpenHashSet();
     private final LongArrayFIFOQueue queue = new LongArrayFIFOQueue();
     private final LongOpenHashSet shown = new LongOpenHashSet();
+    /** Those of the shown chunks that are likely enough for a tracer. */
+    private final LongOpenHashSet sure = new LongOpenHashSet();
     /** Chunks already announced, kept when a far find is dropped so coming back does not spam the chat. */
     private final LongOpenHashSet announcedKeys = new LongOpenHashSet();
     /** The find whose label is under the crosshair (or under the mouse with the chat open), for the info box. */
@@ -280,6 +283,7 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
         this.queued.clear();
         this.queue.clear();
         this.shown.clear();
+        this.sure.clear();
         this.spawnerState.clear();
         this.structureChunks.clear();
         this.live.clear();
@@ -353,9 +357,13 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
             budget--;
         }
         this.shown.clear();
+        this.sure.clear();
         for (long key : this.flagged.keySet()) {
             if (LevelUtil.isLoaded(level, class_1923.method_8325(key), class_1923.method_8332(key)) || this.keptFar(mc, this.flagged.get(key))) {
                 this.shown.add(key);
+                if (this.percent(this.flagged.get(key)) >= this.ping.getInt()) {
+                    this.sure.add(key);
+                }
             }
         }
     }
@@ -382,6 +390,7 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
                 it.remove();
                 this.flagged.remove(key);
                 this.shown.remove(key);
+                this.sure.remove(key);
             }
         }
         this.dugAt.keySet().removeIf((long k) -> Math.max(Math.abs(class_1923.method_8325(k) - pcx), Math.abs(class_1923.method_8332(k) - pcz)) > keep);
@@ -515,7 +524,7 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
         this.finds.put(key, find);
         if (find.score >= this.alertScore.get()) {
             this.flagged.put(key, find);
-            if (!find.announced) {
+            if (!find.announced && this.percent(find) >= this.ping.getInt()) {
                 find.announced = true;
                 this.announcedKeys.add(key);
                 // an activated spawner is always worth its own alert
@@ -1659,8 +1668,8 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
         }
         int fill = this.chunkColor.argb();
         this.overlay.draw(this.shown, fill, event.partialTick);
-        if (this.tracers.get()) {
-            this.areas.drawTracers(this.shown, ChunkOverlay.MARKER_Y, class_9848.method_61334(fill));
+        if (this.tracers.get() && !this.sure.isEmpty()) {
+            this.areas.drawTracers(this.sure, ChunkOverlay.MARKER_Y, class_9848.method_61334(fill));
         }
     }
 

@@ -82,6 +82,11 @@ public final class FlagReasons {
             return;
         }
         installed = true;
+        try {
+            INSTANCE.attach(); // before the saved settings are read, otherwise the options would start with their default each time
+        } catch (Throwable t) {
+            System.out.println("[Caesar] Show Reasons: options come later: " + t);
+        }
         TickEvent.TYPE.listen(FlagReasons.class, Stage.POST, EventPriority.NORMAL, INSTANCE::onTick);
         FindLog.INSTANCE.install();
     }
@@ -92,6 +97,8 @@ public final class FlagReasons {
         this.option(ModuleRegistry.get(SusChunkFinderModule.class));
         this.option(ModuleRegistry.get(BetterSusChunkModule.class));
         this.option(ModuleRegistry.get(ChunkScannerModule.class));
+        this.pingOption(ModuleRegistry.get(SusChunkFinderModule.class));
+        this.pingOption(ModuleRegistry.get(ChunkScannerModule.class));
         if (!this.boxAttached && ModuleRegistry.get(ActivityTrackerModule.class) instanceof ActivityTrackerModule at) {
             this.boxAttached = true;
             try {
@@ -141,6 +148,73 @@ public final class FlagReasons {
         this.options.put(m, show);
     }
 
+    // ---- "Ping & Tracer From %" for the client's own finders, applied by TracerLevelMixin ------------------------
+
+    private final Map<ClientModule, NumberSetting> pings = new IdentityHashMap<>();
+    /** Chunks of the client's own finders that are likely enough for a tracer. */
+    private final Map<ClientModule, LongOpenHashSet> sure = new IdentityHashMap<>();
+
+    private void pingOption(ClientModule m) {
+        if (m == null || this.pings.containsKey(m)) {
+            return;
+        }
+        NumberSetting level = null;
+        for (Setting s : m.settings()) {
+            if (PingLevel.ID.equals(s.id()) && s instanceof NumberSetting n) {
+                level = n;
+            }
+        }
+        try {
+            this.pings.put(m, level == null ? m.addSetting(PingLevel.ID, PingLevel.setting()) : level);
+        } catch (Throwable t) {
+            System.out.println("[Caesar] Ping level: could not add the option to " + m.name() + ": " + t);
+            this.pings.put(m, PingLevel.setting());
+        }
+    }
+
+    private void sortOut(ClientModule m, LongSet chunks, java.util.function.LongToIntFunction percent) {
+        NumberSetting level = this.pings.get(m);
+        if (level == null) {
+            return;
+        }
+        LongOpenHashSet out = new LongOpenHashSet();
+        for (long key : chunks) {
+            if (percent.applyAsInt(key) >= level.getInt()) {
+                out.add(key);
+            }
+        }
+        this.sure.put(m, out);
+    }
+
+    /** The chunks out of this set that get a tracer. */
+    public static LongSet traced(Object module, LongSet chunks) {
+        LongOpenHashSet sure = INSTANCE.sure.get(module);
+        if (sure == null || chunks.isEmpty()) {
+            return INSTANCE.pings.containsKey(module) ? LongSet.of() : chunks;
+        }
+        LongOpenHashSet out = new LongOpenHashSet();
+        for (long key : chunks) {
+            if (sure.contains(key)) {
+                out.add(key);
+            }
+        }
+        return out;
+    }
+
+    /** Whether Chunk Scanner may ping for these new finds. */
+    public static boolean pings(Object module, List<?> finds) {
+        NumberSetting level = INSTANCE.pings.get(module);
+        if (level == null) {
+            return true;
+        }
+        for (Object find : finds) {
+            if (shaftPct((int) call(find, "height", 0)) >= level.getInt()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean on(ClientModule m, boolean display) {
         return display ? this.wants(m) : m != null && m.isEnabled();
     }
@@ -170,10 +244,14 @@ public final class FlagReasons {
         return (int) Math.max(1, Math.min(99, Math.round((1.0 - miss) * 100.0)));
     }
 
-    /** A flagged chunk sits at its alert score, so it starts at ~52 %; the further above, the closer to 99 %. */
+    /** A flagged chunk sits at its alert score, so it starts at ~52 %; the further above, the closer to 95 %. */
     private static int pct(double value, double threshold) {
-        double ratio = threshold <= 0.0 ? 1.0 : Math.max(1.0, value / threshold);
-        return (int) Math.max(1, Math.min(95, Math.round((1.0 - Math.exp(-ratio / 1.35)) * 100.0)));
+        return threshold <= 0.0 ? PingLevel.percent(1.0, 1.0) : PingLevel.percent(Math.max(value, threshold), threshold);
+    }
+
+    /** Chunk Scanner has no alert score to compare with: a 5 high shaft is ~45 %, 12+ high ~75 %. */
+    private static int shaftPct(int height) {
+        return (int) Math.max(20, Math.min(90, Math.round((1.0 - Math.exp(-Math.max(1, height) / 8.0)) * 100.0)));
     }
 
     private record Shown(long key, List<Section> sections) {
@@ -197,6 +275,12 @@ public final class FlagReasons {
         this.ticks++;
         this.workBetterQueue(level);
         if (this.ticks % 20 == 0) {
+            if (ModuleRegistry.get(SusChunkFinderModule.class) instanceof SusChunkFinderModule m && m.isEnabled()) {
+                this.sortOut(m, m.flaggedChunks(), key -> pct(susHeat(m, key), setting(m, "packet-sensitivity")));
+            }
+            if (ModuleRegistry.get(ChunkScannerModule.class) instanceof ChunkScannerModule m && m.isEnabled() && read(ChunkScannerModule.class, "shown", m) instanceof LongSet shown) {
+                this.sortOut(m, shown, key -> shaftPct(tallestShaft(m, key)));
+            }
             FindLog.INSTANCE.scan(this, mc, level);
         }
         if (this.ticks % 4 != 0) {
@@ -229,7 +313,6 @@ public final class FlagReasons {
         LightFinderModule light;
         BaseRadarModule radar;
         ActivityTrackerModule activity;
-        LongOpenHashSet activityShown;
         SusChunkFinderModule sus;
         BetterSusChunkModule better;
         ChunkScannerModule scanner;
@@ -256,10 +339,8 @@ public final class FlagReasons {
             if (ModuleRegistry.get(BaseRadarModule.class) instanceof BaseRadarModule m && m.isEnabled() && (!display || m.showReasons())) {
                 this.radar = m;
             }
-            if (ModuleRegistry.get(ActivityTrackerModule.class) instanceof ActivityTrackerModule m && on(m, display)
-                    && read(ActivityTrackerModule.class, "shown", m) instanceof LongOpenHashSet set) {
+            if (ModuleRegistry.get(ActivityTrackerModule.class) instanceof ActivityTrackerModule m && on(m, display)) {
                 this.activity = m;
-                this.activityShown = set;
             }
             if (ModuleRegistry.get(SusChunkFinderModule.class) instanceof SusChunkFinderModule m && on(m, display)) {
                 this.sus = m;
@@ -279,8 +360,8 @@ public final class FlagReasons {
         /** Every chunk each module flags right now, by module name (for the find list). */
         Map<String, LongSet> flaggedSets() {
             Map<String, LongSet> out = new java.util.LinkedHashMap<>();
-            if (this.activity != null && read(ActivityTrackerModule.class, "flagged", this.activity) instanceof LongSet f) {
-                out.put("Activity Tracker", f);
+            if (this.activity != null) {
+                out.put("Activity Tracker", this.activity.flagged());
             }
             if (this.sus != null) {
                 out.put("Sus Chunk Finder", this.sus.flaggedChunks());
@@ -314,7 +395,7 @@ public final class FlagReasons {
         }
 
         boolean flags(long key) {
-            return this.activity != null && this.activityShown.contains(key)
+            return this.activity != null && this.activity.shown().contains(key)
                 || this.sus != null && this.sus.flaggedChunks().contains(key)
                 || this.better != null && this.better.flaggedChunks().contains(key)
                 || this.scanner != null && this.scannerShown.contains(key)
@@ -353,13 +434,12 @@ public final class FlagReasons {
         if (probes.activity != null && (k = near(sets.get("Activity Tracker"), key)) != Long.MIN_VALUE) {
             List<String[]> lines = explainActivity(probes.activity, k);
             if (lines != null) {
-                sections.add(new Section("Activity Tracker", activityPct(probes.activity, k), lines));
+                sections.add(new Section("Activity Tracker", probes.activity.percent(k), lines));
             }
         }
         if (probes.sus != null && (k = near(sets.get("Sus Chunk Finder"), key)) != Long.MIN_VALUE) {
             List<String[]> lines = this.explainSus(probes.sus, k);
-            int heat = lines.isEmpty() || !lines.get(0)[0].startsWith("Heat ") ? 0 : parseLead(lines.get(0)[0].substring(5));
-            sections.add(new Section("Sus Chunk Finder", pct(heat, setting(probes.sus, "packet-sensitivity")), lines));
+            sections.add(new Section("Sus Chunk Finder", pct(susHeat(probes.sus, k), setting(probes.sus, "packet-sensitivity")), lines));
         }
         if (probes.better != null && (k = near(sets.get("Better Sus Chunk"), key)) != Long.MIN_VALUE) {
             List<String[]> lines = this.explainBetter(probes.better, level, k);
@@ -368,10 +448,7 @@ public final class FlagReasons {
         }
         if (probes.scanner != null && (k = near(sets.get("Chunk Scanner"), key)) != Long.MIN_VALUE) {
             List<String[]> lines = this.explainScanner(probes.scanner, k);
-            int height = lines.isEmpty() || !lines.get(0)[0].startsWith("patched shaft, ") ? 0 : parseLead(lines.get(0)[0].substring(15));
-            // no alert score to compare with: a 5 high shaft is ~45 %, 12+ high ~75 %
-            int p = (int) Math.max(20, Math.min(90, Math.round((1.0 - Math.exp(-Math.max(1, height) / 8.0)) * 100.0)));
-            sections.add(new Section("Chunk Scanner", p, lines));
+            sections.add(new Section("Chunk Scanner", shaftPct(tallestShaft(probes.scanner, k)), lines));
         }
         if (probes.outline != null && (k = near(sets.get("Base Outline"), key)) != Long.MIN_VALUE) {
             BaseOutlineModule.Area a = probes.outline.areaAt(k);
@@ -431,16 +508,6 @@ public final class FlagReasons {
         return end == 0 ? 0 : Integer.parseInt(text.substring(0, end));
     }
 
-    private static int activityPct(ActivityTrackerModule m, long key) {
-        if (read(ActivityTrackerModule.class, "spots", m) instanceof Long2ObjectOpenHashMap<?> map) {
-            Object spot = map.get(key);
-            if (spot != null && read(spot.getClass(), "score", spot) instanceof Float score) {
-                return pct(score, setting(m, "alert-score"));
-            }
-        }
-        return pct(0, 1);
-    }
-
     static Section explainBase(BaseFinderModule m, long key) {
         if (!(read(BaseFinderModule.class, "flagged", m) instanceof Long2ObjectOpenHashMap<?> map)) {
             return null;
@@ -494,63 +561,29 @@ public final class FlagReasons {
 
     // ---- Activity Tracker -------------------------------------------------------------------------------
 
-    /** Points Activity Tracker gives each kind of signal (see ActivityTrackerModule.signal callers). */
-    private static float activityWeight(String kind) {
-        if (kind.startsWith("sound")) return 2.0f;
-        return switch (kind) {
-            case "block broken", "block removed" -> 2.0f;
-            case "block event" -> 1.5f;
-            case "block placed" -> 2.5f;
-            case "block mined" -> 0.5f;
-            case "decoration" -> 5.0f;
-            case "vehicle", "villager/pet" -> 4.0f;
-            case "dropped item", "player below" -> 1.0f;
-            case "player vanished" -> 6.0f;
-            default -> 1.0f;
-        };
-    }
-
     private static List<String[]> explainActivity(ActivityTrackerModule m, long key) {
-        Object flagged = read(ActivityTrackerModule.class, "flagged", m);
-        Object spots = read(ActivityTrackerModule.class, "spots", m);
-        if (!(flagged instanceof LongOpenHashSet f) || !f.contains(key) || !(spots instanceof Long2ObjectOpenHashMap<?> map)) {
-            return null;
-        }
-        Object spot = map.get(key);
+        ActivityTrackerModule.Spot spot = m.spotIn(key);
         if (spot == null) {
             return null;
         }
-        Object kinds = read(spot.getClass(), "kinds", spot);
-        Object score = read(spot.getClass(), "score", spot);
-        float total = score instanceof Float v ? v : 0.0f;
         List<String[]> out = new ArrayList<>();
-        String at = "";
-        try {
-            at = " at " + call(spot, "x", 0) + " " + call(spot, "y", 0) + " " + call(spot, "z", 0);
-        } catch (Throwable ignored) {
-        }
-        out.add(new String[]{"Score " + Math.round(total) + " / " + Math.round(setting(m, "alert-score")) + at, ""});
-        if (kinds instanceof java.util.Map<?, ?> km) {
-            List<Object[]> list = new ArrayList<>();
-            float sum = 0.0f;
-            for (var e : km.entrySet()) {
-                String kind = String.valueOf(e.getKey());
-                int n = e.getValue() instanceof Integer i ? i : 0;
-                float w = n * activityWeight(kind);
-                sum += w;
-                list.add(new Object[]{kind, n, w});
-            }
-            list.sort((a, b) -> Float.compare((float) b[2], (float) a[2]));
-            // the score decays over time: share what is left out by how much each kind gave
-            float scale = sum > 0.0f ? total / sum : 0.0f;
-            for (Object[] e : list) {
-                out.add(new String[]{e[1] + "x " + e[0], "+" + Math.max(1, Math.round((float) e[2] * scale))});
-            }
-        }
+        out.add(new String[]{"Score " + Math.round(spot.score) + " / " + m.alertScore() + " at " + spot.x() + " " + spot.y() + " " + spot.z(), ""});
+        out.addAll(spot.parts());
         return out;
     }
 
     // ---- Sus Chunk Finder -------------------------------------------------------------------------------
+
+    /** How much grew in and around a chunk, over all plants that nothing speaks against. */
+    private static int susHeat(SusChunkFinderModule m, long key) {
+        int total = 0;
+        if (read(SusChunkFinderModule.class, "heat", m) instanceof Long2IntOpenHashMap[] heat && read(SusChunkFinderModule.class, "vetoes", m) instanceof Long2IntOpenHashMap[] vetoes) {
+            for (int k = 0; k < heat.length && k < SUS_KINDS.length && k < vetoes.length; k++) {
+                total += vetoes[k].containsKey(key) ? 0 : heat[k].get(key);
+            }
+        }
+        return total;
+    }
 
     private List<String[]> explainSus(SusChunkFinderModule m, long key) {
         List<String[]> out = new ArrayList<>();
@@ -783,6 +816,20 @@ public final class FlagReasons {
     private static Field countedField, kelpField;
 
     // ---- Chunk Scanner ----------------------------------------------------------------------------------
+
+    /** Height of the tallest filled shaft that marks this chunk. */
+    private static int tallestShaft(ChunkScannerModule m, long key) {
+        int most = 0, radius = Math.max(0, Math.round(setting(m, "spread-radius")));
+        if (read(ChunkScannerModule.class, "flagged", m) instanceof Long2ObjectOpenHashMap<?> flagged) {
+            for (int dx = -radius; dx <= radius; dx++) {
+                for (int dz = -radius; dz <= radius; dz++) {
+                    Object find = flagged.get(class_1923.method_8331(class_1923.method_8325(key) + dx, class_1923.method_8332(key) + dz));
+                    most = find == null ? most : Math.max(most, (int) call(find, "height", 0));
+                }
+            }
+        }
+        return most;
+    }
 
     private List<String[]> explainScanner(ChunkScannerModule m, long key) {
         List<String[]> out = new ArrayList<>();

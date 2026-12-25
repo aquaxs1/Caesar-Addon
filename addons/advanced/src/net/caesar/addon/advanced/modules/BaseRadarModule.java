@@ -40,6 +40,7 @@ import net.anubis.client.util.FoglessLines;
 import net.minecraft.class_10182;
 import net.minecraft.class_12179;
 import net.minecraft.class_12180;
+import net.minecraft.class_156;
 import net.minecraft.class_1297;
 import net.minecraft.class_1299;
 import net.minecraft.class_1309;
@@ -108,10 +109,11 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
     private static final double GUESS = 0.15;
 
     private final ModeSetting mode = this.addSetting("mode", new ModeSetting("Look For", ALL, ALL, ACTIVE, USED));
-    private final NumberSetting minPercent = this.addSetting("min-percent", new NumberSetting("Min Percent", 60.0f, 20.0f, 99.0f).step(1.0f));
+    private final NumberSetting minPercent = this.addSetting("min-percent", new NumberSetting("Ping & Tracer From %", PingLevel.DEFAULT, 20.0f, 99.0f).step(1.0f));
     private final NumberSetting minTime = this.addSetting("min-time", new NumberSetting("Old Base Min Time (min)", 30.0f, 30.0f, 300.0f).step(30.0f));
     private final ModeSetting target = this.addSetting("target", new ModeSetting("Go To", LIKELIEST, LIKELIEST, NEAREST));
     private final BooleanSetting ignoreOwn = this.addSetting("ignore-own", new BooleanSetting("Ignore Own Places", true));
+    private final BooleanSetting ignoreTorches = this.addSetting("ignore-torches", new BooleanSetting("Ignore Torches", true));
     private final BooleanSetting panel = this.addSetting("panel", new BooleanSetting("Radar Panel", true));
     private final NumberSetting panelX = this.addSetting("panel-x", new NumberSetting("Panel Position %", 50.0f, 0.0f, 100.0f).step(1.0f));
     private final NumberSetting panelY = this.addSetting("panel-y", new NumberSetting("Panel Height %", 10.0f, 0.0f, 85.0f).step(1.0f));
@@ -200,9 +202,22 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             s.visibleWhen(this.panel::get);
         }
         this.markerY.visibleWhen(this.showChunks::get);
+        this.ignoreTorches.onChange(this.lampSeen::clear);
         this.addSetting("next", new ActionSetting("Next Place", this::skip));
         this.addSetting("check", new ActionSetting("Check Server", this::check));
+        this.addSetting("record", new ActionSetting("Record", this::record));
         this.addSetting("clear", new ActionSetting("Clear", this::clear));
+    }
+
+    // finders ping from 80 % on, not from 60 % any more. A percentage somebody chose stays.
+    @Override
+    public int settingsVersion() {
+        return 1;
+    }
+
+    @Override
+    public void migrateSettings(int from) {
+        PingLevel.lift(this.minPercent);
     }
 
     @Override
@@ -231,6 +246,7 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
 
     @Override
     protected void onDisable() {
+        this.stopRecording(false);
         Desk d = this.desk;
         this.desk = null;
         if (d != null) {
@@ -267,8 +283,56 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             return;
         }
         this.skipped.add(new double[]{this.goal.area().x(), this.goal.area().z()});
+        RadarRecorder.note("skipped " + Math.round(this.goal.x()) + " " + Math.round(this.goal.z()) + " " + this.goal.percent() + "%");
         this.goal = null;
         this.sort();
+    }
+
+    // ---- recording ----------------------------------------------------------------------------------------------
+
+    /** A recording goes on when you are back in a world within this time. */
+    private static final long AWAY_MS = 30_000L;
+    private volatile RadarRecorder recorder;
+    private long awaySince;
+
+    /** Starts writing down what the server sends, or ends it. */
+    private void record() {
+        class_310 mc = class_310.method_1551();
+        if (this.recorder != null) {
+            this.stopRecording(true);
+            return;
+        }
+        if (!this.isEnabled() || this.level == null || mc.field_1724 == null) {
+            this.say(ModuleChat.body().text("Turn the module on and join a server first."));
+            return;
+        }
+        try {
+            RadarRecorder r = new RadarRecorder(this.serverView, this.level.method_39024(), this.lowest, this.sections);
+            r.stand(mc.field_1724.method_23317(), mc.field_1724.method_23318(), mc.field_1724.method_23321());
+            this.recorder = r;
+            this.say(ModuleChat.body().good("Recording").text(" what the server sends and where you stand: blocks, light, mobs and sounds, no names and no chat. Use /rtp a few times, press Next Place at every wrong find and Record again at the end."));
+        } catch (java.io.IOException e) {
+            this.say(ModuleChat.body().danger("Could not write the recording").text(": " + e.getMessage()));
+        }
+    }
+
+    private void say(ModuleChat.Body text) {
+        ModuleChat.sendAlways(this, text);
+    }
+
+    /** open: shows the folder, for the one who pressed the button. */
+    private void stopRecording(boolean open) {
+        RadarRecorder r = this.recorder;
+        if (r == null) {
+            return;
+        }
+        this.recorder = null;
+        r.close(() -> class_310.method_1551().execute(() -> {
+            this.say(ModuleChat.body().good("Recording saved").text(" (" + Math.max(1, r.size() >> 20) + " MB): ").value("config/caesar/recordings/" + r.file.getFileName()));
+            if (open) {
+                class_156.method_668().method_60932(r.file.getParent());
+            }
+        }));
     }
 
     // ---- packets ------------------------------------------------------------------------------------------------
@@ -300,7 +364,13 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             for (class_2596<?> part : bundle.method_48324()) {
                 this.onPacket(part);
             }
-        } else if (packet instanceof class_2672 chunk) {
+            return;
+        }
+        RadarRecorder rec = this.recorder;
+        if (rec != null) {
+            rec.packet(packet);
+        }
+        if (packet instanceof class_2672 chunk) {
             this.chunk(chunk, now);
         } else if (packet instanceof class_2604 mob) {
             class_1299<?> type = mob.method_11169();
@@ -327,6 +397,9 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             class_746 me = class_310.method_1551().field_1724;
             class_10182 to = me == null ? position.comp_3228() : class_10182.method_63639(class_10182.method_63638(me), position.comp_3228(), position.comp_3229());
             double x = to.comp_3148().field_1352, z = to.comp_3148().field_1350;
+            if (rec != null) {
+                rec.position(x, to.comp_3148().field_1351, z);
+            }
             if (sq(x - this.netX) + sq(z - this.netZ) > TELEPORT * TELEPORT) {
                 boolean known = now < this.knownUntil;
                 this.run(c -> {
@@ -342,12 +415,19 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             int id = login.comp_88();
             this.serverView = login.comp_98();
             this.height(login.comp_1727());
+            if (rec != null) {
+                rec.login(id, login.comp_98(), login.comp_169());
+                rec.world(this.lowest, this.sections);
+            }
             this.run(c -> c.login(id, now));
             this.netX = Double.MAX_VALUE;
         } else if (packet instanceof class_4273 radius) {
             this.serverView = radius.method_20206();
         } else if (packet instanceof class_2724 world) {
             this.height(world.comp_1728());
+            if (rec != null) {
+                rec.world(this.lowest, this.sections);
+            }
             this.run(c -> c.world(now));
             this.netX = Double.MAX_VALUE;
         }
@@ -417,6 +497,11 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             if (this.level != null) {
                 this.level = null;
                 this.reset();
+                this.awaySince = System.currentTimeMillis();
+            }
+            // an RTP may lead to another server of the same network, that takes a moment
+            if (this.recorder != null && System.currentTimeMillis() - this.awaySince > AWAY_MS) {
+                this.stopRecording(false);
             }
             return;
         }
@@ -444,6 +529,13 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             this.watchMobs(now);
         }
         this.lookAtLamps(me, now);
+        RadarRecorder rec = this.recorder;
+        if (rec != null && this.ticks % 20 == 0) {
+            rec.stand(x, me.method_23318(), z);
+            if (rec.isFull()) {
+                this.stopRecording(false);
+            }
+        }
         if (this.ticks % LOOK_TICKS == 0) {
             this.run(c -> this.shot = c.look(System.currentTimeMillis(), 0.05, 3));
             this.sort();
@@ -534,15 +626,13 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
                 this.darkChunks++;
             }
             List<RadarCore.Spot> spots = new ArrayList<>();
-            for (LampScan.Light l : result.lamps(this.level, true, true)) {
+            for (LampScan.Light l : result.lamps(this.level, true, true, this.ignoreTorches.get())) {
                 String what = this.lamp(l);
-                if (what != null) {
+                if (what != null && !(this.ignoreTorches.get() && what.equals(RadarCore.TORCH))) {
                     spots.add(new RadarCore.Spot(l.x() + 0.5, l.y() + 0.5, l.z() + 0.5, what, 0.0));
                 }
             }
-            if (!spots.isEmpty()) {
-                this.run(c -> c.lamps(cx, cz, spots));
-            }
+            this.run(c -> c.lamps(cx, cz, spots));
         }
     }
 
@@ -631,7 +721,7 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
 
     static String title(RadarCore.Find f) {
         boolean online = f.area().online();
-        if (f.percent() < 60) {
+        if (f.percent() < PingLevel.DEFAULT) {
             return online && f.area().chance() >= 0.6 ? "Someone is there" : "Maybe a base";
         }
         return online ? "Base, someone is there" : f.area().seen() + f.area().mobs() < 3 ? "Base" : "Base, nobody is there";
@@ -836,6 +926,12 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         dl.addRectFilled(x, y, x + w, y + h, abgr(0x0D0F13, 0.80f), 8.0f * u);
         dl.addRect(x, y, x + w, y + h, abgr(0xFFFFFF, 0.07f), 8.0f * u);
         this.drawRadar(dl, x + 42.0f * u, y + 42.0f * u, 36.0f * u, eye, yaw);
+        RadarRecorder rec = this.recorder;
+        if (rec != null) {
+            long seconds = (System.currentTimeMillis() - rec.start) / 1000L;
+            dl.addCircleFilled(x + 7.0f * u, y + 8.0f * u, 2.6f * u, abgr(0xFF3B30, System.currentTimeMillis() % 1000L < 600L ? 1.0f : 0.35f), 16);
+            text(dl, x + 12.0f * u, y + 4.0f * u, 7.5f * u, 0xF4F0E9, String.format(Locale.ROOT, "%d:%02d", seconds / 60L, seconds % 60L));
+        }
         float tx = x + 88.0f * u, right = x + w - 10.0f * u;
         RadarCore.Find f = this.goal;
         RadarCore.Shot s = this.shot;

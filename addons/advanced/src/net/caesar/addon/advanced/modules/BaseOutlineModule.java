@@ -53,6 +53,7 @@ public final class BaseOutlineModule extends ClientModule {
     private final ColorSetting color = this.addSetting("color", new ColorSetting("Color", 0xFFF0CB78));
     private final BooleanSetting labels = this.addSetting("labels", new BooleanSetting("Labels", true));
     private final NumberSetting scale = this.addSetting("scale", new NumberSetting("Label Scale", 1.0f, 0.5f, 2.0f).step(0.05f));
+    private final NumberSetting ping = this.addSetting(PingLevel.ID, PingLevel.setting("Ping From %"));
     private final BooleanSetting chat = this.addSetting("chat", new BooleanSetting("Chat Alerts", true));
     private final BooleanSetting markActive = this.addSetting("mark-active", new BooleanSetting("Mark Active (Activity Tracker)", true));
     private final ColorSetting activeColor = this.addSetting("active-color", new ColorSetting("Active Color", 0xFFE05050));
@@ -72,7 +73,6 @@ public final class BaseOutlineModule extends ClientModule {
     private volatile LongOpenHashSet covered = new LongOpenHashSet();
     private volatile java.util.Set<Area> active = java.util.Set.of();
     private final java.util.Set<Long> announcedActive = new java.util.HashSet<>();
-    private static java.lang.reflect.Field activityFlagged;
     private boolean dirty;
     private class_638 trackedLevel;
     private int ticks;
@@ -349,9 +349,12 @@ public final class BaseOutlineModule extends ClientModule {
         this.areas = out;
         if (this.chat.get()) {
             for (Area a : out) {
+                if (this.percent(a) < this.ping.getInt()) {
+                    continue;
+                }
                 long id = class_1923.method_8331(((int) a.center().field_1352) >> 5, ((int) a.center().field_1350) >> 5);
                 if (this.announced.add(id)) {
-                    ModuleChat.send(this, "Base area: " + a.blocks + " blocks (" + a.summary + ") at " + (int) a.center().field_1352 + " " + (int) a.minY + " " + (int) a.center().field_1350);
+                    ModuleChat.send(this, "Base area (" + this.percent(a) + "%): " + a.blocks + " blocks (" + a.summary + ") at " + (int) a.center().field_1352 + " " + (int) a.minY + " " + (int) a.center().field_1350);
                 }
             }
         }
@@ -392,19 +395,14 @@ public final class BaseOutlineModule extends ClientModule {
         }
     }
 
+    /** Chunks Activity Tracker would ping for. */
     private static it.unimi.dsi.fastutil.longs.LongSet activityFlagged() {
-        if (!(net.anubis.client.module.ModuleRegistry.get(ActivityTrackerModule.class) instanceof ActivityTrackerModule m) || !m.isEnabled()) {
-            return null;
-        }
-        try {
-            if (activityFlagged == null) {
-                activityFlagged = ActivityTrackerModule.class.getDeclaredField("flagged");
-                activityFlagged.setAccessible(true);
-            }
-            return activityFlagged.get(m) instanceof it.unimi.dsi.fastutil.longs.LongSet s ? s : null;
-        } catch (Throwable t) {
-            return null;
-        }
+        return net.anubis.client.module.ModuleRegistry.get(ActivityTrackerModule.class) instanceof ActivityTrackerModule m && m.isEnabled() ? m.sure() : null;
+    }
+
+    /** How likely this is a base; "Min Blocks" is 52 %, twice as many are 77 %. */
+    private int percent(Area a) {
+        return PingLevel.percent(a.blocks(), this.minBlocks.get());
     }
 
     boolean showReasons() {

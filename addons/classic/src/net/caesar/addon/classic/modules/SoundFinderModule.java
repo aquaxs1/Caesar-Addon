@@ -50,6 +50,8 @@ import net.minecraft.class_7923;
  * what the server sends to this client anyway and sends nothing itself, so it hears exactly as far as the server lets
  * it. Vanilla ranges, measured in 3D: note blocks, pistons, chests, dispensers, anvils and broken blocks 64 blocks
  * (block and level events), note block sounds 48, all other sounds 16.
+ *
+ * Every place is marked from its first sound on. It pings and gets a tracer once enough was heard there ("Ping & Tracer From %").
  */
 public final class SoundFinderModule extends ClientModule {
     private static final int MAX_SPOTS = 256;
@@ -93,6 +95,7 @@ public final class SoundFinderModule extends ClientModule {
     private final NumberSetting minSounds = this.addSetting("min-sounds", new NumberSetting("Min Sounds", 1.0f, 1.0f, 20.0f).step(1.0f));
     private final NumberSetting memory = this.addSetting("memory", new NumberSetting("Memory (min)", 10.0f, 1.0f, 60.0f).step(1.0f));
     private final ColorSetting color = this.addSetting("color", new ColorSetting("Color", 0xFF62C8FF));
+    private final NumberSetting ping = this.addSetting(PingLevel.ID, PingLevel.setting());
     private final BooleanSetting tracers = this.addSetting("tracers", new BooleanSetting("Tracers", true));
     private final BooleanSetting labels = this.addSetting("labels", new BooleanSetting("Labels", true));
     private final NumberSetting scale = this.addSetting("scale", new NumberSetting("Label Scale", 1.0f, 0.5f, 2.0f).step(0.05f));
@@ -397,7 +400,7 @@ public final class SoundFinderModule extends ClientModule {
         if (!spot.add(h.kind, h.name, x, y, z, now)) {
             return;
         }
-        if (!spot.announced && spot.count >= this.minSounds.getInt()) {
+        if (!spot.announced && spot.count >= this.minSounds.getInt() && spot.percent() >= this.ping.getInt()) {
             spot.announced = true;
             this.alert(spot);
         }
@@ -410,7 +413,7 @@ public final class SoundFinderModule extends ClientModule {
     private void alert(Spot s) {
         int x = (int) Math.floor(s.x()), y = (int) Math.floor(s.y()), z = (int) Math.floor(s.z());
         if (this.chat.get()) {
-            ModuleChat.send(this, ModuleChat.body().warn("Heard " + s.name).text(" at ").coords(x, y, z));
+            ModuleChat.send(this, ModuleChat.body().warn("Heard " + s.name + " (" + s.percent() + "%)").text(" at ").coords(x, y, z).text(": " + s.summary()));
         }
         if (this.notificationsOn()) {
             ChallengeToast.addOrUpdate(new class_1799((class_1935) class_1802.field_8643), this.name(), class_2561.method_43470(s.name + ": " + x + ", " + y + ", " + z), this.sound.get());
@@ -495,7 +498,7 @@ public final class SoundFinderModule extends ClientModule {
             int c = Shapes.withAlpha(rgb, old);
             double grow = 0.35 * fresh;
             lines.box(new class_238(s.minX - grow, s.minY - grow, s.minZ - grow, s.maxX + grow, s.maxY + grow, s.maxZ + grow), c, 2.0f + 2.0f * fresh);
-            if (this.tracers.get() && from != null && n++ < 12) {
+            if (this.tracers.get() && from != null && s.percent() >= this.ping.getInt() && n++ < 12) {
                 lines.line(from, new class_243(s.x(), s.y(), s.z()), Shapes.withAlpha(rgb, old * 0.6f), 1.5f);
             }
         }
@@ -564,6 +567,11 @@ public final class SoundFinderModule extends ClientModule {
             this.maxY = Math.max(this.maxY, by + 1);
             this.maxZ = Math.max(this.maxZ, bz + 1);
             return true;
+        }
+
+        /** How likely there is a base: one sound says little, many of several kinds a lot. */
+        int percent() {
+            return PingLevel.percent(this.score, FIND_SCORE);
         }
 
         double x() { return this.sx / this.count; }

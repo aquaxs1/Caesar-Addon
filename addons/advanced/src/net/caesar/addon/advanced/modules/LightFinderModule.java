@@ -50,6 +50,7 @@ import net.minecraft.class_243;
 import net.minecraft.class_2561;
 import net.minecraft.class_2596;
 import net.minecraft.class_2672;
+import net.minecraft.class_2673;
 import net.minecraft.class_2676;
 import net.minecraft.class_2680;
 import net.minecraft.class_2804;
@@ -69,23 +70,31 @@ import net.minecraft.class_746;
  * works out itself does not count. Chunks in which you have been below Y 0 yourself are left out.
  * Every change is traced to its source: lava, glow lichen, glow berries, light from the chunk next door, your own torches and
  * ground the server only now shows do not count. With "Ignore Lava & Nature" off every change counts, however small.
+ * Torches do not count either unless "Ignore Torches" is off: busy servers are full of them.
  *
  * Lamps: light that simply burns. The server sends the block light of every chunk, so a torch in a closed base shows up
  * in it. Light falls by one per block: the block no neighbour outshines is the lamp itself. A panel shows where to go
  * and a percentage that climbs to 100 at the light. Reads only what the client already holds, and sends nothing.
  *
- * Left out there: lava, glow lichen, amethyst and other blocks that shine by themselves, and lamps next to blocks of mineshafts,
+ * Left out there: lava, glow lichen, amethyst and other blocks that shine by themselves, torches, and lamps next to blocks of mineshafts,
  * trial chambers and ancient cities. Where the server hides blocks, full light in larger pools or in one single spot is taken for lava.
+ *
+ * One light is a hint, many lights or many changes are a base: from "Ping & Tracer From %" on a place pings and gets a tracer, below it is only marked.
  */
 public final class LightFinderModule extends ClientModule implements HudOverlayProvider {
     private static final String NEAREST = "Nearest", STRONGEST = "Most Lights";
     private static final String CHANGES = "Changes", LAMPS = "Lamps", BOTH = "Both";
-    private static final int MAX_CHANGED = 256, MAX_KNOWN = 4500, MAX_QUEUE = 4000;
+    private static final int MAX_CHANGED = 256, MAX_KNOWN = 4500, MAX_QUEUE = 4000, MAX_UPDATES = 4000;
     /** Light still settles right after a chunk arrives, above all next to lava. */
     private static final long SETTLE_MS = 1500L;
     /** A change waits this long: by then the light next door and blocks the server shows late have arrived as well. */
     private static final long CHECK_MS = 1000L;
     private static final long ALERT_PAUSE_MS = 5000L;
+    private static final long SAME_CHANGE_MS = 250L;
+    /** A machine that runs all the time does not ping again before this. */
+    private static final long SAME_CHUNK_MS = 120_000L;
+    /** What a change counts the first time; each further one of its kind a little less. No structure under the ground has redstone at work by itself. */
+    private static final float REDSTONE_CHANGE = 5.0f, LIGHT_CHANGE = 3.0f;
     /** Flowing lava brightens a block next to it by one step at a time, a lamp that is placed or switched jumps. */
     private static final int LAMP_JUMP = 3;
     /** More changed lights than this at once: the server shows a stretch of ground it kept to itself, nobody switched anything. */
@@ -118,6 +127,8 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
     private final NumberSetting minLights = this.addSetting("min-lights", new NumberSetting("Min Lights", 1.0f, 1.0f, 20.0f).step(1.0f));
     private final BooleanSetting ignoreNatural = this.addSetting("ignore-natural", new BooleanSetting("Ignore Lava & Nature", true));
     private final BooleanSetting ignoreStructures = this.addSetting("ignore-structures", new BooleanSetting("Ignore Structures", true));
+    private final BooleanSetting ignoreTorches = this.addSetting("ignore-torches", new BooleanSetting("Ignore Torches", true));
+    private final NumberSetting ping = this.addSetting(PingLevel.ID, PingLevel.setting());
     private final BooleanSetting panel = this.addSetting("panel", new BooleanSetting("Guide Panel", true));
     private final NumberSetting panelY = this.addSetting("panel-y", new NumberSetting("Panel Height %", 12.0f, 0.0f, 85.0f).step(1.0f));
     private final NumberSetting panelScale = this.addSetting("panel-scale", new NumberSetting("Panel Scale", 1.0f, 0.5f, 2.0f).step(0.05f));
@@ -130,8 +141,14 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
 
     /** Lights per scanned chunk. Chunks out of view keep theirs until they are far away. */
     private final Long2ObjectOpenHashMap<List<LampScan.Light>> lights = new Long2ObjectOpenHashMap<>();
+    /** Lights per chunk that are typical for trial chambers and ancient cities. */
+    private final Long2ObjectOpenHashMap<List<LampScan.Light>> typical = new Long2ObjectOpenHashMap<>();
+    /** Hidden lights the last scan of a chunk saw. They count once a second scan sees them too, light in chunks that still load comes and goes. */
+    private final Long2ObjectOpenHashMap<LongOpenHashSet> unsure = new Long2ObjectOpenHashMap<>();
     private final LongArrayFIFOQueue scan = new LongArrayFIFOQueue();
     private final List<class_243> visited = new ArrayList<>();
+    /** Places that have pinged already. */
+    private final List<class_243> told = new ArrayList<>();
     private List<Place> places = List.of();
     private volatile Long2ObjectOpenHashMap<Place> flagged = new Long2ObjectOpenHashMap<>();
     private Place goal;
@@ -160,6 +177,12 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
     /** Hidden lights as weak as glow lichen or as bright as lava. Only a second change at the same spot tells a redstone torch or lamp from them. */
     private final LongOpenHashSet weak = new LongOpenHashSet();
     private long lastAlert;
+    /** Block updates of this tick. They are judged at its end, when it is clear whether the server only shows ground it had hidden. */
+    private final List<Update> updates = new ArrayList<>();
+    private final HiddenGround ground = new HiddenGround();
+
+    private record Update(class_2338 pos, class_2680 was, class_2680 now) {
+    }
 
     private static final class Known {
         final Map<Integer, byte[]> sections = new HashMap<>();
@@ -172,8 +195,9 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
         String what;
         /** Set while the last change was light alone, to look for its source again later. */
         Suspect lamp;
-        int level, count;
-        long last;
+        int level, count, redstone;
+        float score;
+        long last, told;
     }
 
     /** A changed block no changed neighbour outshines; on: the light went on, not off. */
@@ -203,7 +227,7 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
         for (NumberSetting s : new NumberSetting[]{this.maxY, this.radius, this.minLight}) {
             s.onChange(this::rescan);
         }
-        for (BooleanSetting s : new BooleanSetting[]{this.onlyDeep, this.ignoreNatural, this.ignoreStructures}) {
+        for (BooleanSetting s : new BooleanSetting[]{this.onlyDeep, this.ignoreNatural, this.ignoreStructures, this.ignoreTorches}) {
             s.onChange(this::rescan);
         }
         this.target.onChange(() -> this.goal = null);
@@ -233,6 +257,9 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
 
     private void reset() {
         this.visited.clear();
+        this.told.clear();
+        this.updates.clear();
+        this.ground.clear();
         this.scanned.clear();
         this.lit.clear();
         this.changes.clear();
@@ -244,6 +271,8 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
 
     private void rescan() {
         this.lights.clear();
+        this.typical.clear();
+        this.unsure.clear();
         this.scan.clear();
         this.pause = 0;
         this.places = List.of();
@@ -271,6 +300,8 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
             sent = this.read(chunk.method_11523(), chunk.method_11524(), chunk.method_38599(), true);
         } else if (packet instanceof class_2676 light) {
             sent = this.read(light.method_11558(), light.method_11554(), light.method_38600(), false);
+        } else if (packet instanceof class_2673 w && w.method_11532() == 2001) {
+            this.ground.broke(w.method_11531());
         }
         if (sent == null) {
             return;
@@ -415,7 +446,7 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
         if (due.isEmpty()) {
             return;
         }
-        boolean strict = this.ignoreNatural.get();
+        boolean strict = this.ignoreNatural.get(), torches = !this.ignoreTorches.get();
         due.sort(Comparator.comparingInt(s -> -s.level));
         LampScan.Glow glow = new LampScan.Glow(level.method_2935().method_12130().method_15562(class_1944.field_9282));
         LongOpenHashSet lava = new LongOpenHashSet(), done = new LongOpenHashSet();
@@ -423,10 +454,14 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
         for (Suspect s : due) {
             long key = class_1923.method_8331(s.x >> 4, s.z >> 4);
             class_2338 pos = new class_2338(s.x, s.y, s.z);
-            if (done.contains(key) || ++checked > 64 || nearGrowingLight(level, pos)) {
+            if (done.contains(key) || s.level == LampScan.TORCH && !torches || ++checked > 64 || nearGrowingLight(level, pos)) {
                 continue;
             }
             if (strict) {
+                // where the blocks are in sight their updates tell about a lamp, light alone is what is left of one further away
+                if (!HiddenGround.hides(level, pos, level.method_8320(pos)) || s.on && glow.at(s.x, s.y, s.z) == s.level && !LampScan.isSource(glow, pos.method_10063(), s.level)) {
+                    continue;
+                }
                 boolean mine = me.method_23318() < 0.0 && sq(s.x + 0.5 - me.method_23317()) + sq(s.y + 0.5 - me.method_23318()) + sq(s.z + 0.5 - me.method_23321()) < OWN_LIGHT * OWN_LIGHT;
                 boolean nextDoor = false;
                 for (Suspect o : this.suspects) {
@@ -435,7 +470,7 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
                 for (Suspect o : this.gone) {
                     nextDoor |= o.level >= s.level + Math.abs(o.x - s.x) + Math.abs(o.y - s.y) + Math.abs(o.z - s.z);
                 }
-                if (mine || nextDoor || outshone(glow, s) || isNaturalLight(level, s) || s.level == 15 && s.on && LampScan.isLavaPool(glow, pos.method_10063(), lava)) {
+                if (mine || nextDoor || outshone(glow, s) || isNaturalLight(level, s) || s.level == 15 && s.on && (LampScan.isLavaPool(glow, pos.method_10063(), lava) || LampScan.isSpring(glow, pos.method_10063()))) {
                     continue;
                 }
                 if ((s.level <= LICHEN || s.level == 15) && level.method_8320(pos).method_26213() == 0 && this.weak.add(pos.method_10063())) {
@@ -500,17 +535,31 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
         if (before > after && LampScan.isNatural(was) && this.gone.size() < 512) {
             this.gone.add(new Suspect(event.pos.method_10263(), event.pos.method_10264(), event.pos.method_10260(), before, false, now));
         }
-        boolean redstone = this.redstoneChanges.get() && (isRedstone(was) || isRedstone(is));
-        boolean light = this.lightChanges.get() && before != after && !LampScan.isNatural(was) && !LampScan.isNatural(is);
-        if (!redstone && !light || this.ignoreStructures.get() && LampScan.nearStructure(class_310.method_1551().field_1687, event.pos.method_10063())) {
-            return; // redstone lamps of ancient cities, dispensers and hoppers of trial chambers
+        this.ground.update(event.pos, event.oldState, event.newState);
+        boolean redstone = isRedstone(was) || isRedstone(is), light = before != after && !LampScan.isNatural(was) && !LampScan.isNatural(is);
+        if ((redstone || light) && this.updates.size() < MAX_UPDATES) {
+            this.updates.add(new Update(event.pos.method_10062(), event.oldState, event.newState));
         }
-        if (redstone) {
-            this.changed(event.pos, "Redstone changed", Math.max(before, after), now);
-        } else {
+    }
+
+    private void judgeBlocks(class_638 level, long now) {
+        boolean strict = this.ignoreNatural.get();
+        for (Update u : this.updates) {
+            String was = LampScan.id(u.was), is = LampScan.id(u.now);
+            int before = u.was.method_26213(), after = u.now.method_26213();
+            boolean redstone = this.redstoneChanges.get() && (isRedstone(was) || isRedstone(is));
+            boolean light = this.lightChanges.get() && before != after && !LampScan.isNatural(was) && !LampScan.isNatural(is) && !(this.ignoreTorches.get() && (LampScan.isTorch(was) || LampScan.isTorch(is)));
+            if (!redstone && !light || strict && this.ground.isShownOnly(level, u.pos, u.was, u.now)) {
+                continue;
+            }
+            if (this.ignoreStructures.get() && LampScan.nearStructure(level, u.pos.method_10063())) {
+                continue; // redstone lamps of ancient cities, dispensers and hoppers of trial chambers
+            }
             // servers send light only for chunks at the edge of view, a lamp that is switched shows up here
-            this.changed(event.pos, "Light changed", Math.max(before, after), now);
+            this.changed(u.pos, redstone ? "Redstone changed" : "Light changed", Math.max(before, after), now);
         }
+        this.updates.clear();
+        this.ground.endTick();
     }
 
     private void changed(class_2338 at, String what, int level, long now) {
@@ -523,17 +572,26 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
         if (this.changes.size() > MAX_CHANGED) {
             this.changes.remove(this.changes.keySet().iterator().next());
         }
+        boolean same = what.equals(c.what) && now - c.last < SAME_CHANGE_MS;
         c.pos = at.method_10062();
         c.what = what;
         c.lamp = null;
         c.level = level;
-        c.count++;
         c.last = now;
+        if (same) {
+            return; // one push of a piston changes many blocks at once
+        }
+        c.count++;
+        boolean redstone = what.startsWith("Redstone");
+        c.redstone += redstone ? 1 : 0;
+        // the hundredth blink of the same lamp says less than the first
+        c.score += (redstone ? REDSTONE_CHANGE : LIGHT_CHANGE) / (float) Math.sqrt(redstone ? c.redstone : c.count - c.redstone);
         class_746 me = class_310.method_1551().field_1724;
-        if (me == null || now - this.lastAlert < ALERT_PAUSE_MS) {
+        if (me == null || PingLevel.percent(c.score, FIND_SCORE) < this.ping.getInt() || now - c.told < SAME_CHUNK_MS || now - this.lastAlert < ALERT_PAUSE_MS) {
             return;
         }
         this.lastAlert = now;
+        c.told = now;
         String far = Markers.distance(me.method_33571().method_1022(class_243.method_24953(c.pos)));
         if (this.chat.get()) {
             ModuleChat.send(this, ModuleChat.body().warn(what).text(" at ").coords(c.pos.method_10263(), c.pos.method_10264(), c.pos.method_10260()).text(" (" + far + ")"));
@@ -615,6 +673,7 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
             this.compare(level, sent, now);
         }
         this.judge(level, me, now);
+        this.judgeBlocks(level, now);
         this.lastX = mx;
         this.lastZ = mz;
         if (this.scan.isEmpty() && --this.pause <= 0) {
@@ -647,7 +706,13 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
             this.scan.enqueue(class_1923.method_8331(cx + c[0], cz + c[1]));
         }
         this.pause = PAUSE_TICKS;
-        this.lights.keySet().removeIf((long k) -> sq((class_1923.method_8325(k) << 4) + 8 - this.lastX) + sq((class_1923.method_8332(k) << 4) + 8 - this.lastZ) > KEEP_RANGE * KEEP_RANGE);
+        this.unsure.keySet().removeIf((long k) -> this.isFar(k));
+        this.lights.keySet().removeIf((long k) -> this.isFar(k));
+        this.typical.keySet().removeIf((long k) -> this.isFar(k));
+    }
+
+    private boolean isFar(long chunk) {
+        return sq((class_1923.method_8325(chunk) << 4) + 8 - this.lastX) + sq((class_1923.method_8332(chunk) << 4) + 8 - this.lastZ) > KEEP_RANGE * KEEP_RANGE;
     }
 
     private void scanChunk(class_638 level, int cx, int cz) {
@@ -663,7 +728,23 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
         if (scan.deepLight()) {
             this.lit.add(key);
         }
-        List<LampScan.Light> found = this.showsLamps() ? scan.lamps(level, this.ignoreNatural.get(), this.ignoreStructures.get()) : List.of();
+        List<LampScan.Light> found = this.showsLamps() ? scan.lamps(level, this.ignoreNatural.get(), this.ignoreStructures.get(), this.ignoreTorches.get()) : List.of();
+        List<LampScan.Light> marks = this.showsLamps() && this.ignoreStructures.get() ? scan.structureLights(level) : List.of();
+        if (marks.isEmpty()) {
+            this.typical.remove(key);
+        } else {
+            this.typical.put(key, marks);
+        }
+        LongOpenHashSet hidden = new LongOpenHashSet();
+        for (LampScan.Light l : found) {
+            if (l.hidden()) {
+                hidden.add(class_2338.method_10064(l.x(), l.y(), l.z()));
+            }
+        }
+        LongOpenHashSet before = hidden.isEmpty() ? this.unsure.remove(key) : this.unsure.put(key, hidden);
+        if (!hidden.isEmpty()) {
+            found = found.stream().filter(l -> !l.hidden() || before != null && before.contains(class_2338.method_10064(l.x(), l.y(), l.z()))).toList();
+        }
         if (found.isEmpty()) {
             this.lights.remove(key);
         } else {
@@ -679,9 +760,14 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
 
     private void group() {
         List<Place> out = new ArrayList<>();
+        LampScan.Structures structures = new LampScan.Structures(this.scanned);
+        this.typical.values().forEach(marks -> marks.forEach(structures::add));
         int n = 0;
         for (List<LampScan.Light> chunk : this.lights.values()) {
             for (LampScan.Light l : chunk) {
+                if (!this.typical.isEmpty() && structures.contains(l)) {
+                    continue;
+                }
                 if (++n > MAX_LIGHTS) {
                     break;
                 }
@@ -693,7 +779,7 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
                     }
                 }
                 if (home == null) {
-                    out.add(home = new Place(null, 0));
+                    out.add(home = new Place(null, 0, 0.0f));
                 }
                 home.add(l);
             }
@@ -702,7 +788,7 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
         out.removeIf(p -> p.lights.size() < this.minLights.getInt() || strict && p.isMaybeLava());
         this.changes.values().removeIf(c -> sq(c.pos.method_10263() - this.lastX) + sq(c.pos.method_10260() - this.lastZ) > KEEP_RANGE * KEEP_RANGE);
         for (Change c : this.changes.values()) {
-            Place p = new Place(c.what, c.count);
+            Place p = new Place(c.what, c.count, c.score);
             p.add(new LampScan.Light(c.pos.method_10263(), c.pos.method_10264(), c.pos.method_10260(), c.level, false));
             out.add(p);
         }
@@ -730,31 +816,41 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
         }
         class_243 eye = me.method_33571();
         Place before = this.goal, next = null;
+        // weak places only lead the way while there is nothing better
+        boolean sure = this.places.stream().anyMatch(p -> !p.visited && this.pings(p));
+        List<Place> open = this.places.stream().filter(p -> !p.visited && (!sure || this.pings(p))).toList();
         if (before != null) {
             // keep going to the same place, its lights may have changed a little
             class_243 c = before.center();
             next = this.places.stream().filter(p -> p.center().method_1022(c) < GROUP).min(Comparator.comparingDouble(p -> p.center().method_1022(c))).orElse(null);
-            if (next != null && next.visited && next.distance(eye) > ARRIVED * 2.5) {
+            if (next != null && (next.visited ? next.distance(eye) > ARRIVED * 2.5 : !open.contains(next))) {
                 next = null;
             }
             // chunks load bit by bit: a light that turns up much closer takes over
             if (next != null && !next.visited && this.target.is(NEAREST)) {
                 double half = next.distance(eye) * 0.5;
-                if (this.places.stream().anyMatch(p -> !p.visited && p.distance(eye) < half)) {
+                if (open.stream().anyMatch(p -> p.distance(eye) < half)) {
                     next = null;
                 }
             }
         }
-        boolean fresh = next == null;
-        if (fresh) {
+        if (next == null) {
             Comparator<Place> nearest = Comparator.comparingDouble(p -> p.distance(eye));
-            next = this.places.stream().filter(p -> !p.visited)
-                .min(this.target.is(STRONGEST) ? Comparator.<Place>comparingDouble(p -> -p.score()).thenComparing(nearest) : nearest).orElse(null);
+            next = open.stream().min(this.target.is(STRONGEST) ? Comparator.<Place>comparingDouble(p -> -p.score()).thenComparing(nearest) : nearest).orElse(null);
         }
         this.goal = next;
-        if (fresh && next != null && next.what == null) { // a change has had its alert
-            this.alert(next, next.distance(eye));
+        if (next != null && next.what == null && !next.visited && this.pings(next)) { // a change has had its alert
+            class_243 c = next.center();
+            if (this.told.stream().noneMatch(t -> t.method_1022(c) < GROUP)) {
+                this.told.add(c);
+                this.alert(next, next.distance(eye));
+            }
         }
+    }
+
+    /** Likely enough to ping and to get a tracer. */
+    private boolean pings(Place p) {
+        return p.percent() >= this.ping.getInt();
     }
 
     private void arrive(class_243 eye) {
@@ -776,7 +872,7 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
     private void alert(Place p, double distance) {
         LampScan.Light l = p.nearest(class_310.method_1551().field_1724.method_33571());
         if (this.chat.get()) {
-            ModuleChat.send(this, ModuleChat.body().warn("Light found").text(" at ").coords(l.x(), l.y(), l.z()).text(" (" + p.summary() + ", " + Markers.distance(distance) + ")"));
+            ModuleChat.send(this, ModuleChat.body().warn("Light found (" + p.percent() + "%)").text(" at ").coords(l.x(), l.y(), l.z()).text(" (" + p.summary() + ", " + Markers.distance(distance) + ")"));
         }
         this.toast(p.summary() + ": " + l.x() + ", " + l.y() + ", " + l.z());
     }
@@ -827,7 +923,7 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
                 lines.box(new class_238(l.x(), l.y(), l.z(), l.x() + 1, l.y() + 1, l.z() + 1), Shapes.withAlpha(rgb, here ? 1.0f : p.visited ? 0.25f : 0.55f), here ? 3.0f : 1.5f);
             }
         }
-        if (this.tracer.get() && this.goal != null && this.goal.what == null) {
+        if (this.tracer.get() && this.goal != null && this.goal.what == null && this.pings(this.goal)) {
             class_4184 camera = mc.field_1773.method_19418();
             class_243 from = eye.method_1019(class_243.method_1030(camera.method_19329(), camera.method_19330()));
             lines.line(from, this.goal.nearest(eye).center(), Shapes.withAlpha(rgb, 0.8f), 2.0f);
@@ -840,8 +936,8 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
         double y = this.markerY.get() + 0.02;
         class_243 from = eye.method_1019(class_243.method_1030(camera.method_19329(), camera.method_19330()));
         class_12179 fill = class_12179.method_75537(0, 0.0f, Shapes.withAlpha(rgb, 0.25f));
-        for (long key : this.changes.keySet()) {
-            int cx = class_1923.method_8325(key), cz = class_1923.method_8332(key);
+        for (Map.Entry<Long, Change> e : this.changes.entrySet()) {
+            int cx = class_1923.method_8325(e.getKey()), cz = class_1923.method_8332(e.getKey());
             if (!level.method_2935().method_12123(cx, cz)) {
                 continue;
             }
@@ -851,7 +947,7 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
             this.edge(lines, cx + 1, cz, x + 16.0, z, x + 16.0, z + 16.0, y, rgb);
             this.edge(lines, cx, cz - 1, x, z, x + 16.0, z, y, rgb);
             this.edge(lines, cx, cz + 1, x, z + 16.0, x + 16.0, z + 16.0, y, rgb);
-            if (this.tracer.get()) {
+            if (this.tracer.get() && PingLevel.percent(e.getValue().score, FIND_SCORE) >= this.ping.getInt()) {
                 lines.line(from, new class_243(x + 8.0, y, z + 8.0), Shapes.withAlpha(rgb, 0.7f), 1.5f);
             }
         }
@@ -975,10 +1071,12 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
         /** What changed here, or null for lamps. */
         private final String what;
         private final int count;
+        private final float changes;
 
-        Place(String what, int count) {
+        Place(String what, int count, float changes) {
             this.what = what;
             this.count = count;
+            this.changes = changes;
         }
 
         String title() {
@@ -1032,13 +1130,18 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
 
         float score() {
             if (this.what != null) {
-                return 3.0f + 1.5f * Math.min(6, this.count);
+                return this.changes;
             }
             float sum = 0.0f;
             for (LampScan.Light l : this.lights) {
                 sum += l.weight();
             }
             return sum;
+        }
+
+        /** How likely this is a base, not to be mistaken for the percentage of the way there. */
+        int percent() {
+            return PingLevel.percent(this.score(), FIND_SCORE);
         }
 
         String summary() {

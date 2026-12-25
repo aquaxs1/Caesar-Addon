@@ -22,6 +22,7 @@ public class RadarProbe {
         String cfg = System.getProperty("probe.set", ""); if (!Boolean.getBoolean("probe.late")) en("Base Radar");
         for (String also : System.getProperty("probe.also", "").split(",")) if (!also.isEmpty()) en(also);
         for (String kv : cfg.split(";")) if (kv.contains("=")) { String[] p = kv.split("="); on(() -> { try { Object s = get(module("Base Radar"), p[0]); try { s.getClass().getMethod("set", String.class).invoke(s, p[1]); } catch (NoSuchMethodException e) { try { s.getClass().getMethod("set", float.class).invoke(s, Float.parseFloat(p[1])); } catch (NoSuchMethodException e2) { s.getClass().getMethod("set", boolean.class).invoke(s, Boolean.parseBoolean(p[1])); } } } catch (Throwable e) { log("FAIL set " + e); } }); }
+        if (Boolean.getBoolean("probe.record")) { sleep(300); record("start"); }
         for (String stop : System.getProperty("probe.tour", "home:0,0").split(";")) {
             String[] q = stop.split(":"), xz = q[1].split(","); int secs = xz.length > 2 ? Integer.parseInt(xz[2]) : 12; String y = xz.length > 3 ? xz[3] : "120", look = xz.length > 4 ? " " + xz[4] + " " + xz[5] : "";
             if (!q[0].startsWith("stay")) con("tp " + ME + " " + xz[0] + " " + y + " " + xz[1] + look);
@@ -29,11 +30,13 @@ public class RadarProbe {
             if (q[0].contains("on")) en("Base Radar");
             if (q[0].contains("!")) png(ME + "_" + q[0].replace("!", ""));
         }
+        if (Boolean.getBoolean("probe.record")) { png(ME + "_rec"); record("stop"); sleep(4000); java.io.File[] all = new java.io.File("config/caesar/recordings").listFiles(); for (java.io.File f : all == null ? new java.io.File[0] : all) log("file " + f.getAbsolutePath() + " " + f.length() / 1024 + " KB"); png(ME + "_recsaved"); }
         String hunt = System.getProperty("probe.hunt", "");
         if (!hunt.isEmpty()) hunt(hunt.split(";"));
         on(() -> { try { Method c = module("Base Radar").getClass().getDeclaredMethod("check"); c.setAccessible(true); c.invoke(module("Base Radar")); } catch (Throwable e) { log("FAIL check " + e); } }); sleep(500);
         log("DONE"); sleep(300); Runtime.getRuntime().halt(0);
     }
+    static void record(String t) { on(() -> { try { call(module("Base Radar"), "record"); Object r = get(module("Base Radar"), "recorder"); log("record " + t + ": " + (r == null ? "none runs" : "runs into " + get(r, "file"))); } catch (Throwable e) { log("FAIL record " + e); e.printStackTrace(System.out); } }); sleep(300); }
     static void custom(String xz) { on(() -> { try { Object c = get(module("RTP Base Hunt"), "custom"); c.getClass().getMethod("set", String.class).invoke(c, "tp " + xz.split(",")[0] + " 150 " + xz.split(",")[1]); } catch (Throwable e) { log("FAIL custom " + e); } }); sleep(200); }
     /** RTP Base Hunt with /tp as its command: goes through the places until it stops by itself. */
     static void hunt(String[] places) {

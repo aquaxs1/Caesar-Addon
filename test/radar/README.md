@@ -24,6 +24,13 @@ server can be recorded once and played back to it as often as needed, in seconds
 - `edge.sh <classes>` does the same for the recordings of `border.py`, where every find is a false one. `EdgeKinds` lists what the core takes for changes near a base and far from it
 - `gjson.py <name>` makes the list of visits for a recording that has none, one per teleport (for the bots that make the world in `wild.py`)
 
+- `Play <file.rec.gz> [seconds]` plays back what the module's own "Record" button wrote (`RadarRecorder`), for finds on servers that cannot be set up here. It prints the places the core shows every few seconds and the finds all modules had
+
+**Format** of a recording: one byte for the kind, a double for the seconds since the start, an int for the length, then the content, all big endian. Strings are an int for the length and UTF-8
+- 1 login: own entity (-1: joined before the recording), view distance, simulation distance. 2 chunk: x, z, length, block data as sent, four light masks (sky, empty sky, block, empty block), sky light, block light (count, then 2048 bytes each), block entities (count, then x, z, y, type)
+- 3 entity: number, x, y, z, kind. 4 position set by the server: x, y, z. 5 block: x, y, z, state. 6 blocks: section x, y, z, count, then state and place in the section. 7 move: number and the way. 8 position of an entity. 9 gone: count, numbers. 10 chunk forgotten. 11 view distance. 12 simulation distance. 13 light: x, z, then as in a chunk
+- only from the client: 14 where you are, once a second. 15 level event: kind, x, y, z, data. 16 block event: x, y, z, two values, block. 17 sound: name, x, y, z, volume, pitch. 18 sound of an entity: name, number, volume, pitch. 19 note: what a module found. 20 height of the world: lowest section, sections. Sky light is all 0 or all 15 there
+
 **Results** (Paper 1.21.11, view distance 8, simulation distance 5, six bases in six biomes, recorder about 180 blocks away)
 - Occupied bases, 24 first visits (without anti-xray, engine modes 1 and 2, and a server where others had passed): 17 alerts (60 % or more), 8 to 33 blocks off. The other 7, mostly jungle and savanna, only show on the radar with 33 to 56 %, 11 to 83 blocks off. None was missed completely
 - Later visits in the same session are judged more carefully, because the mobs and changes there may be your own doing: 4 of 6 bases still raise an alert

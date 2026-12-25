@@ -67,7 +67,7 @@ public final class AutoTunnelModule extends ClientModule {
     private final BooleanSetting strip = this.addSetting("strip", new BooleanSetting("Dig Ahead When No Tunnel", true));
     private final NumberSetting maxStrip = this.addSetting("max-strip", new NumberSetting("Max Dig Ahead (blocks)", 300.0f, 20.0f, 2000.0f).step(20.0f));
     private final BooleanSetting sprint = this.addSetting("sprint", new BooleanSetting("Sprint", true));
-    private final NumberSetting minPercent = this.addSetting("min-percent", new NumberSetting("Stop At Base Percent", 60.0f, 20.0f, 99.0f).step(1.0f));
+    private final NumberSetting minPercent = this.addSetting("min-percent", new NumberSetting("Stop At Base Percent", PingLevel.DEFAULT, 20.0f, 99.0f).step(1.0f));
     private final BooleanSetting loot = this.addSetting("stop-storage", new BooleanSetting("Stop At Storage & Spawners", true));
     private final NumberSetting lootRange = this.addSetting("storage-range", new NumberSetting("Storage Range", 16.0f, 4.0f, 48.0f).step(1.0f));
     private final BooleanSetting players = this.addSetting("stop-players", new BooleanSetting("Stop At Players", true));
@@ -113,6 +113,17 @@ public final class AutoTunnelModule extends ClientModule {
     @Override
     public boolean persistEnabled() {
         return false;
+    }
+
+    // 2.2.6: finders ping from 80 % on, not from 60 % any more. A percentage somebody chose stays.
+    @Override
+    public int settingsVersion() {
+        return 1;
+    }
+
+    @Override
+    public void migrateSettings(int from) {
+        PingLevel.lift(this.minPercent);
     }
 
     @Override

@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import net.anubis.client.chat.ModuleChat;
@@ -34,6 +35,8 @@ import net.minecraft.class_642;
 final class FindLog {
     static final FindLog INSTANCE = new FindLog();
     private static final int MAX_NEW_PER_SCAN = 6;
+    /** Finds get stronger long after they were flagged: this many of the known ones are looked at again each time. */
+    private static final int MAX_AGAIN_PER_SCAN = 6;
     private static final int MAX_ENTRIES = 500;
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
@@ -48,6 +51,8 @@ final class FindLog {
     private String server = "";
     private String dimension = "";
     private boolean installed;
+    /** The chunk looked at again last, the next one comes after it. */
+    private long lastAgain = Long.MIN_VALUE;
 
     private FindLog() {
     }
@@ -57,6 +62,8 @@ final class FindLog {
         final String dimension;
         final int cx, cz;
         int pct;
+        /** Percentage of the last line in the file. */
+        int written;
         String modules;
         String reasons;
 
@@ -89,21 +96,28 @@ final class FindLog {
         }
         FlagReasons.Probes probes = reasons.new Probes(false);
         int budget = MAX_NEW_PER_SCAN;
+        TreeSet<Long> known = new TreeSet<>();
         for (Map.Entry<String, LongSet> e : probes.flaggedSets().entrySet()) {
             for (long key : e.getValue().toLongArray()) {
-                if (budget <= 0) {
-                    return;
+                String name = e.getKey() + "|" + key;
+                if (this.seen.contains(name)) {
+                    known.add(key);
+                } else if (budget > 0) {
+                    budget--;
+                    this.seen.add(name);
+                    this.record(reasons, probes, level, key, false);
                 }
-                if (!this.seen.add(e.getKey() + "|" + key)) {
-                    continue;
-                }
-                budget--;
-                this.record(reasons, probes, level, key);
             }
+        }
+        for (int i = Math.min(MAX_AGAIN_PER_SCAN, known.size()); i > 0; i--) {
+            Long next = known.higher(this.lastAgain);
+            this.lastAgain = next == null ? known.first() : next;
+            this.record(reasons, probes, level, this.lastAgain, true);
         }
     }
 
-    private void record(FlagReasons reasons, FlagReasons.Probes probes, class_638 level, long key) {
+    /** again: the chunk is in the list already, only a higher percentage is news. */
+    private void record(FlagReasons reasons, FlagReasons.Probes probes, class_638 level, long key, boolean again) {
         List<FlagReasons.Section> sections = reasons.evaluate(probes, level, key);
         if (sections.isEmpty() && probes.base != null) {
             // Base Finder on its own (it only joins the card when another module agrees)
@@ -142,17 +156,24 @@ final class FindLog {
             if (this.entries.size() > MAX_ENTRIES) {
                 this.entries.remove(0);
             }
-        } else if (pct < entry.pct + 10 && mods.toString().equals(entry.modules)) {
+        } else if (again ? pct <= entry.pct : pct < entry.pct + 10 && mods.toString().equals(entry.modules)) {
             return;
         }
+        boolean line = !again || pct >= entry.written + 10 || entry.pct < PingLevel.DEFAULT && pct >= PingLevel.DEFAULT;
         entry.pct = Math.max(entry.pct, pct);
         entry.modules = mods.toString();
         entry.reasons = why.toString();
-        this.write(entry);
+        this.offer(entry);
+        if (line) {
+            entry.written = entry.pct;
+            this.write(entry);
+        }
     }
 
-    private void write(Entry e) {
+    /** Tells the modules that wait for finds of a certain percentage; each of them knows what it had already. */
+    private void offer(Entry e) {
         String server = this.server;
+        RadarRecorder.note("find " + e.pct + "% " + e.x() + " " + e.z() + " " + e.modules + ": " + e.reasons);
         try {
             DiscordAlertsModule.offer(server, e);
         } catch (Throwable ignored) {
@@ -164,6 +185,10 @@ final class FindLog {
         } catch (Throwable ignored) {
             // the hunt must never break the list
         }
+    }
+
+    private void write(Entry e) {
+        String server = this.server;
         String line = STAMP.format(LocalDateTime.now()) + "," + e.dimension + "," + e.cx + "," + e.cz + "," + e.x() + "," + e.z() + ","
             + e.pct + ",\"" + e.modules.replace("\"", "'") + "\",\"" + e.reasons.replace("\"", "'") + "\"\n";
         this.writer.execute(() -> {

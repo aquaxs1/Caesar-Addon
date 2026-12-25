@@ -26,7 +26,7 @@ public final class DiscordAlertsModule extends ClientModule {
     private static final long MIN_GAP_MS = 2500L;
 
     private final StringSetting url = this.addSetting("webhook-url", new StringSetting("Webhook URL", "")).hint("https://discord.com/api/webhooks/...");
-    private final NumberSetting minPercent = this.addSetting("min-percent", new NumberSetting("Min Percent", 60.0f, 10.0f, 95.0f).step(5.0f));
+    private final NumberSetting minPercent = this.addSetting("min-percent", new NumberSetting("Min Percent", PingLevel.DEFAULT, 10.0f, 95.0f).step(5.0f));
     private final NumberSetting cooldown = this.addSetting("cooldown", new NumberSetting("Same Spot Cooldown (min)", 10.0f, 0.0f, 120.0f).step(1.0f));
     private final BooleanSetting ping = this.addSetting("ping", new BooleanSetting("Ping @everyone", false));
     private final BooleanSetting showServer = this.addSetting("show-server", new BooleanSetting("Show Server", true));
@@ -41,6 +41,17 @@ public final class DiscordAlertsModule extends ClientModule {
         this.url.privateValue();
         this.addSetting("test", new ActionSetting("Send Test", this::test));
         INSTANCE = this;
+    }
+
+    // 2.2.6: finders ping from 80 % on, not from 60 % any more. A percentage somebody chose stays.
+    @Override
+    public int settingsVersion() {
+        return 1;
+    }
+
+    @Override
+    public void migrateSettings(int from) {
+        PingLevel.lift(this.minPercent);
     }
 
     /** Called by the find list whenever an entry is new or got stronger. */
