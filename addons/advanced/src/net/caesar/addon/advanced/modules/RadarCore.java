@@ -5,10 +5,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Collects what the server sent about each chunk for {@link BaseRadarModule} and asks {@link RadarField} what it means. Knows nothing about
@@ -29,6 +31,8 @@ final class RadarCore {
     private static final double OLD_SECONDS = 60.0, NEW_SECONDS = 6.0;
     /** More changed chunks per second than this: the server shows ground it had hidden, nobody works there. */
     private static final int BURST = 40;
+    /** From this many neighbours on that were made or finished just now a chunk belongs to them. */
+    private static final int MADE_AROUND = 2;
     /** Being somewhere this long makes it a place of your own, together with this many chunks around. */
     private static final long HOME_MS = 600_000L;
     private static final int HOME_CHUNKS = 5;
@@ -52,6 +56,8 @@ final class RadarCore {
         /** Sections still raw from the world generator, see {@link ChunkPrint#rawHigh}. */
         int rawHigh, rawLow;
         boolean disorder;
+        /** Sections the world generator finished only now, see {@link ChunkPrint#laid}. */
+        long laid;
         /** Blocks that are listed but not there, see {@link ChunkPrint#traces}. */
         List<ChunkPrint.Trace> gone = List.of();
         /** judged: the changes are not your own. live: something changed or moved there while you were too far away to be the reason. */
@@ -282,6 +288,7 @@ final class RadarCore {
         f.rawHigh = this.print.rawHigh;
         f.rawLow = this.print.rawLow;
         f.disorder = this.print.disorder;
+        f.laid = this.print.laid;
         if (f.rawLow >= 2) {
             this.rawLow++;
             this.rawOnlyLow += f.rawHigh == 0 && !f.disorder ? 1 : 0;
@@ -296,7 +303,7 @@ final class RadarCore {
         f.odd = Arrays.copyOf(this.print.odd, this.print.oddCount);
         f.oddSections = Arrays.copyOf(this.print.oddSections, this.print.oddCount);
         f.dark = darkSections;
-        if (!this.isFresh(f)) {
+        if (!this.isFresh(f) && (f.laid & ~low(lowestSection)) == 0L) {
             this.count(f, lowestSection);
         }
         List<Spot> found = new ArrayList<>();
@@ -325,6 +332,25 @@ final class RadarCore {
     /** Made by the world generator just now. Its changes are the generator's own work. */
     private boolean isFresh(Fact f) {
         return f.disorder || f.rawHigh > 0 || f.rawLow >= 2 && !this.hidesGround();
+    }
+
+    /** Saved half made, or complete and never at work, and finished only now that you came: so it is all along the edge of what others explored. */
+    private boolean isEdge(Fact f) {
+        return (f.laid & (this.trusted(this.anyLow) && !this.hidesGround() ? -1L : ~low(this.print.lowestSection()))) != 0L;
+    }
+
+    /** Changes in the middle of land that was made or finished just now are the generator's as well. */
+    private boolean isNew(Fact f, Set<Long> made) {
+        if (made.contains(key(f.cell.cx, f.cell.cz))) {
+            return true;
+        }
+        int around = 0;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                around += made.contains(key(f.cell.cx + dx, f.cell.cz + dz)) ? 1 : 0;
+            }
+        }
+        return around >= MADE_AROUND;
     }
 
     /** Looking raw below Y 0 and nowhere else: the server replaced the ground there and kept the list of what was in it. */
@@ -414,7 +440,7 @@ final class RadarCore {
             this.burst = 0;
         }
         Fact f = this.facts.get(key(cx, cz));
-        if (f == null || this.isFresh(f) || now - f.at < 500L) {
+        if (f == null || this.isFresh(f) || this.isEdge(f) || now - f.at < 500L) {
             return;
         }
         if (this.live.merge(key(cx, cz), 1, Integer::sum) == 1 && ++this.burst > BURST) {
@@ -500,13 +526,19 @@ final class RadarCore {
         List<RadarField.Cell> cells = new ArrayList<>(this.facts.size());
         Map<Long, Integer> marks = new HashMap<>(this.facts.size() * 2);
         int changed = 0, mobs = 0, old = 0, plants = 0, grown = 0, fresh = 0, spots = 0;
+        Set<Long> newLand = new HashSet<>();
+        for (Map.Entry<Long, Fact> e : this.facts.entrySet()) {
+            if (this.isFresh(e.getValue()) || this.isEdge(e.getValue())) {
+                newLand.add(e.getKey());
+            }
+        }
         for (Map.Entry<Long, Fact> e : this.facts.entrySet()) {
             Fact f = e.getValue();
             RadarField.Cell c = f.cell;
-            boolean made = this.isFresh(f);
+            boolean made = this.isNew(f, newLand);
             this.judgeMobs(f);
             f.sections = made || !f.judged ? 0L : this.changes(f);
-            c.changed = f.live || f.sections != 0L ? 1 : made || !f.judged ? -1 : 0;
+            c.changed = made ? -1 : f.live || f.sections != 0L ? 1 : f.judged ? 0 : -1;
             this.judgeTraces(f);
             cells.add(c);
             int mark = SEEN;
@@ -528,7 +560,7 @@ final class RadarCore {
                     grown++;
                 }
             }
-            if (made) {
+            if (this.isFresh(f)) {
                 mark |= FRESH;
                 fresh++;
             }

@@ -842,7 +842,7 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         if (f == null) {
             text(dl, tx, y + 12.0f * u, 12.5f * u, 0xF4F0E9, "Base Radar");
             boolean enough = s.chunks() >= 200;
-            text(dl, tx, y + 29.0f * u, 9.5f * u, 0xB4B4BE, enough ? "No base around here" : "Listening...");
+            text(dl, tx, y + 29.0f * u, 9.5f * u, 0xB4B4BE, !enough ? "Listening..." : s.fresh() * 2 > s.chunks() ? "New land, nobody was here before" : "No base around here");
             text(dl, tx, y + 42.0f * u, 8.5f * u, 0x84848E, s.chunks() + " chunks read, " + (s.changed() + s.old()) + " signs");
             this.senses(dl, tx, y + h - 17.0f * u, u, s, null);
             return;

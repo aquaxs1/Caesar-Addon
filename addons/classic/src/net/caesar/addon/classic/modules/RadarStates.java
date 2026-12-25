@@ -18,6 +18,8 @@ final class RadarStates {
     private final boolean[] filler;
     /** Blocks servers take out of the ground or put into it against x-ray. */
     private final boolean[] masked;
+    /** Blocks the last steps of the world generator lay down or move. */
+    private final boolean[] laid;
     private final String[] names;
     /** Number of the block a state belongs to; states of one block stand together. */
     private final int[] block;
@@ -31,6 +33,7 @@ final class RadarStates {
         this.entity = new boolean[size];
         this.filler = new boolean[size];
         this.masked = new boolean[size];
+        this.laid = new boolean[size];
         this.names = new String[size];
         this.block = new int[size];
         for (int i = 0; i < size; i++) {
@@ -48,6 +51,7 @@ final class RadarStates {
             this.village[i] = isVillage(name);
             this.entity[i] = hasBlockEntity.test(i);
             this.masked[i] = isMasked(name);
+            this.laid[i] = isLaid(name);
             this.filler[i] = switch (name) {
                 case "air", "cave_air", "void_air", "stone", "deepslate", "water", "lava", "bedrock", "netherrack", "end_stone" -> true;
                 default -> false;
@@ -105,6 +109,24 @@ final class RadarStates {
         };
     }
 
+    /**
+     * Trees, patches of stone and earth, plants that only the generator plants, and flowing water: a chunk where they are new was only finished now. That is so at the
+     * edge of what others explored, where chunks were saved half made or never worked before. It says nothing about somebody being there. Snow and ice are left out: they
+     * also come with the weather, and only where a player is near.
+     */
+    private static boolean isLaid(String name) {
+        return switch (name) {
+            case "granite", "diorite", "andesite", "tuff", "gravel", "dirt", "coarse_dirt", "rooted_dirt", "podzol", "mud", "sand", "red_sand", "sandstone", "calcite", "smooth_basalt", "magma_block",
+                "dripstone_block", "moss_block", "moss_carpet", "pale_moss_block", "pale_moss_carpet", "pale_hanging_moss", "water", "lava", "bubble_column", "packed_ice", "blue_ice",
+                "powder_snow", "short_grass", "tall_grass", "fern", "large_fern", "bush", "firefly_bush", "leaf_litter", "dead_bush", "short_dry_grass", "tall_dry_grass", "wildflowers", "pink_petals",
+                "dandelion", "poppy", "blue_orchid", "allium", "azure_bluet", "red_tulip", "orange_tulip", "white_tulip", "pink_tulip", "oxeye_daisy", "cornflower", "lily_of_the_valley", "sunflower",
+                "lilac", "rose_bush", "peony", "closed_eyeblossom", "open_eyeblossom", "lily_pad", "pumpkin", "melon", "brown_mushroom", "red_mushroom", "mushroom_stem", "bee_nest", "creaking_heart",
+                "mangrove_roots", "muddy_mangrove_roots", "mangrove_propagule", "azalea", "flowering_azalea", "big_dripleaf", "big_dripleaf_stem", "small_dripleaf", "hanging_roots", "spore_blossom",
+                "sculk", "sculk_vein", "sculk_sensor", "sculk_shrieker", "sculk_catalyst", "sea_pickle", "cobweb", "rail", "oak_fence", "dark_oak_fence" -> true;
+            default -> name.endsWith("_leaves") || name.endsWith("_log") || name.endsWith("_mushroom_block") || name.startsWith("infested_") || name.contains("coral");
+        };
+    }
+
     /** Blocks of villages and nether fortresses. Their fields change on their own while somebody walks past. */
     private static boolean isVillage(String name) {
         return switch (name) {
@@ -149,6 +171,10 @@ final class RadarStates {
 
     boolean isMasked(int id) {
         return id >= 0 && id < this.masked.length && this.masked[id];
+    }
+
+    boolean isLaid(int id) {
+        return id >= 0 && id < this.laid.length && this.laid[id];
     }
 
     String name(int id) {

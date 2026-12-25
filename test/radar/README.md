@@ -9,6 +9,8 @@ server can be recorded once and played back to it as often as needed, in seconds
 - `drive2.py`: six bots stand still at six places in different biomes. A recorder looks at every place from about 180 blocks away: before anybody was there again, after 5, 20 and 60 minutes, and after the bots left
 - `wild.py 10 5`: 60 random places far apart. Six bots make the world there and leave; later six others look at the same places, now loaded from disk. Nobody lived there, so every find is a false alarm
 - `ax.py <mode>`: bases and wild places with the server's own anti-xray switched on
+- `border.py 10 5 [seed]`: the edge of explored land, where most random teleports end: the places of `wild.py` from 90 to 230 blocks beside, so that old land, half made chunks and new land are in view together
+- `far.py <name>`: the occupied places from 240 and 200 blocks away
 - `again.py <name>`: the occupied places once more, first from a spot where another player stood a few minutes earlier, then from one where nobody was
 
 **Playing back**
@@ -19,12 +21,16 @@ server can be recorded once and played back to it as often as needed, in seconds
 - `WhyMap <recording> <visits.json> <label> <place>` prints what is known about each chunk
 - `LampStats` counts natural light below Y 0. `OddShare` shows which blocks tell of a change in how many chunks: anything near 100 % is made by the server itself. `Pal` prints the block lists of single sections, `FreshMiss` lists freshly made chunks that are not recognised as such
 - `reg.sh <classes>` plays back everything there is and prints one short table: run it after every change to the core
+- `edge.sh <classes>` does the same for the recordings of `border.py`, where every find is a false one. `EdgeKinds` lists what the core takes for changes near a base and far from it
 - `gjson.py <name>` makes the list of visits for a recording that has none, one per teleport (for the bots that make the world in `wild.py`)
 
 **Results** (Paper 1.21.11, view distance 8, simulation distance 5, six bases in six biomes, recorder about 180 blocks away)
 - Occupied bases, 24 first visits (without anti-xray, engine modes 1 and 2, and a server where others had passed): 17 alerts (60 % or more), 8 to 33 blocks off. The other 7, mostly jungle and savanna, only show on the radar with 33 to 56 %, 11 to 83 blocks off. None was missed completely
 - Later visits in the same session are judged more carefully, because the mobs and changes there may be your own doing: 4 of 6 bases still raise an alert
-- 60 wild places: no alert at all, one guess of 10 %; the same with everything below Y 0 hidden and plant ages masked
+- From 200 blocks away 4 of 6 bases raise an alert, from 240 blocks 2 of 6 (kelp and spruce coast), a third shows on the radar
+- 60 wild places: no alert and no guess; the same with everything below Y 0 hidden and plant ages masked
+- 120 places at the edge of explored land: no alert and no guess. Chunks there were saved half made or never worked before, so trees, patches of stone and flowing water are new in them although nobody is there.
+  Before `RadarStates.isLaid` these gave wrong hints ("somebody is there", up to 50 %) at 32 of 60 such places with engine mode 2 and at 46 of 60 without anti-xray
 - Left bases: only found where kelp, cane, cactus, cocoa or vines grow close by, not in plain grassland
 - Places made while the recorder arrives: every new chunk is recognised, no find. This also holds for the half made chunks at the edge of what others explored
 - With everything below Y 0 hidden and plant ages masked: the taiga base, which shows mostly by kelp ages, is found in 1 of 5 visits only; the others stay about the same

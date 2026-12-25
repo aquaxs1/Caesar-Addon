@@ -34,6 +34,8 @@ final class ChunkPrint {
 
     /** Sections with a block history, by index from the lowest section. */
     long changed;
+    /** Sections where trees, patches of stone, flowing water and the like are new: the world generator finished this chunk only now. */
+    long laid;
     /** Entries that tell of a change. */
     int entries;
     /**
@@ -65,6 +67,7 @@ final class ChunkPrint {
         this.lowest = lowestSection;
         this.sections = sectionCount;
         this.changed = 0L;
+        this.laid = 0L;
         this.entries = 0;
         this.rawHigh = 0;
         this.rawLow = 0;
@@ -159,6 +162,9 @@ final class ChunkPrint {
             }
             found++;
             this.tell(block, s);
+            if (this.states.isLaid(palette[i])) {
+                this.laid |= 1L << s;
+            }
         }
         if (listed >= 0 ? found >= 3 && this.madeWith(palette) : raw && found > 0) {
             if (deep == 0) {
