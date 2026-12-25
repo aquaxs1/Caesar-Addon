@@ -48,6 +48,7 @@ final class RadarCore {
         long dark;
         /** Sections still raw from the world generator, see {@link ChunkPrint#rawHigh}. */
         int rawHigh, rawLow;
+        boolean disorder;
         /** Blocks that are listed but not there, see {@link ChunkPrint#traces}. */
         List<ChunkPrint.Trace> gone = List.of();
         /** judged: the changes are not your own. live: something changed or moved there while you were too far away to be the reason. */
@@ -260,9 +261,10 @@ final class RadarCore {
         this.facts.put(key, f);
         f.rawHigh = this.print.rawHigh;
         f.rawLow = this.print.rawLow;
+        f.disorder = this.print.disorder;
         if (f.rawLow >= 2) {
             this.rawLow++;
-            this.rawOnlyLow += f.rawHigh == 0 ? 1 : 0;
+            this.rawOnlyLow += f.rawHigh == 0 && !f.disorder ? 1 : 0;
         }
         f.cell.clock = this.clock.read(this.print);
         if (this.left.containsKey(key) || this.presence(cx, cz, now) > OWN_MS) {
@@ -300,7 +302,7 @@ final class RadarCore {
 
     /** Made by the world generator just now. Its changes are the generator's own work. */
     private boolean isFresh(Fact f) {
-        return f.rawHigh > 0 || f.rawLow >= 2 && !this.hidesGround();
+        return f.disorder || f.rawHigh > 0 || f.rawLow >= 2 && !this.hidesGround();
     }
 
     /** Looking raw below Y 0 and nowhere else: the server replaced the ground there and kept the list of what was in it. */

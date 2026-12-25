@@ -16,6 +16,8 @@ final class RadarStates {
     private final boolean[] entity;
     /** Blocks the world generator fills whole sections with; hidden ground is sent as one of them as well. */
     private final boolean[] filler;
+    /** Blocks servers take out of the ground or put into it against x-ray. */
+    private final boolean[] masked;
     private final String[] names;
     /** Number of the block a state belongs to; states of one block stand together. */
     private final int[] block;
@@ -28,6 +30,7 @@ final class RadarStates {
         this.village = new boolean[size];
         this.entity = new boolean[size];
         this.filler = new boolean[size];
+        this.masked = new boolean[size];
         this.names = new String[size];
         this.block = new int[size];
         for (int i = 0; i < size; i++) {
@@ -44,6 +47,7 @@ final class RadarStates {
             this.made[i] = isMade(name);
             this.village[i] = isVillage(name);
             this.entity[i] = hasBlockEntity.test(i);
+            this.masked[i] = isMasked(name);
             this.filler[i] = switch (name) {
                 case "air", "cave_air", "void_air", "stone", "deepslate", "water", "lava", "bedrock", "netherrack", "end_stone" -> true;
                 default -> false;
@@ -92,6 +96,15 @@ final class RadarStates {
         };
     }
 
+    /** What the anti-xray of Paper hides and mixes in, plus the ground it takes for that. These say nothing about what happened in a chunk. */
+    private static boolean isMasked(String name) {
+        return switch (name) {
+            case "stone", "deepslate", "netherrack", "end_stone", "oak_planks", "clay", "obsidian", "mossy_cobblestone", "raw_iron_block", "raw_copper_block", "raw_gold_block", "ancient_debris",
+                "chest", "ender_chest", "spawner" -> true;
+            default -> name.endsWith("_ore");
+        };
+    }
+
     /** Blocks of villages and nether fortresses. Their fields change on their own while somebody walks past. */
     private static boolean isVillage(String name) {
         return switch (name) {
@@ -132,6 +145,10 @@ final class RadarStates {
 
     boolean isFiller(int id) {
         return id >= 0 && id < this.filler.length && this.filler[id];
+    }
+
+    boolean isMasked(int id) {
+        return id >= 0 && id < this.masked.length && this.masked[id];
     }
 
     String name(int id) {

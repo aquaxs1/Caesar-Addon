@@ -12,11 +12,14 @@ import java.util.List;
  * was just read from disk lists its states in the order in which they first turn up, and only those that are there. From then on
  * every new state goes to the end of the list and states that are gone stay in it. So an entry nothing points to, or one that is out of
  * order, means: this section changed after it was loaded, before you came. Nobody near, no change: without a player no chunk ticks.
+ * Ores and plain stone are left out of this, because servers with an anti-xray swap them; everything else keeps its place there too.
  *
  * Not thread safe: one reader per thread, its buffers are reused.
  */
 final class ChunkPrint {
     private static final int CELLS = 4096;
+    /** No section has this many kinds of ore and ground by nature. */
+    private static final int PADDING = 16;
 
     /** A block players use that is listed without being there: gone since the chunk was loaded, or hidden by the server. id: its number as in {@link #has}. */
     record Trace(int id, String name, int sectionY) {
@@ -38,6 +41,8 @@ final class ChunkPrint {
      * been here. Chunks from disk never have one.
      */
     int rawHigh, rawLow;
+    /** Nearly every section above Y 0 has a history: these lists were written by the world generator and not by somebody who lives here. */
+    boolean disorder;
     final List<Trace> traces = new ArrayList<>();
     /**
      * Which blocks the chunk has and which of them tell of a change, as numbers of {@link RadarStates#block}, those below Y 0 counted on from
@@ -71,11 +76,17 @@ final class ChunkPrint {
             this.palettes = new int[sectionCount][];
         }
         try {
+            int listed = 0, odd = 0;
             for (int s = 0; s < sectionCount; s++) {
                 this.at += 2; // number of blocks that are not air
                 this.section(s);
                 this.skipBiomes();
+                if (lowestSection + s >= 0 && this.palettes[s] != null && this.palettes[s].length > 1) {
+                    listed++;
+                    odd += (this.changed >> s & 1L) != 0L ? 1 : 0;
+                }
             }
+            this.disorder = odd >= 3 && odd >= 0.6 * listed;
             return this.at <= bytes.length;
         } catch (RuntimeException e) {
             return false;
@@ -127,26 +138,29 @@ final class ChunkPrint {
     }
 
     private void history(int s, int[] palette, int[] first) {
-        int latest = -1, found = 0, deep = this.lowest + s < 0 ? this.states.blocks() : 0;
-        boolean generated = false;
+        int latest = -1, found = 0, deep = this.lowest + s < 0 ? this.states.blocks() : 0, listed = this.padding(palette);
+        boolean raw = false; // the filling is listed first and no longer there
         for (int i = 0; i < palette.length; i++) {
             int block = this.states.block(palette[i]) + deep;
             this.has.set(block);
             boolean unused = first[i] == Integer.MAX_VALUE;
-            if (!unused && first[i] > latest) {
+            if (unused) {
+                raw |= i <= 1 && listed < 0 && this.states.isFiller(palette[i]);
+                if (this.states.isMade(palette[i], deep > 0)) {
+                    this.traces.add(new Trace(block, this.states.name(palette[i]), this.lowest + s));
+                }
+            }
+            if (this.states.isMasked(palette[i])) {
+                continue;
+            }
+            if (!unused && first[i] > latest && (listed < 0 || i < listed)) {
                 latest = first[i];
                 continue;
             }
             found++;
             this.tell(block, s);
-            if (unused) {
-                generated |= i <= 1 && this.states.isFiller(palette[i]);
-                if (this.states.isMade(palette[i], deep > 0)) {
-                    this.traces.add(new Trace(block, this.states.name(palette[i]), this.lowest + s));
-                }
-            }
         }
-        if (generated) {
+        if (listed >= 0 ? found >= 3 && this.madeWith(palette) : raw && found > 0) {
             if (deep == 0) {
                 this.rawHigh++;
             } else {
@@ -157,6 +171,30 @@ final class ChunkPrint {
             this.changed |= 1L << s;
             this.entries += found;
         }
+    }
+
+    /**
+     * An anti-xray that mixes ores into the ground adds all of them to every list, right behind the states read from disk. Whatever comes after
+     * them came later. Gives the place of the last one, or -1 when the list is a plain one.
+     */
+    private int padding(int[] palette) {
+        int ores = 0, last = -1;
+        for (int i = 0; i < palette.length; i++) {
+            if (this.states.isMasked(palette[i])) {
+                ores++;
+                last = i;
+            }
+        }
+        return ores >= PADDING ? last : -1;
+    }
+
+    /** With such an anti-xray a section made just now starts with its filling and then these ores; one from disk starts with what is in it. */
+    private boolean madeWith(int[] palette) {
+        int run = 0;
+        while (1 + run < palette.length && this.states.isMasked(palette[1 + run])) {
+            run++;
+        }
+        return run >= PADDING;
     }
 
     private void tell(int block, int section) {
