@@ -12,6 +12,8 @@ final class IdClock {
     /** Plugins make up numbers for holograms and the like, mostly huge ones. */
     private static final int HIGHEST = 1_500_000_000;
     private static final double MIN_SECONDS = 4.0;
+    /** The least age of what is older than your visit to this server. */
+    private static final double BEFORE_SECONDS = 60.0;
 
     private record Point(long at, int id) {
     }
@@ -72,7 +74,7 @@ final class IdClock {
         return seconds < MIN_SECONDS ? 0.0 : (b.id - a.id) / seconds;
     }
 
-    /** Seconds between the moment an entity got its number and the given time; negative when it came later, NaN when nobody can tell yet. */
+    /** Seconds between the moment an entity got its number and the given time; negative when it came later, NaN when nobody can tell. */
     double ageAt(int id, long time) {
         if (this.points.isEmpty() || id > HIGHEST) {
             return Double.NaN;
@@ -100,7 +102,8 @@ final class IdClock {
             double part = (double) (id - before.id) / Math.max(1, p.id - before.id);
             return (time - before.at - part * (p.at - before.at)) / 1000.0;
         }
+        // it was there before you joined, so somebody else had it loaded; for how long shows once the counter has moved on a little
         double rate = this.rate();
-        return rate <= 0.0 ? Double.NaN : (time - first.at) / 1000.0 + Math.min(172_800.0, (first.id - id) / rate);
+        return (time - first.at) / 1000.0 + Math.max(BEFORE_SECONDS, rate <= 0.0 ? 0.0 : Math.min(172_800.0, (first.id - id) / rate));
     }
 }

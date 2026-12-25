@@ -9,6 +9,7 @@ server can be recorded once and played back to it as often as needed, in seconds
 - `drive2.py`: six bots stand still at six places in different biomes. A recorder looks at every place from about 180 blocks away: before anybody was there again, after 5, 20 and 60 minutes, and after the bots left
 - `wild.py 10 5`: 60 random places far apart. Six bots make the world there and leave; later six others look at the same places, now loaded from disk. Nobody lived there, so every find is a false alarm
 - `ax.py <mode>`: bases and wild places with the server's own anti-xray switched on
+- `again.py <name>`: the occupied places once more, first from a spot where another player stood a few minutes earlier, then from one where nobody was
 
 **Playing back**
 - `states.txt` has the texts of all block states in the order of their numbers, one per line (`kelp[age=3]`)
@@ -17,13 +18,18 @@ server can be recorded once and played back to it as often as needed, in seconds
   `remap` (one block below Y 0, but the old list is still sent), `ages` and `agesd` (ages of kelp and cave vines, amethyst); several with commas
 - `WhyMap <recording> <visits.json> <label> <place>` prints what is known about each chunk
 - `LampStats` counts natural light below Y 0. `OddShare` shows which blocks tell of a change in how many chunks: anything near 100 % is made by the server itself. `Pal` prints the block lists of single sections, `FreshMiss` lists freshly made chunks that are not recognised as such
+- `reg.sh <classes>` plays back everything there is and prints one short table: run it after every change to the core
 - `gjson.py <name>` makes the list of visits for a recording that has none, one per teleport (for the bots that make the world in `wild.py`)
 
-**Results** (Paper 1.21.11, view distance 8, simulation distance 5, recorder about 180 blocks from the base)
-- 60 wild places: no find at all, also with everything below Y 0 hidden and plant ages masked
-- Occupied bases: 6 of 6 after 5 minutes, 5 of 6 after 20 and 60 minutes at 60 % or more for "somebody is there" (the sixth 46 and 47 %), mostly 10 to 50 blocks off
+**Results** (Paper 1.21.11, view distance 8, simulation distance 5, six bases in six biomes, recorder about 180 blocks away)
+- Occupied bases, 24 first visits (without anti-xray, engine modes 1 and 2, and a server where others had passed): 17 alerts (60 % or more), 8 to 33 blocks off. The other 7, mostly jungle and savanna, only show on the radar with 33 to 56 %, 11 to 83 blocks off. None was missed completely
+- Later visits in the same session are judged more carefully, because the mobs and changes there may be your own doing: 4 of 6 bases still raise an alert
+- 60 wild places: no alert at all, one guess of 10 %; the same with everything below Y 0 hidden and plant ages masked
 - Left bases: only found where kelp, cane, cactus, cocoa or vines grow close by, not in plain grassland
 - Places made while the recorder arrives: every new chunk is recognised, no find. This also holds for the half made chunks at the edge of what others explored
-- Paper's own anti-xray, engine modes 1 and 2: 6 of 6 occupied bases, 8 to 25 blocks off, no find at wild and new places. It adds its ores behind the states read from disk (engine mode 2 and 3) or plain stone (mode 1) and swaps the ground. That is why ores and plain ground do not take part in reading the history
+- With everything below Y 0 hidden and plant ages masked: the taiga base, which shows mostly by kelp ages, is found in 1 of 5 visits only; the others stay about the same
+- Paper's own anti-xray adds its ores behind the states read from disk (engine mode 2 and 3) or plain stone (mode 1) and swaps the ground. That is why ores and plain ground do not take part in reading the history
+- Known limit: chunks stay in the server's memory while anybody is within 21 chunks. Where another player stood on your spot a few minutes before you and the base is close enough to keep those chunks loaded,
+  their mobs look old as well: the place is found, but 70 to 200 blocks off in 5 of 6 cases (from a spot nobody had used the same bases were 9 to 47 blocks off). Models with a ring of remembered chunks or with several times of moving in were tried and did not help
 
-**In the game**: `../RadarProbe.java` joins the same server with the real client, visits places, writes down what the module says and takes screenshots.
+**In the game**: `../RadarProbe.java` joins the same server with the real client, visits places, writes down what the module says and takes screenshots (`ingame.sh`).

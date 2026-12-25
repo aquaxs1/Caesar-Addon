@@ -848,6 +848,9 @@ public final class FlagReasons {
         if (shown == null || mc.field_1724 == null || mc.field_1755 != null && !(mc.field_1755 instanceof class_408)) {
             return;
         }
+        if (shown.sections().size() == 1 && shown.sections().get(0).title().equals("Base Radar") && ModuleRegistry.get(BaseRadarModule.class) instanceof BaseRadarModule radar && radar.tells(shown.key())) {
+            return;
+        }
         List<HudPanel.Line> lines = new ArrayList<>();
         int cx = class_1923.method_8325(shown.key()), cz = class_1923.method_8332(shown.key());
         class_243 eye = Markers.eye(mc);
@@ -873,7 +876,9 @@ public final class FlagReasons {
             lines.add(1, new HudPanel.Line(0, shown.sections().size() + " modules agree: " + all + "% together", HudPanel.GOOD, "", HudPanel.LABEL));
         }
         int color = all >= 80 ? 0xFF55FF55 : all >= 60 ? 0xFFFFFF55 : 0xFFFFAA00;
-        this.panel.card(dl, "WHY FLAGGED", all + "%", color, lines, "staff_list", screenW, screenH, 0.62f, screenH * 0.18f);
+        float x1 = screenW * 0.5f, x2 = screenW * 0.72f, high = screenH * 0.1f;
+        float top = LightFinderModule.below(x1, x2, BaseRadarModule.below(x1, x2, screenH * 0.18f, high, screenW, screenH), high, screenW, screenH);
+        this.panel.card(dl, "WHY FLAGGED", all + "%", color, lines, "staff_list", screenW, screenH, 0.62f, top);
     }
 
     // ---- reflection helpers -------------------------------------------------------------------------------

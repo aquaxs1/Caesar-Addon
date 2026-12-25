@@ -30,6 +30,7 @@ import net.anubis.client.gui.ChallengeToast;
 import net.anubis.client.module.ClientModule;
 import net.anubis.client.module.HudOverlayProvider;
 import net.anubis.client.module.ModuleCategory;
+import net.anubis.client.module.ModuleRegistry;
 import net.anubis.client.module.setting.ActionSetting;
 import net.anubis.client.module.setting.BooleanSetting;
 import net.anubis.client.module.setting.ColorSetting;
@@ -73,6 +74,7 @@ import net.minecraft.class_4273;
 import net.minecraft.class_638;
 import net.minecraft.class_6606;
 import net.minecraft.class_746;
+import net.minecraft.class_8042;
 import net.minecraft.class_8589;
 
 /**
@@ -218,7 +220,7 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             this.lastX = me.method_23317();
             this.lastZ = me.method_23321();
         }
-        this.on(PacketReceiveNettyEvent.TYPE, this::onPacket);
+        this.on(PacketReceiveNettyEvent.TYPE, e -> this.onPacket(e.packet));
         this.on(PacketSendEvent.TYPE, e -> {
             String command = PayModule.commandOf(e.packet);
             if (command != null) {
@@ -292,10 +294,13 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         }, id -> class_2248.field_10651.method_10200(id) instanceof class_2680 s && s.method_31709());
     }
 
-    private void onPacket(PacketReceiveNettyEvent event) {
-        class_2596<?> packet = event.packet;
+    private void onPacket(class_2596<?> packet) {
         long now = System.currentTimeMillis();
-        if (packet instanceof class_2672 chunk) {
+        if (packet instanceof class_8042 bundle) { // each mob comes with its data in one of these
+            for (class_2596<?> part : bundle.method_48324()) {
+                this.onPacket(part);
+            }
+        } else if (packet instanceof class_2672 chunk) {
             this.chunk(chunk, now);
         } else if (packet instanceof class_2604 mob) {
             class_1299<?> type = mob.method_11169();
@@ -343,7 +348,7 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             this.serverView = radius.method_20206();
         } else if (packet instanceof class_2724 world) {
             this.height(world.comp_1728());
-            this.run(c -> c.clear(now));
+            this.run(c -> c.world(now));
             this.netX = Double.MAX_VALUE;
         }
     }
@@ -629,7 +634,7 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         if (f.percent() < 60) {
             return online && f.area().chance() >= 0.6 ? "Someone is there" : "Maybe a base";
         }
-        return online ? "Base, someone is there" : "Base, nobody is there";
+        return online ? "Base, someone is there" : f.area().seen() + f.area().mobs() < 3 ? "Base" : "Base, nobody is there";
     }
 
     /** What speaks for it, the strongest first. */
@@ -655,7 +660,7 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             out.add(a.changed() + " of " + a.seen() + " chunks changed before you came");
         }
         if (a.old() > 0) {
-            out.add("mobs loaded before you in " + a.old() + " of " + a.mobs() + " chunks" + (a.minutes() >= 1.0 ? ", " + time(a.minutes()) + " ago" : ""));
+            out.add("mobs loaded " + (a.minutes() >= 1.5 ? time(a.minutes()) + " ago" : "before you") + " in " + a.old() + " of " + a.mobs() + " chunks");
         }
         if (a.grown() > 0.0) {
             out.add("plants had company for " + time(a.grown()) + " or more");
@@ -796,6 +801,27 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         return this.isEnabled() && this.panel.get() && mc.field_1687 != null && mc.field_1724 != null && mc.field_1755 == null && !mc.field_1690.field_1842;
     }
 
+    /** Left, top, width and height of the panel, and the size of one of its units. */
+    private float[] place(float screenW, float screenH) {
+        float u = screenH / 540.0f * this.panelScale.get(), w = 236.0f * u, h = 84.0f * u;
+        return new float[]{(screenW - w) * this.panelX.get() / 100.0f, Math.min(screenH - h, screenH * this.panelY.get() / 100.0f), w, h, u};
+    }
+
+    /** Other cards in the middle of the screen move below the panel: the height at which a card of this size does not touch it. */
+    static float below(float left, float right, float top, float height, float screenW, float screenH) {
+        if (!(ModuleRegistry.get(BaseRadarModule.class) instanceof BaseRadarModule m) || !m.isHudOverlayEnabled()) {
+            return top;
+        }
+        float[] p = m.place(screenW, screenH);
+        return p[0] < right && p[0] + p[2] > left && p[1] < top + height && p[1] + p[3] > top ? p[1] + p[3] + 4.0f * p[4] : top;
+    }
+
+    /** The panel already gives the reasons for this chunk. */
+    boolean tells(long chunkKey) {
+        RadarCore.Find f = this.findIn(chunkKey), g = this.goal;
+        return f != null && g != null && this.isHudOverlayEnabled() && sq(f.area().x() - g.area().x()) + sq(f.area().z() - g.area().z()) < SAME * SAME;
+    }
+
     @Override
     public void renderHudOverlay(ImDrawList dl, float screenW, float screenH) {
         class_310 mc = class_310.method_1551();
@@ -803,8 +829,8 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         if (camera == null || mc.field_1724 == null) {
             return;
         }
-        float u = screenH / 540.0f * this.panelScale.get();
-        float w = 236.0f * u, h = 84.0f * u, x = (screenW - w) * this.panelX.get() / 100.0f, y = Math.min(screenH - h, screenH * this.panelY.get() / 100.0f);
+        float[] place = this.place(screenW, screenH);
+        float x = place[0], y = place[1], w = place[2], h = place[3], u = place[4];
         class_243 eye = mc.field_1724.method_33571();
         float yaw = camera.method_19330();
         dl.addRectFilled(x, y, x + w, y + h, abgr(0x0D0F13, 0.80f), 8.0f * u);
@@ -833,8 +859,10 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             : Math.round(flat) + "m " + (Math.abs(turn) < 15.0f ? "straight ahead" : Math.abs(turn) > 150.0f ? "behind you" : turn < 0.0f ? "to the left" : "to the right") + (Double.isNaN(f.y()) ? "" : ", Y " + (int) Math.floor(f.y()));
         text(dl, tx, y + 23.0f * u, 10.0f * u, rgb, way);
         List<String> why = why(f);
-        for (int i = 0; i < Math.min(2, why.size()); i++) {
-            text(dl, tx, y + (37.0f + 11.0f * i) * u, 8.0f * u, 0xA6A6B0, why.get(i));
+        for (int i = 0; i < Math.min(3, why.size()); i++) {
+            String line = why.get(i);
+            float small = 8.0f * u, wide = ImGui.calcTextSizeX(line) * small / ImGui.getFontSize();
+            text(dl, tx, y + (36.0f + 10.0f * i) * u, wide <= right - tx ? small : (float) Math.floor(small * (right - tx) / wide), 0xA6A6B0, line);
         }
         this.senses(dl, tx, y + h - 17.0f * u, u, s, f);
         float by = y + h - 5.0f * u, full = right - tx;

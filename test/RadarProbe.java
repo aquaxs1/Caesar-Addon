@@ -19,13 +19,15 @@ public class RadarProbe {
         for (int i = 0; i < 300 && mc().field_1724 == null; i++) sleep(500);
         log("joined " + (mc().field_1724 != null)); if (mc().field_1724 == null) { log("DONE"); sleep(200); Runtime.getRuntime().halt(1); }
         con("op " + ME); con("gamemode spectator " + ME); on(() -> mc().method_1507(null));
-        String cfg = System.getProperty("probe.set", ""); if (!Boolean.getBoolean("probe.late")) en("Base Radar"); en("HUD Editor".isEmpty() ? "" : "Base Radar");
+        String cfg = System.getProperty("probe.set", ""); if (!Boolean.getBoolean("probe.late")) en("Base Radar");
+        for (String also : System.getProperty("probe.also", "").split(",")) if (!also.isEmpty()) en(also);
         for (String kv : cfg.split(";")) if (kv.contains("=")) { String[] p = kv.split("="); on(() -> { try { Object s = get(module("Base Radar"), p[0]); try { s.getClass().getMethod("set", String.class).invoke(s, p[1]); } catch (NoSuchMethodException e) { try { s.getClass().getMethod("set", float.class).invoke(s, Float.parseFloat(p[1])); } catch (NoSuchMethodException e2) { s.getClass().getMethod("set", boolean.class).invoke(s, Boolean.parseBoolean(p[1])); } } } catch (Throwable e) { log("FAIL set " + e); } }); }
         for (String stop : System.getProperty("probe.tour", "home:0,0").split(";")) {
             String[] q = stop.split(":"), xz = q[1].split(","); int secs = xz.length > 2 ? Integer.parseInt(xz[2]) : 12; String y = xz.length > 3 ? xz[3] : "120", look = xz.length > 4 ? " " + xz[4] + " " + xz[5] : "";
             if (!q[0].startsWith("stay")) con("tp " + ME + " " + xz[0] + " " + y + " " + xz[1] + look);
             for (int s = 0; s < secs; s += 3) { sleep(3000); dump(q[0] + " +" + (s + 3) + "s"); }
-            if (q[0].contains("!")) png(q[0].replace("!", ""));
+            if (q[0].contains("on")) en("Base Radar");
+            if (q[0].contains("!")) png(ME + "_" + q[0].replace("!", ""));
         }
         String hunt = System.getProperty("probe.hunt", "");
         if (!hunt.isEmpty()) hunt(hunt.split(";"));
@@ -41,6 +43,6 @@ public class RadarProbe {
             on(() -> { try { Object m = module("RTP Base Hunt"); at[1] = (boolean) m.getClass().getMethod("isEnabled").invoke(m) ? 1 : 0; at[0] = (int) call(get(m, "loop"), "landings"); } catch (Throwable e) { log("FAIL hunt " + e); } }); sleep(100);
             if (at[0] < places.length) custom(places[at[0]]);
             if (i % 4 == 0) dump("hunt " + i + "s landings " + at[0] + " on " + at[1]); }
-        dump("hunt over, landings " + at[0] + " on " + at[1]); png("hunt");
+        dump("hunt over, landings " + at[0] + " on " + at[1]); png(ME + "_hunt");
     }
 }

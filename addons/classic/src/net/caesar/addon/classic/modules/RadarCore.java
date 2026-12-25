@@ -6,6 +6,7 @@ import java.util.Arrays;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -18,6 +19,8 @@ final class RadarCore {
     private static final int KEEP = 44;
     /** Chunks you had around you less than this before you teleported may still carry your own changes. */
     private static final long LEFT_MS = 180_000L;
+    /** A long hunt passes many chunks: beyond this many the oldest are forgotten. */
+    private static final int MAX_VISITED = 100_000;
     /** Own presence near a chunk before it was sent: from this on its changes may be yours. */
     private static final long OWN_MS = 10_000L;
     /** Chunks go on working for a moment after you left. */
@@ -53,11 +56,14 @@ final class RadarCore {
         List<ChunkPrint.Trace> gone = List.of();
         /** judged: the changes are not your own. live: something changed or moved there while you were too far away to be the reason. */
         boolean judged, live;
+        /** When you were first sent this chunk; mobs from after that may have been loaded by you. */
+        long first;
         List<Spot> found = List.of(), lamps = List.of();
 
         Fact(int cx, int cz, long at) {
             this.cell = new RadarField.Cell(cx, cz);
             this.at = at;
+            this.first = at;
         }
     }
 
@@ -105,6 +111,13 @@ final class RadarCore {
     private final Map<Long, Fact> facts = new HashMap<>();
     /** Chunks you had around you before the last teleport, and when that was. */
     private final Map<Long, Long> left = new HashMap<>();
+    /** Every chunk you have been sent since you joined, and when for the first time: later on its mobs may have been loaded by yourself. */
+    private final Map<Long, Long> visited = new LinkedHashMap<>() {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, Long> eldest) {
+            return this.size() > MAX_VISITED;
+        }
+    };
     private final Deque<Stand> track = new ArrayDeque<>();
     private long until;
     /** Time spent per chunk, to know places of your own. */
@@ -159,6 +172,7 @@ final class RadarCore {
         this.ids.reset();
         this.ids.seen(ownId, now, true);
         this.left.clear();
+        this.visited.clear();
         this.homes.clear();
         Arrays.fill(this.could, 0);
         Arrays.fill(this.did, 0);
@@ -182,6 +196,12 @@ final class RadarCore {
     void clear(long now) {
         this.left.clear();
         this.forget(now, false);
+    }
+
+    /** Another world: the same numbers stand for other chunks. */
+    void world(long now) {
+        this.visited.clear();
+        this.clear(now);
     }
 
     private void forget(long now, boolean remember) {
@@ -267,7 +287,9 @@ final class RadarCore {
             this.rawOnlyLow += f.rawHigh == 0 && !f.disorder ? 1 : 0;
         }
         f.cell.clock = this.clock.read(this.print);
-        if (this.left.containsKey(key) || this.presence(cx, cz, now) > OWN_MS) {
+        Long before = this.visited.putIfAbsent(key, now);
+        f.first = before == null ? now : before;
+        if (before != null || this.left.containsKey(key) || this.presence(cx, cz, now) > OWN_MS) {
             return;
         }
         f.judged = true;
@@ -530,6 +552,9 @@ final class RadarCore {
             boolean natural = f.mobs[i] > 0;
             double age = this.ids.ageAt(Math.abs(f.mobs[i]), f.at);
             if (Double.isNaN(age)) {
+                continue;
+            }
+            if (f.first < f.at && age <= (f.at - f.first) / 1000.0 + NEW_SECONDS) {
                 continue;
             }
             if (age >= OLD_SECONDS) {

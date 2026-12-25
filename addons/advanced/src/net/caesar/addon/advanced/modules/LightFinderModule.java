@@ -29,6 +29,7 @@ import net.anubis.client.gui.ChallengeToast;
 import net.anubis.client.module.ClientModule;
 import net.anubis.client.module.HudOverlayProvider;
 import net.anubis.client.module.ModuleCategory;
+import net.anubis.client.module.ModuleRegistry;
 import net.anubis.client.module.setting.ActionSetting;
 import net.anubis.client.module.setting.BooleanSetting;
 import net.anubis.client.module.setting.ColorSetting;
@@ -886,6 +887,21 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
         return this.isEnabled() && this.panel.get() && mc.field_1687 != null && mc.field_1724 != null && mc.field_1755 == null && !mc.field_1690.field_1842;
     }
 
+    /** Left, top, width and height of the panel, and the size of one of its units. It gives way to the one of Base Radar. */
+    private float[] place(float screenW, float screenH) {
+        float u = screenH / 540.0f * this.panelScale.get(), w = 190.0f * u, h = 48.0f * u, x = (screenW - w) / 2.0f, y = Math.min(screenH - h, screenH * this.panelY.get() / 100.0f);
+        return new float[]{x, BaseRadarModule.below(x, x + w, y, h, screenW, screenH), w, h, u};
+    }
+
+    /** Other cards in the middle of the screen move below the panel: the height at which a card of this size does not touch it. */
+    static float below(float left, float right, float top, float height, float screenW, float screenH) {
+        if (!(ModuleRegistry.get(LightFinderModule.class) instanceof LightFinderModule m) || !m.isHudOverlayEnabled()) {
+            return top;
+        }
+        float[] p = m.place(screenW, screenH);
+        return p[0] < right && p[0] + p[2] > left && p[1] < top + height && p[1] + p[3] > top ? p[1] + p[3] + 4.0f * p[4] : top;
+    }
+
     @Override
     public void renderHudOverlay(ImDrawList dl, float screenW, float screenH) {
         class_310 mc = class_310.method_1551();
@@ -893,8 +909,8 @@ public final class LightFinderModule extends ClientModule implements HudOverlayP
         if (camera == null) {
             return;
         }
-        float u = screenH / 540.0f * this.panelScale.get();
-        float w = 190.0f * u, h = 48.0f * u, x = (screenW - w) / 2.0f, y = Math.min(screenH - h, screenH * this.panelY.get() / 100.0f);
+        float[] place = this.place(screenW, screenH);
+        float x = place[0], y = place[1], w = place[2], h = place[3], u = place[4];
         int accent = this.color.argb() & 0xFFFFFF;
         dl.addRectFilled(x, y, x + w, y + h, abgr(0x101014, 0.72f), 6.0f * u);
         Place p = this.goal;

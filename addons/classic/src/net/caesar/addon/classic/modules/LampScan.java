@@ -7,6 +7,7 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.class_1944;
+import net.minecraft.class_2246;
 import net.minecraft.class_2338;
 import net.minecraft.class_2350;
 import net.minecraft.class_243;
@@ -24,6 +25,7 @@ import net.minecraft.class_7923;
 final class LampScan {
     /** Hidden blocks of full light that touch: from this many on it is a lava pool, not a lamp. */
     static final int LAVA_POOL = 4;
+    private static final int LAVA_REACH = 4;
     private static final int MAX_PER_CHUNK = 200;
 
     private LampScan() {
@@ -60,7 +62,7 @@ final class LampScan {
                 if (!hidden && ignoreNatural && isNatural(id(state))) {
                     continue;
                 }
-                if (hidden && light == 15 && ignoreNatural && (lava.contains(pos) || isLavaPool(this.glow, pos, lava))) {
+                if (hidden && ignoreNatural && (light == 15 ? lava.contains(pos) || isLavaPool(this.glow, pos, lava) : this.besideLava(level, pos))) {
                     continue;
                 }
                 if (ignoreStructures && nearStructure(level, pos)) {
@@ -72,6 +74,22 @@ final class LampScan {
                 }
             }
             return out;
+        }
+
+        /** Where lava flows its light is a little behind: what shines right next to it is no torch. */
+        private boolean besideLava(class_638 level, long pos) {
+            class_2338.class_2339 at = new class_2338.class_2339();
+            int x = class_2338.method_10061(pos), y = class_2338.method_10071(pos), z = class_2338.method_10083(pos);
+            for (int dy = -LAVA_REACH; dy <= LAVA_REACH; dy++) {
+                for (int dx = -LAVA_REACH; dx <= LAVA_REACH; dx++) {
+                    for (int dz = -LAVA_REACH; dz <= LAVA_REACH; dz++) {
+                        if (this.glow.at(x + dx, y + dy, z + dz) == 15 || level.method_8320(at.method_10103(x + dx, y + dy, z + dz)).method_27852(class_2246.field_10164)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
         }
     }
 
