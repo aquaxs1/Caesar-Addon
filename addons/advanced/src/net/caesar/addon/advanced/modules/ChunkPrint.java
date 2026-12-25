@@ -2,6 +2,7 @@ package net.caesar.addon.advanced.modules;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.List;
 
 /**
@@ -32,9 +33,21 @@ final class ChunkPrint {
     long changed;
     /** Entries that tell of a change. */
     int entries;
-    /** Sections that still carry what the world generator filled them with first: this chunk was made just now, nobody has ever been here. */
-    int raw;
+    /**
+     * Sections above and below Y 0 that still carry what the world generator filled them with first: this chunk was made just now, nobody has ever
+     * been here. Chunks from disk never have one.
+     */
+    int rawHigh, rawLow;
     final List<Trace> traces = new ArrayList<>();
+    /**
+     * Which blocks the chunk has and which of them tell of a change, as numbers of {@link RadarStates#block}, those below Y 0 counted on from
+     * {@link RadarStates#blocks}. A server that alters blocks before it sends them makes a block tell of a change everywhere.
+     */
+    final BitSet has = new BitSet();
+    /** The telling blocks, and per block the sections as bits. */
+    int[] odd = new int[16];
+    long[] oddSections = new long[16];
+    int oddCount;
 
     ChunkPrint(RadarStates states) {
         this.states = states;
@@ -48,8 +61,11 @@ final class ChunkPrint {
         this.sections = sectionCount;
         this.changed = 0L;
         this.entries = 0;
-        this.raw = 0;
+        this.rawHigh = 0;
+        this.rawLow = 0;
         this.traces.clear();
+        this.has.clear();
+        this.oddCount = 0;
         if (this.cells.length < sectionCount) {
             this.cells = new short[sectionCount][CELLS];
             this.palettes = new int[sectionCount][];
@@ -111,15 +127,18 @@ final class ChunkPrint {
     }
 
     private void history(int s, int[] palette, int[] first) {
-        int latest = -1, found = 0;
+        int latest = -1, found = 0, deep = this.lowest + s < 0 ? this.states.blocks() : 0;
         boolean generated = false;
         for (int i = 0; i < palette.length; i++) {
+            int block = this.states.block(palette[i]) + deep;
+            this.has.set(block);
             boolean unused = first[i] == Integer.MAX_VALUE;
             if (!unused && first[i] > latest) {
                 latest = first[i];
                 continue;
             }
             found++;
+            this.tell(block, s);
             if (unused) {
                 generated |= i <= 1 && this.states.isFiller(palette[i]);
                 if (this.states.isMade(palette[i])) {
@@ -128,12 +147,33 @@ final class ChunkPrint {
             }
         }
         if (generated) {
-            this.raw++;
+            if (deep == 0) {
+                this.rawHigh++;
+            } else {
+                this.rawLow++;
+            }
         }
         if (found > 0) {
             this.changed |= 1L << s;
             this.entries += found;
         }
+    }
+
+    private void tell(int block, int section) {
+        int i = 0;
+        while (i < this.oddCount && this.odd[i] != block) {
+            i++;
+        }
+        if (i == this.oddCount) {
+            if (i == this.odd.length) {
+                this.odd = Arrays.copyOf(this.odd, i * 2);
+                this.oddSections = Arrays.copyOf(this.oddSections, i * 2);
+            }
+            this.odd[i] = block;
+            this.oddSections[i] = 0L;
+            this.oddCount++;
+        }
+        this.oddSections[i] |= 1L << section;
     }
 
     private void skipBiomes() {

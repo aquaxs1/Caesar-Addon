@@ -2,6 +2,7 @@ package net.caesar.addon.classic.modules;
 
 import imgui.ImDrawList;
 import imgui.ImGui;
+import io.netty.buffer.Unpooled;
 import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
@@ -14,11 +15,13 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.anubis.client.chat.ModuleChat;
 import net.anubis.client.event.EventHandler;
 import net.anubis.client.event.Stage;
 import net.anubis.client.event.impl.PacketReceiveNettyEvent;
+import net.anubis.client.event.impl.PacketSendEvent;
 import net.anubis.client.event.impl.Render2DEvent;
 import net.anubis.client.event.impl.Render3DEvent;
 import net.anubis.client.event.impl.TickEvent;
@@ -43,7 +46,9 @@ import net.minecraft.class_1799;
 import net.minecraft.class_1802;
 import net.minecraft.class_1923;
 import net.minecraft.class_1935;
+import net.minecraft.class_1972;
 import net.minecraft.class_2248;
+import net.minecraft.class_2338;
 import net.minecraft.class_238;
 import net.minecraft.class_243;
 import net.minecraft.class_2540;
@@ -58,6 +63,8 @@ import net.minecraft.class_2678;
 import net.minecraft.class_2680;
 import net.minecraft.class_2708;
 import net.minecraft.class_2724;
+import net.minecraft.class_2818;
+import net.minecraft.class_2826;
 import net.minecraft.class_310;
 import net.minecraft.class_4184;
 import net.minecraft.class_4273;
@@ -78,9 +85,12 @@ import net.minecraft.class_746;
 public final class BaseRadarModule extends ClientModule implements HudOverlayProvider {
     private static final String ALL = "Everything", ACTIVE = "Active Bases", USED = "Old Bases";
     private static final String NEAREST = "Nearest", LIKELIEST = "Likeliest";
+    /** Chunks beyond the ones you see in which a base can still be found. */
+    static final int BEYOND = 12;
     private static final double TELEPORT = 64.0;
+    private static final long HOME_MS = 20_000L;
     private static final int MAX_QUEUE = 3000;
-    private static final int LOOK_TICKS = 20;
+    private static final int LOOK_TICKS = 20, LATE_CHUNKS = 12;
     private static final long LAMP_NANOS = 1_200_000L;
     /** Light settles for a moment after a chunk arrived. */
     private static final long SETTLE_MS = 2000L;
@@ -110,13 +120,49 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
     private final BooleanSetting sound = this.addSetting("sound", new BooleanSetting("Sound", true));
     private final BooleanSetting reasons = this.addSetting(FlagReasons.OPTION_ID, new BooleanSetting("Show Reasons", true));
 
-    /** Reads the packets away from the game and network threads; everything about {@link #core} happens on it. */
-    private ExecutorService worker;
-    private RadarCore core;
-    private final AtomicInteger queued = new AtomicInteger();
+    /** Reads the packets away from the game and network threads; its core is only touched on its own thread. */
+    private static final class Desk {
+        private final ExecutorService thread = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "Caesar base radar");
+            t.setDaemon(true);
+            t.setPriority(Thread.NORM_PRIORITY - 1);
+            return t;
+        });
+        private final AtomicInteger queued = new AtomicInteger();
+        private RadarCore core;
+
+        void run(Work work) {
+            if (this.queued.incrementAndGet() > MAX_QUEUE) {
+                this.queued.decrementAndGet();
+                return;
+            }
+            try {
+                this.thread.execute(() -> {
+                    try {
+                        if (this.core == null) {
+                            this.core = new RadarCore(States.ALL);
+                        }
+                        work.on(this.core);
+                    } catch (RuntimeException e) {
+                        // one odd packet must not stop the radar
+                    } finally {
+                        this.queued.decrementAndGet();
+                    }
+                });
+            } catch (RejectedExecutionException e) {
+                this.queued.decrementAndGet(); // turned off meanwhile
+            }
+        }
+    }
+
+    private volatile Desk desk;
     private volatile RadarCore.Shot shot = RadarCore.Shot.EMPTY;
 
+    /** Chunks were loaded before the module was turned on: what is in them is read once from the game. */
+    private boolean late;
     private volatile double netX, netZ;
+    /** Until then a teleport brings you to a place of your own: you sent /home. */
+    private volatile long homeUntil;
     /** View distance as the server set it; the one in the video settings can be smaller. */
     private volatile int serverView = 8;
     private class_638 level;
@@ -153,26 +199,30 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
     @Override
     protected void onEnable() {
         this.reset();
-        this.worker = Executors.newSingleThreadExecutor(r -> {
-            Thread t = new Thread(r, "Caesar base radar");
-            t.setDaemon(true);
-            t.setPriority(Thread.NORM_PRIORITY - 1);
-            return t;
-        });
-        this.queued.set(0);
-        this.run(c -> {
-        });
+        this.desk = new Desk();
+        this.level = class_310.method_1551().field_1687;
+        this.late = this.level != null;
+        this.lateAt = 0;
+        if (class_310.method_1551().field_1724 instanceof class_746 me) {
+            this.lastX = me.method_23317();
+            this.lastZ = me.method_23321();
+        }
         this.on(PacketReceiveNettyEvent.TYPE, this::onPacket);
+        this.on(PacketSendEvent.TYPE, e -> {
+            String command = PayModule.commandOf(e.packet);
+            if (command != null && command.trim().toLowerCase(Locale.ROOT).startsWith("home")) {
+                this.homeUntil = System.currentTimeMillis() + HOME_MS;
+            }
+        });
     }
 
     @Override
     protected void onDisable() {
-        ExecutorService w = this.worker;
-        this.worker = null;
-        if (w != null) {
-            w.shutdownNow();
+        Desk d = this.desk;
+        this.desk = null;
+        if (d != null) {
+            d.thread.shutdownNow();
         }
-        this.core = null;
         this.reset();
     }
 
@@ -214,41 +264,17 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         void on(RadarCore core);
     }
 
-    /** Hands work to the worker thread, in order. */
+    /** Hands work to the radar's own thread, in order. */
     private void run(Work work) {
-        ExecutorService w = this.worker;
-        if (w == null || w.isShutdown()) {
-            return;
-        }
-        if (this.queued.incrementAndGet() > MAX_QUEUE) {
-            this.queued.decrementAndGet();
-            return;
-        }
-        try {
-            w.execute(() -> {
-                try {
-                    if (this.core == null) {
-                        this.core = new RadarCore(states());
-                    }
-                    work.on(this.core);
-                } catch (RuntimeException e) {
-                    // one odd packet must not stop the radar
-                } finally {
-                    this.queued.decrementAndGet();
-                }
-            });
-        } catch (java.util.concurrent.RejectedExecutionException e) {
-            this.queued.decrementAndGet();
+        Desk d = this.desk;
+        if (d != null) {
+            d.run(work);
         }
     }
 
-    private static RadarStates states() {
-        return Holder.STATES;
-    }
-
-    /** Built once, on the worker thread: 30000 states. */
-    private static final class Holder {
-        static final RadarStates STATES = new RadarStates(class_2248.field_10651.method_10204(), id -> {
+    /** What the core needs to know of the game's 30000 block states. Built once, on the radar's thread. */
+    private static final class States {
+        static final RadarStates ALL = new RadarStates(class_2248.field_10651.method_10204(), id -> {
             String text = String.valueOf((Object) class_2248.field_10651.method_10200(id)); // Block{minecraft:kelp}[age=3]
             int colon = text.indexOf(':'), end = text.indexOf('}');
             return colon < 0 || end < colon ? text : text.substring(colon + 1, end) + text.substring(end + 1);
@@ -286,7 +312,13 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             class_10182 to = me == null ? position.comp_3228() : class_10182.method_63639(class_10182.method_63638(me), position.comp_3228(), position.comp_3229());
             double x = to.comp_3148().field_1352, z = to.comp_3148().field_1350;
             if (sq(x - this.netX) + sq(z - this.netZ) > TELEPORT * TELEPORT) {
-                this.run(c -> c.arrive(x, z, now));
+                boolean home = now < this.homeUntil;
+                this.run(c -> {
+                    c.arrive(x, z, now);
+                    if (home) {
+                        c.own(x, z);
+                    }
+                });
             }
             this.netX = x;
             this.netZ = z;
@@ -377,6 +409,9 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         this.netX = x;
         this.netZ = z;
         this.ticks++;
+        if (this.late) {
+            this.late = this.readLoaded(me);
+        }
         if (this.ticks % 5 == 0) {
             int sim = this.level.method_39024(), view = this.serverView;
             this.run(c -> {
@@ -393,6 +428,30 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
     }
 
     private double lastX, lastZ;
+    private int lateAt;
+
+    /** Hands over some of the chunks that are there already, nearest first; false when all are done. */
+    private boolean readLoaded(class_746 me) {
+        int r = class_310.method_1551().field_1690.method_38521(), side = 2 * r + 1, cx = (int) Math.floor(me.method_23317()) >> 4, cz = (int) Math.floor(me.method_23321()) >> 4;
+        long now = System.currentTimeMillis();
+        for (int n = 0; n < LATE_CHUNKS && this.lateAt < side * side; this.lateAt++) {
+            int x = cx - r + this.lateAt % side, z = cz - r + this.lateAt / side;
+            if (!this.level.method_2935().method_12123(x, z)) {
+                continue;
+            }
+            class_2818 chunk = this.level.method_8497(x, z);
+            class_2540 buffer = new class_2540(Unpooled.buffer(1 << 16));
+            for (class_2826 section : chunk.method_12006()) {
+                section.method_12257(buffer);
+            }
+            byte[] data = new byte[buffer.readableBytes()];
+            buffer.method_52979(data);
+            int lowest = this.level.method_31607() >> 4, count = chunk.method_12006().length;
+            this.run(c -> c.late(x, z, data, lowest, count, now));
+            n++;
+        }
+        return this.lateAt < side * side;
+    }
 
     /** Mobs only move where some player is close. */
     private void watchMobs(long now) {
@@ -441,7 +500,7 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         while (!this.lampQueue.isEmpty() && System.nanoTime() < until) {
             long key = this.lampQueue.dequeueLong();
             int cx = class_1923.method_8325(key), cz = class_1923.method_8332(key);
-            LampScan.Result result = LampScan.scan(this.level, cx, cz, 0, 10);
+            LampScan.Result result = LampScan.scan(this.level, cx, cz, 0, 13);
             if (result == null) {
                 continue; // at the edge of view, its turn comes once the next chunks are there
             }
@@ -453,14 +512,30 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             }
             List<RadarCore.Spot> spots = new ArrayList<>();
             for (LampScan.Light l : result.lamps(this.level, true, true)) {
-                // full light without a block to see is lava just as often
-                double weight = l.level() >= 15 ? l.hidden() ? 1.5 : 6.5 : l.level() >= 13 ? 6.5 : 5.0;
-                spots.add(new RadarCore.Spot(l.x() + 0.5, l.y() + 0.5, l.z() + 0.5, "light " + l.level(), weight));
+                String what = this.lamp(l);
+                if (what != null) {
+                    spots.add(new RadarCore.Spot(l.x() + 0.5, l.y() + 0.5, l.z() + 0.5, what, 0.0));
+                }
             }
             if (!spots.isEmpty()) {
                 this.run(c -> c.lamps(cx, cz, spots));
             }
         }
+    }
+
+    /** What a light says: a torch, a lamp nature does not have, or null. Measured in 6000 wild chunks: hidden light of 15 is lava or a copper bulb, 12 a bulb, 10 a soul lantern. */
+    private String lamp(LampScan.Light l) {
+        class_2338 at = new class_2338(l.x(), l.y(), l.z());
+        if (l.hidden()) {
+            // glow berries shine like torches, but only grow there
+            return l.level() == 15 || this.level.method_23753(at).method_40225(class_1972.field_29218) ? null : RadarCore.TORCH;
+        }
+        String id = LampScan.id(this.level.method_8320(at));
+        return switch (id) {
+            case "torch", "wall_torch", "furnace", "blast_furnace", "smoker" -> RadarCore.TORCH;
+            case "redstone_lamp", "campfire", "respawn_anchor", "light" -> null;
+            default -> id.contains("copper") || id.contains("candle") ? null : id;
+        };
     }
 
     // ---- finds --------------------------------------------------------------------------------------------------
@@ -492,14 +567,14 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             return;
         }
         List<RadarCore.Find> out = new ArrayList<>();
-        Map<Long, RadarCore.Find> flags = new HashMap<>();
+        Map<Long, RadarCore.Find> flags = new HashMap<>(), before = this.flagged;
         for (RadarCore.Find f : this.shot.finds()) {
             if (f.area().chance() < GUESS || !this.wanted(f)) {
                 continue;
             }
             out.add(f);
             if (f.percent() >= this.minPercent.getInt() && !near(this.skipped, f.area())) {
-                flags.put(class_1923.method_8331((int) Math.floor(f.x()) >> 4, (int) Math.floor(f.z()) >> 4), f);
+                flags.put(home(before, f), f);
             }
         }
         this.finds = out;
@@ -519,6 +594,16 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         } else if (best == null) {
             this.flagged = Map.of();
         }
+    }
+
+    /** The chunk a place is filed under. The middle still moves a little while you walk: it stays the same find. */
+    private static long home(Map<Long, RadarCore.Find> before, RadarCore.Find f) {
+        for (long key : before.keySet()) {
+            if (sq(class_1923.method_8325(key) * 16.0 + 8.0 - f.x()) + sq(class_1923.method_8332(key) * 16.0 + 8.0 - f.z()) < SAME * SAME) {
+                return key;
+            }
+        }
+        return class_1923.method_8331((int) Math.floor(f.x()) >> 4, (int) Math.floor(f.z()) >> 4);
     }
 
     static String title(RadarCore.Find f) {

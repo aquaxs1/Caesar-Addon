@@ -17,6 +17,9 @@ final class RadarStates {
     /** Blocks the world generator fills whole sections with; hidden ground is sent as one of them as well. */
     private final boolean[] filler;
     private final String[] names;
+    /** Number of the block a state belongs to; states of one block stand together. */
+    private final int[] block;
+    private int blocks;
 
     RadarStates(int size, IntFunction<String> text, IntPredicate hasBlockEntity) {
         this.kind = new byte[size];
@@ -25,11 +28,16 @@ final class RadarStates {
         this.entity = new boolean[size];
         this.filler = new boolean[size];
         this.names = new String[size];
+        this.block = new int[size];
         for (int i = 0; i < size; i++) {
             String s = text.apply(i);
             int bracket = s.indexOf('[');
             String name = bracket < 0 ? s : s.substring(0, bracket);
             this.names[i] = name.intern();
+            if (i > 0 && !name.equals(this.names[i - 1])) {
+                this.blocks++;
+            }
+            this.block[i] = this.blocks;
             this.kind[i] = kind(name, s);
             this.age[i] = (byte) number(s, "age=");
             this.made[i] = isMade(name);
@@ -69,15 +77,16 @@ final class RadarStates {
         return n;
     }
 
-    /** Only things that do not belong to any structure under the ground either: chests, rails, cobwebs or torches of mineshafts prove nothing. */
-    private static boolean isMade(String name) {
+    /**
+     * Only blocks no structure under the ground has either (checked against all structure files of the game): chests, hoppers, beds, glass, crafting tables and
+     * redstone also belong to trial chambers, ancient cities, trail ruins and strongholds and prove nothing.
+     */
+    static boolean isMade(String name) {
         return switch (name) {
-            case "crafting_table", "ender_chest", "trapped_chest", "beacon", "conduit", "enchanting_table", "anvil", "chipped_anvil", "damaged_anvil", "obsidian", "crying_obsidian", "respawn_anchor", "lodestone",
-                "observer", "repeater", "comparator", "piston", "sticky_piston", "piston_head", "moving_piston", "redstone_wire", "redstone_torch", "redstone_wall_torch", "redstone_block", "daylight_detector",
-                "note_block", "jukebox", "hopper", "dropper", "crafter", "slime_block", "honey_block", "tnt", "scaffolding", "item_frame", "blast_furnace", "smoker", "stonecutter", "loom", "smithing_table",
-                "cartography_table", "grindstone", "fletching_table", "bookshelf", "glass", "tinted_glass", "farmland", "nether_wart", "netherite_block", "diamond_block", "emerald_block", "iron_block", "sea_lantern", "end_rod",
-                "powered_rail", "detector_rail", "activator_rail" -> true;
-            default -> name.endsWith("shulker_box") || name.endsWith("stained_glass") || name.endsWith("glass_pane") || name.endsWith("_bed") || name.endsWith("_concrete") || name.endsWith("concrete_powder");
+            case "ender_chest", "trapped_chest", "beacon", "conduit", "enchanting_table", "anvil", "chipped_anvil", "respawn_anchor", "lodestone", "observer", "piston", "moving_piston", "daylight_detector",
+                "jukebox", "dropper", "crafter", "slime_block", "honey_block", "scaffolding", "smoker", "stonecutter", "fletching_table", "farmland", "nether_wart", "netherite_block", "diamond_block",
+                "emerald_block", "iron_block", "end_rod", "powered_rail", "detector_rail", "activator_rail", "tinted_glass", "beehive" -> true;
+            default -> name.endsWith("shulker_box") || name.endsWith("concrete_powder");
         };
     }
 
@@ -91,6 +100,15 @@ final class RadarStates {
 
     int age(int id) {
         return id >= 0 && id < this.age.length ? this.age[id] : -1;
+    }
+
+    /** How many blocks there are, and which one a state belongs to. */
+    int blocks() {
+        return this.blocks + 1;
+    }
+
+    int block(int id) {
+        return id >= 0 && id < this.block.length ? this.block[id] : 0;
     }
 
     boolean isMade(int id) {

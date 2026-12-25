@@ -227,6 +227,7 @@ public final class FlagReasons {
         BaseOutlineModule outline;
         SoundFinderModule sounds;
         LightFinderModule light;
+        BaseRadarModule radar;
         ActivityTrackerModule activity;
         LongOpenHashSet activityShown;
         SusChunkFinderModule sus;
@@ -251,6 +252,9 @@ public final class FlagReasons {
             }
             if (ModuleRegistry.get(LightFinderModule.class) instanceof LightFinderModule m && m.isEnabled() && (!display || m.showReasons())) {
                 this.light = m;
+            }
+            if (ModuleRegistry.get(BaseRadarModule.class) instanceof BaseRadarModule m && m.isEnabled() && (!display || m.showReasons())) {
+                this.radar = m;
             }
             if (ModuleRegistry.get(ActivityTrackerModule.class) instanceof ActivityTrackerModule m && on(m, display)
                     && read(ActivityTrackerModule.class, "shown", m) instanceof LongOpenHashSet set) {
@@ -299,11 +303,14 @@ public final class FlagReasons {
             if (this.light != null) {
                 out.put("Light Finder", this.light.chunks());
             }
+            if (this.radar != null) {
+                out.put("Base Radar", this.radar.chunks());
+            }
             return out;
         }
 
         boolean any() {
-            return this.activity != null || this.sus != null || this.better != null || this.scanner != null || this.outline != null || this.sounds != null || this.light != null;
+            return this.activity != null || this.sus != null || this.better != null || this.scanner != null || this.outline != null || this.sounds != null || this.light != null || this.radar != null;
         }
 
         boolean flags(long key) {
@@ -313,7 +320,8 @@ public final class FlagReasons {
                 || this.scanner != null && this.scannerShown.contains(key)
                 || this.outline != null && this.outline.chunks().contains(key)
                 || this.sounds != null && this.sounds.spotIn(key) != null
-                || this.light != null && this.light.placeIn(key) != null;
+                || this.light != null && this.light.placeIn(key) != null
+                || this.radar != null && this.radar.findIn(key) != null;
         }
     }
 
@@ -393,6 +401,16 @@ public final class FlagReasons {
                 List<String[]> lines = new ArrayList<>();
                 lines.add(new String[]{p.summary() + " below Y 0", ""});
                 sections.add(new Section("Light Finder", pct(p.score(), LightFinderModule.findScore()), lines));
+            }
+        }
+        if (probes.radar != null && (k = near(sets.get("Base Radar"), key)) != Long.MIN_VALUE) {
+            RadarCore.Find f = probes.radar.findIn(k);
+            if (f != null) {
+                List<String[]> lines = new ArrayList<>();
+                for (String why : BaseRadarModule.why(f)) {
+                    lines.add(new String[]{why, ""});
+                }
+                sections.add(new Section("Base Radar", f.percent(), lines));
             }
         }
         // Base Finder has its own box; it only joins here so the chance covers everything that agrees on the spot

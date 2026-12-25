@@ -27,6 +27,8 @@ final class RadarField {
         float[] clock;
         /** Log odds of things in it that only people leave behind. */
         double trace;
+        /** The same for things that mineshafts and trial chambers have as well: together they never say much. */
+        double hint;
 
         Cell(int cx, int cz) {
             this.cx = cx;
@@ -52,7 +54,7 @@ final class RadarField {
     private static final double[] WILD = {16.0, 4.0, 1.6, 0.8, 0.4, 0.2};
     /** Traces count for the chunk they are in and, less, for its neighbours. */
     private static final double[] REACH = {1.0, 1.0, 0.75, 0.4, 0.15};
-    private static final double MAX_TRACE = 12.0;
+    private static final double MAX_TRACE = 12.0, MAX_HINT = 3.0;
     /** Share of chunks whose plants do not follow the time of the place. */
     private static final double STRAY = 0.04;
 
@@ -63,7 +65,7 @@ final class RadarField {
     private int x0, z0, w, h;
     private int[] changedSum, seenSum, oldSum, mobSum, plantSum;
     private double[][] clockSum;
-    private double[] traceMap;
+    private double[] traceMap, hintMap;
     private int allChanged, allSeen, allOld, allMobs;
 
     /** sim, view: simulation and view distance of the server, in chunks. */
@@ -166,6 +168,7 @@ final class RadarField {
         this.plantSum = new int[size];
         this.clockSum = new double[T][size];
         this.traceMap = new double[size];
+        this.hintMap = new double[size];
         for (Cell c : cells) {
             int i = this.index(c.cx - minX + 1, c.cz - minZ + 1);
             if (c.changed >= 0) {
@@ -187,6 +190,7 @@ final class RadarField {
                 }
             }
             this.traceMap[i] += c.trace;
+            this.hintMap[i] += c.hint;
         }
         accumulate(this.changedSum);
         accumulate(this.seenSum);
@@ -242,16 +246,18 @@ final class RadarField {
     }
 
     private double traces(int cx, int cz) {
-        double sum = 0.0;
+        double sum = 0.0, hints = 0.0;
         for (int dx = 1 - REACH.length; dx < REACH.length; dx++) {
             for (int dz = 1 - REACH.length; dz < REACH.length; dz++) {
                 int x = cx + dx, z = cz + dz;
                 if (x >= 0 && z >= 0 && x < this.w && z < this.h) {
-                    sum += this.traceMap[this.index(x + 1, z + 1)] * REACH[Math.max(Math.abs(dx), Math.abs(dz))];
+                    double reach = REACH[Math.max(Math.abs(dx), Math.abs(dz))];
+                    sum += this.traceMap[this.index(x + 1, z + 1)] * reach;
+                    hints += this.hintMap[this.index(x + 1, z + 1)] * reach;
                 }
             }
         }
-        return Math.min(MAX_TRACE, sum);
+        return Math.min(MAX_TRACE, sum) + Math.min(MAX_HINT, hints);
     }
 
     private Area best(List<Cell> cells, double[] wild) {
@@ -267,7 +273,8 @@ final class RadarField {
                 int[] near = this.square(cx, cz, this.sim), far = this.square(cx, cz, this.load);
                 double now = 0.0, before = 0.0;
                 for (int t = 0; t < T; t++) {
-                    double fit = Math.exp(TRUST * in(this.clockSum[t], near));
+                    // a few minutes of growth only mean that somebody passed by some day: that may speak against a longer stay, but not for anybody being here now
+                    double sum = in(this.clockSum[t], near), fit = Math.exp(TRUST * (t < LIVED ? Math.min(0.0, sum) : sum));
                     now += ONLINE_TIMES[t] * fit;
                     before += LIVED_TIMES[t] * fit;
                 }
@@ -317,7 +324,7 @@ final class RadarField {
             }
         }
         double grown = 0.0, most = 0.5; // the plants have to beat "nothing special" clearly before they name a time
-        for (int t = 1; t < T; t++) {
+        for (int t = LIVED; t < T; t++) {
             double fit = in(this.clockSum[t], near);
             if (fit > most) {
                 most = fit;

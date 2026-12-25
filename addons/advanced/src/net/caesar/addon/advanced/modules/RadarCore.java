@@ -26,7 +26,6 @@ final class RadarCore {
     private static final double OLD_SECONDS = 60.0, NEW_SECONDS = 6.0;
     /** More changed chunks per second than this: the server shows ground it had hidden, nobody works there. */
     private static final int BURST = 40;
-    private static final float[] UNTOUCHED = {0.0f, -1.0f, -2.5f, -4.0f, -5.0f, -6.0f};
     /** Being somewhere this long makes it a place of your own. */
     private static final long HOME_MS = 600_000L;
 
@@ -40,9 +39,16 @@ final class RadarCore {
         final long at;
         int[] mobs = new int[8];
         int mobCount;
-        /** Bit per section, from the lowest one: something changed there. */
+        /** Bit per section, from the lowest one: something changed there. Worked out from the signs below, as far as they can be trusted. */
         long sections;
-        boolean fresh;
+        /** Blocks that tell of a change with their sections, see {@link ChunkPrint#odd}, and sections whose light does. */
+        int[] odd = {};
+        long[] oddSections = {};
+        long dark;
+        /** Sections still raw from the world generator, see {@link ChunkPrint#rawHigh}. */
+        int rawHigh, rawLow;
+        /** judged: the changes are not your own. live: something changed or moved there while you were too far away to be the reason. */
+        boolean judged, live;
         List<Spot> found = List.of(), lamps = List.of();
 
         Fact(int cx, int cz, long at) {
@@ -92,15 +98,26 @@ final class RadarCore {
     private long until;
     /** Time spent per chunk, to know places of your own. */
     private final Map<Long, Long> homes = new HashMap<>();
+    private boolean joined;
     private long burstAt;
     private int burst;
     private final Map<Long, Integer> live = new HashMap<>();
+    /** Per sign: in how many chunks it could show up and in how many it did, since you joined. One that is everywhere is made by the server. */
+    private final int[] could, did;
+    private final int lightHigh, lightLow, anyLow;
+    /** Chunks that look freshly made below Y 0, and those of them that do so only there. */
+    private int rawLow, rawOnlyLow;
 
     RadarCore(RadarStates states) {
         this.states = states;
         this.print = new ChunkPrint(states);
         this.clock = new GrowthClock(states);
         this.field = new RadarField(this.sim, this.view);
+        this.lightHigh = states.blocks() * 2;
+        this.lightLow = this.lightHigh + 1;
+        this.anyLow = this.lightHigh + 2;
+        this.could = new int[this.lightHigh + 3];
+        this.did = new int[this.could.length];
     }
 
     static long key(int cx, int cz) {
@@ -132,7 +149,17 @@ final class RadarCore {
         this.ids.seen(ownId, now, true);
         this.left.clear();
         this.homes.clear();
+        Arrays.fill(this.could, 0);
+        Arrays.fill(this.did, 0);
+        this.rawLow = 0;
+        this.rawOnlyLow = 0;
         this.forget(now, false);
+        this.joined = true;
+    }
+
+    /** The place you come home to. */
+    void own(double x, double z) {
+        this.homes.merge(key((int) Math.floor(x / 16.0), (int) Math.floor(z / 16.0)), HOME_MS + 1L, Long::sum);
     }
 
     /** Teleported far or changed the world. */
@@ -160,6 +187,11 @@ final class RadarCore {
 
     void stand(double x, double z, long now) {
         int cx = (int) Math.floor(x / 16.0), cz = (int) Math.floor(z / 16.0);
+        if (this.joined) {
+            // where you logged in is where you logged out: mostly a place of your own
+            this.joined = false;
+            this.own(x, z);
+        }
         Stand last = this.track.peekLast();
         if (last == null || last.cx != cx || last.cz != cz) {
             this.track.addLast(new Stand(cx, cz, now));
@@ -218,39 +250,110 @@ final class RadarCore {
         }
         Fact f = new Fact(cx, cz, now);
         this.facts.put(key, f);
-        f.fresh = this.print.raw >= 2;
-        if (f.fresh) {
-            // made just now by the world generator, so nobody ever was here
-            f.cell.old = 0;
-            f.cell.clock = UNTOUCHED;
-            return;
+        f.rawHigh = this.print.rawHigh;
+        f.rawLow = this.print.rawLow;
+        if (f.rawLow >= 2) {
+            this.rawLow++;
+            this.rawOnlyLow += f.rawHigh == 0 ? 1 : 0;
         }
         f.cell.clock = this.clock.read(this.print);
         if (this.left.containsKey(key) || this.presence(cx, cz, now) > OWN_MS) {
             return;
         }
-        f.sections = this.print.changed | darkSections;
-        f.cell.changed = f.sections != 0L ? 1 : 0;
+        f.judged = true;
+        f.odd = Arrays.copyOf(this.print.odd, this.print.oddCount);
+        f.oddSections = Arrays.copyOf(this.print.oddSections, this.print.oddCount);
+        f.dark = darkSections;
+        if (!this.isFresh(f)) {
+            this.count(f, lowestSection);
+        }
         List<Spot> found = new ArrayList<>();
+        Map<String, Integer> crowds = new HashMap<>();
         for (Spot e : entities) {
-            double weight = weight(e.what);
-            if (weight > 0.0 && !this.states.hasBlockEntity(this.print.state((int) Math.floor(e.x) & 15, (int) Math.floor(e.y) - lowestSection * 16, (int) Math.floor(e.z) & 15))) {
-                found.add(new Spot(e.x, e.y, e.z, e.what, weight));
+            if (!this.states.hasBlockEntity(this.print.state((int) Math.floor(e.x) & 15, (int) Math.floor(e.y) - lowestSection * 16, (int) Math.floor(e.z) & 15))) {
+                crowds.merge(e.what, 1, Integer::sum);
+                found.add(e);
             }
         }
+        found.replaceAll(e -> new Spot(e.x, e.y, e.z, e.what, weight(e.what, crowds.get(e.what))));
+        found.removeIf(e -> e.weight <= 0.0);
         for (ChunkPrint.Trace t : this.print.traces) {
             found.add(new Spot(cx * 16 + 8.0, t.sectionY() * 16 + 8.0, cz * 16 + 8.0, t.name(), 6.0));
         }
         f.found = found;
     }
 
-    /** Log odds for a base from one hidden block of this kind; those of dungeons, mineshafts and trial chambers count little or nothing. */
-    private static double weight(String kind) {
+    /** A chunk that was there before anybody listened: what changed in it, and when, cannot be told any more, how long its plants grew can. */
+    void late(int cx, int cz, byte[] data, int lowestSection, int sections, long now) {
+        if (!this.facts.containsKey(key(cx, cz)) && this.print.read(data, lowestSection, sections)) {
+            Fact f = new Fact(cx, cz, now);
+            f.cell.clock = this.clock.read(this.print);
+            this.facts.put(key(cx, cz), f);
+        }
+    }
+
+    /** Made by the world generator just now. Its changes are the generator's own work. */
+    private boolean isFresh(Fact f) {
+        return f.rawHigh > 0 || f.rawLow >= 2 && !this.hidesGround();
+    }
+
+    /** Looking raw below Y 0 and nowhere else: the server replaced the ground there and kept the list of what was in it. */
+    private boolean hidesGround() {
+        return this.rawLow >= 12 && this.rawOnlyLow > 0.55 * this.rawLow;
+    }
+
+    /** Keeps count of how common each sign is. */
+    private void count(Fact f, int lowestSection) {
+        for (int b = this.print.has.nextSetBit(0); b >= 0; b = this.print.has.nextSetBit(b + 1)) {
+            this.could[b]++;
+        }
+        long low = low(lowestSection), all = 0L;
+        for (int i = 0; i < f.odd.length; i++) {
+            this.did[f.odd[i]]++;
+            all |= f.oddSections[i];
+        }
+        this.could[this.anyLow]++;
+        this.could[this.lightLow]++;
+        this.could[this.lightHigh]++;
+        this.did[this.anyLow] += (all & low) != 0L ? 1 : 0;
+        this.did[this.lightLow] += (f.dark & low) != 0L ? 1 : 0;
+        this.did[this.lightHigh] += (f.dark & ~low) != 0L ? 1 : 0;
+    }
+
+    /** Bits of the sections below Y 0. */
+    private static long low(int lowestSection) {
+        return lowestSection >= 0 ? 0L : (1L << -lowestSection) - 1L;
+    }
+
+    private boolean trusted(int sign) {
+        return this.did[sign] < 5 || this.did[sign] < 0.65 * this.could[sign];
+    }
+
+    /** Sections of a chunk with changes that were not made up by the server. */
+    private long changes(Fact f) {
+        long low = low(this.print.lowestSection()), ok = this.trusted(this.anyLow) && !this.hidesGround() ? -1L : ~low, out = 0L;
+        for (int i = 0; i < f.odd.length; i++) {
+            if (this.trusted(f.odd[i])) {
+                out |= f.oddSections[i] & ok;
+            }
+        }
+        return out | f.dark & (this.trusted(this.lightLow) ? low : 0L) | f.dark & (this.trusted(this.lightHigh) ? ~low : 0L);
+    }
+
+    /** From this weight on something is left behind only by people; below it is a hint that trial chambers and mineshafts give as well. */
+    private static final double SURE = 5.0;
+
+    /** Log odds for a base from hidden blocks of this kind, by how many of them are in the chunk. */
+    private static double weight(String kind, int count) {
         return switch (kind) {
-            case "shulker_box", "beacon", "ender_chest", "enchanting_table", "comparator", "daylight_detector", "piston", "conduit", "crafter" -> 8.0;
-            case "hopper", "blast_furnace", "smoker", "jukebox", "sign", "hanging_sign", "bed", "trapped_chest" -> 6.0;
-            case "furnace", "brewing_stand", "dropper", "banner", "skull", "campfire", "lectern" -> 4.0;
-            case "chest", "barrel", "dispenser" -> 2.5;
+            case "shulker_box", "beacon", "ender_chest", "enchanting_table", "daylight_detector", "piston", "conduit", "crafter", "jukebox", "trapped_chest" -> 8.0;
+            case "sign", "hanging_sign", "dropper", "smoker", "banner", "shelf" -> 6.0;
+            case "blast_furnace", "brewing_stand" -> SURE;
+            // the most any structure has in one chunk stays below these numbers
+            case "hopper", "comparator" -> count >= 8 ? 6.5 : 1.2;
+            case "chest", "barrel" -> count >= 14 ? 6.5 : 0.6;
+            case "furnace" -> count >= 5 ? 6.5 : 1.2;
+            case "bed", "dispenser", "campfire", "lectern", "skull" -> 0.5;
             default -> 0.0;
         };
     }
@@ -281,14 +384,14 @@ final class RadarCore {
             this.burst = 0;
         }
         Fact f = this.facts.get(key(cx, cz));
-        if (f == null || f.fresh || now - f.at < 500L) {
+        if (f == null || this.isFresh(f) || now - f.at < 500L) {
             return;
         }
         if (this.live.merge(key(cx, cz), 1, Integer::sum) == 1 && ++this.burst > BURST) {
             return;
         }
         this.learnOwnDistance();
-        f.cell.changed = 1;
+        f.live = this.live.containsKey(key(cx, cz));
     }
 
     /** Chunks at work on all four sides just outside your own distance: then it is larger than the server says. */
@@ -309,19 +412,46 @@ final class RadarCore {
             for (long key : this.live.keySet().toArray(new Long[0])) {
                 Fact f = this.facts.get(key);
                 if (f != null && Math.max(Math.abs(keyX(key) - me.cx), Math.abs(keyZ(key) - me.cz)) <= this.ownSim) {
-                    f.cell.changed = -1;
+                    f.live = false;
                     this.live.remove(key);
                 }
             }
         }
     }
 
-    /** Lamps and the like, found in the light after the chunk had settled. */
+    /** Light only a torch (or a burning furnace) gives; mineshafts have single ones. */
+    static final String TORCH = "torch light";
+    /** No structure has this many torches in one chunk; in 6000 wild chunks three were the most. */
+    private static final int MANY_TORCHES = 4;
+    /** A place lit up in more chunks than this is a cave full of glow berries and no base. */
+    private static final int LIT_CAVE = 12;
+
+    /** Lamps, found in the light below Y 0 after the chunk had settled: {@link #TORCH} or the name of a lamp nature does not have. */
     void lamps(int cx, int cz, List<Spot> lamps) {
         Fact f = this.facts.get(key(cx, cz));
-        if (f != null) {
-            f.lamps = lamps;
+        if (f == null) {
+            return;
         }
+        int torches = 0;
+        for (Spot s : lamps) {
+            torches += s.what.equals(TORCH) ? 1 : 0;
+        }
+        List<Spot> out = new ArrayList<>(lamps.size());
+        for (Spot s : lamps) {
+            out.add(new Spot(s.x, s.y, s.z, s.what, !s.what.equals(TORCH) ? 6.5 : torches >= MANY_TORCHES ? 6.0 : 0.7));
+        }
+        f.lamps = out;
+    }
+
+    private boolean isLitCave(Fact f) {
+        int lit = 0;
+        for (int dx = -4; dx <= 4; dx++) {
+            for (int dz = -4; dz <= 4; dz++) {
+                Fact o = this.facts.get(key(f.cell.cx + dx, f.cell.cz + dz));
+                lit += o != null && !o.lamps.isEmpty() ? 1 : 0;
+            }
+        }
+        return lit > LIT_CAVE;
     }
 
     boolean knows(int cx, int cz) {
@@ -343,10 +473,11 @@ final class RadarCore {
         for (Map.Entry<Long, Fact> e : this.facts.entrySet()) {
             Fact f = e.getValue();
             RadarField.Cell c = f.cell;
-            if (!f.fresh) {
-                this.judgeMobs(f);
-                c.trace = trace(f);
-            }
+            boolean made = this.isFresh(f);
+            this.judgeMobs(f);
+            f.sections = made || !f.judged ? 0L : this.changes(f);
+            c.changed = f.live || f.sections != 0L ? 1 : made || !f.judged ? -1 : 0;
+            this.judgeTraces(f);
             cells.add(c);
             int mark = SEEN;
             if (c.changed == 1) {
@@ -360,14 +491,14 @@ final class RadarCore {
                 mark |= OLD;
                 old++;
             }
-            if (c.clock != null && !f.fresh) {
+            if (c.clock != null) {
                 plants++;
                 if (Math.max(c.clock[0], Math.max(c.clock[1], c.clock[2])) < -1.5f) {
                     mark |= GROWN;
                     grown++;
                 }
             }
-            if (f.fresh) {
+            if (made) {
                 mark |= FRESH;
                 fresh++;
             }
@@ -404,16 +535,21 @@ final class RadarCore {
         f.cell.minutes = minutes;
     }
 
-    /** One stray torch in a cave is no base, several lamps or a hidden hopper nearly are. */
-    private static double trace(Fact f) {
-        double best = 0.0, more = 0.0;
-        for (List<Spot> list : List.of(f.found, f.lamps)) {
+    /** One stray torch in a cave is no base, several lamps or a hidden shulker box nearly are. */
+    private void judgeTraces(Fact f) {
+        double best = 0.0, more = 0.0, hint = 0.0;
+        for (List<Spot> list : List.of(f.found, f.lamps.isEmpty() || this.isLitCave(f) ? List.<Spot>of() : f.lamps)) {
             for (Spot s : list) {
+                if (s.weight < SURE) {
+                    hint += s.weight;
+                    continue;
+                }
                 more += s.weight * 0.12;
                 best = Math.max(best, s.weight);
             }
         }
-        return best == 0.0 ? 0.0 : Math.min(9.5, best + Math.min(2.6, more - best * 0.12));
+        f.cell.trace = best == 0.0 ? 0.0 : Math.min(9.5, best + Math.min(2.6, more - best * 0.12));
+        f.cell.hint = Math.min(2.0, hint);
     }
 
     private Find describe(RadarField.Area a) {
@@ -426,8 +562,11 @@ final class RadarCore {
             if (d > 3) {
                 continue;
             }
-            spots.addAll(f.found);
-            spots.addAll(f.lamps);
+            if (f.cell.trace > 0.0) { // single torches and chests are everywhere under the ground
+                spots.addAll(f.found);
+                spots.addAll(f.lamps);
+                spots.removeIf(s -> s.weight < SURE);
+            }
             for (long s = f.sections; s != 0L; s &= s - 1L) {
                 int y = Long.numberOfTrailingZeros(s) + this.print.lowestSection();
                 if (y < 3) { // the ground above has changes of its own
