@@ -11,7 +11,8 @@ import net.anubis.client.module.setting.Setting;
 
 /**
  * Soft look for the client's item, enchantment and block lists and their selection windows, used by the styles Smooth
- * Sober, Transparent Clarity and Spin Wheel: Inter font, clear boxes and soft buttons (called by SoftEditorMixin).
+ * Sober, Transparent Clarity, Spin Wheel and Liquid Glass: Inter font, clear boxes and soft buttons, and windows of
+ * glass in the glass menu (called by SoftEditorMixin).
  */
 public final class SoftSkin {
     private static final int BOX = 0x362E2A; // the client's grey for boxes and buttons, ABGR without alpha
@@ -37,6 +38,33 @@ public final class SoftSkin {
     /** Grey boxes of the client become clear. */
     public static int fill(int color) {
         return on() && (color & 0xFFFFFF) == BOX ? Math.round((color >>> 24) * 0.2f) << 24 | 0xFFFFFF : color;
+    }
+
+    /** Selection windows are panes in the glass menu. True when the box was such a window and is drawn. */
+    public static boolean window(ImDrawList dl, float x1, float y1, float x2, float y2, int color, float rounding) {
+        float z = SoftUi.unit, w = x2 - x1, h = y2 - y1;
+        if (!GuiStyleModule.liquid() || (color & 0xFFFFFF) == BOX || Math.min(w, h) < 160 * z) {
+            return false;
+        }
+        float a = ImGui.getStyle().getAlpha();
+        if ((color >>> 24) / 255.0f > 0.5f * a) { // fainter ones are the steps of the client's own shadow
+            Glass.pane(dl, x1, y1, w, h, rounding).tint(LiquidPanel.smoke(0xA6161820), LiquidPanel.smoke(0xB80C0D13))
+                .lens(12 * z, 26 * z * GuiStyleModule.bend()).shadow(22 * z, 0.5f, 7 * z).alpha(a).draw();
+        }
+        return true;
+    }
+
+    /** Clear text field with rounder corners; popInput() has to follow. */
+    public static void pushInput() {
+        ImGui.pushStyleColor(ImGuiCol.FrameBg, 0x1FFFFFFF);
+        ImGui.pushStyleColor(ImGuiCol.Border, 0x24FFFFFF);
+        ImGui.pushStyleVar(ImGuiStyleVar.FrameRounding, 6 * SoftUi.unit);
+        ImGui.pushStyleVar(ImGuiStyleVar.FrameBorderSize, 1);
+    }
+
+    public static void popInput() {
+        ImGui.popStyleVar(2);
+        ImGui.popStyleColor(2);
     }
 
     /** A soft button at the cursor. */

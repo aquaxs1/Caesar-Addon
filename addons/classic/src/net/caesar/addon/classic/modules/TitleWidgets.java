@@ -222,6 +222,8 @@ final class TitleWidgets {
                 PREVIOUS[i] = SHOWN[i] == 0 ? ch : SHOWN[i];
                 SHOWN[i] = ch;
                 CHANGED[i] = t;
+            } else if (CHANGED[i] > t) {
+                CHANGED[i] = -1; // the menu time starts again with every title screen
             }
             float p = Math.min(1, (t - CHANGED[i]) / 0.45f);
             p = 1 - (1 - p) * (1 - p) * (1 - p);

@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import imgui.ImDrawList;
 import imgui.ImFont;
+import imgui.type.ImString;
 import net.anubis.client.imgui.ImGuiManager;
 import net.caesar.addon.classic.modules.SoftSkin;
 import org.spongepowered.asm.mixin.Mixin;
@@ -26,7 +27,22 @@ public abstract class SoftEditorMixin {
 
     @WrapOperation(method = "*", at = @At(value = "INVOKE", target = "Limgui/ImDrawList;addRectFilled(FFFFIF)V"), require = 0, remap = false)
     private static void caesar$box(ImDrawList dl, float x1, float y1, float x2, float y2, int color, float rounding, Operation<Void> original) {
-        original.call(dl, x1, y1, x2, y2, SoftSkin.fill(color), rounding);
+        if (!SoftSkin.window(dl, x1, y1, x2, y2, color, rounding)) {
+            original.call(dl, x1, y1, x2, y2, SoftSkin.fill(color), rounding);
+        }
+    }
+
+    @WrapOperation(method = "*", at = @At(value = "INVOKE", target = "Limgui/ImGui;inputTextWithHint(Ljava/lang/String;Ljava/lang/String;Limgui/type/ImString;)Z"), require = 0, remap = false)
+    private static boolean caesar$search(String id, String hint, ImString text, Operation<Boolean> original) {
+        if (!SoftSkin.on()) {
+            return original.call(id, hint, text);
+        }
+        SoftSkin.pushInput();
+        try {
+            return original.call(id, hint, text);
+        } finally {
+            SoftSkin.popInput();
+        }
     }
 
     @WrapOperation(method = "*", at = @At(value = "INVOKE", target = "Lnet/anubis/client/gui/CaesarWidgets;chipButton(Ljava/lang/String;Ljava/lang/String;FFZ)Z"), require = 0, remap = false)

@@ -4,7 +4,9 @@ import imgui.ImDrawList;
 import imgui.ImGui;
 import imgui.flag.ImGuiCol;
 import imgui.flag.ImGuiStyleVar;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import net.anubis.client.module.ClientModule;
 import net.anubis.client.module.setting.ActionSetting;
 import net.anubis.client.module.setting.BooleanSetting;
@@ -40,12 +42,20 @@ final class SoftRows {
     }
 
     private static float melted(float a, float y, float z) {
+        return melted(a, y, 22 * z, z);
+    }
+
+    /** Same for a list of height h: it stays until its last line is at the edge. */
+    private static float melted(float a, float y, float h, float z) {
         if (melt <= 0) {
             return a;
         }
-        float at = sy(y) + 11 * z, t = Math.max(0, Math.min(1, Math.min(at - meltTop, meltBottom - at) / melt + 0.25f));
+        float first = sy(y) + 11 * z, last = first + Math.max(0, h - 22 * z);
+        float t = Math.max(0, Math.min(1, Math.min(last - meltTop, meltBottom - first) / melt + 0.25f));
         return a * t * t * (3 - 2 * t);
     }
+
+    private static final Map<Integer, Float> LIST_HEIGHTS = new HashMap<>();
 
     /** Draws all rows from local (x, y) with width w and returns the local y below them. */
     static float draw(Object renderer, ClientModule m, float x, float y, float w, float z, float alpha, boolean input) {
@@ -109,7 +119,7 @@ final class SoftRows {
                 }
                 y += 40 * z;
             } else if (s instanceof StringListSetting l && !l.isItemPicker()) {
-                y = strings(l, x, y, w, z, a, input);
+                y = strings(l, x, y, w, z, alpha, input);
             } else if (s instanceof ItemColorListSetting l) {
                 long on = l.entries().stream().filter(e -> e.enabled().get()).count();
                 text(SoftUi.fit(l.name(), false, 7.0f * z, w - 70 * z), false, x, y + 13.6f * z, 7.0f * z, LABEL, a);
@@ -122,7 +132,9 @@ final class SoftRows {
                 y += 22 * z;
             } else {
                 // items, enchantments and blocks: the client's lists in the soft look (SoftEditorMixin)
-                y = SoftSkin.row(g, m, s, x, y, w, z, a);
+                int id = ImGui.getID("##list");
+                y = SoftSkin.row(g, m, s, x, y, w, z, melted(alpha, y, LIST_HEIGHTS.getOrDefault(id, 0.0f), z));
+                LIST_HEIGHTS.put(id, y - top);
                 own = false;
             }
             if (own) {
@@ -265,7 +277,8 @@ final class SoftRows {
         return y + 22 * z;
     }
 
-    private static float strings(StringListSetting l, float x, float y, float w, float z, float a, boolean input) {
+    private static float strings(StringListSetting l, float x, float y, float w, float z, float alpha, boolean input) {
+        float a = melted(alpha, y, z);
         text(SoftUi.fit(l.name(), false, 7.0f * z, w - 50 * z), false, x, y + 13.6f * z, 7.0f * z, LABEL, a);
         if (l.canAdd() && pill("##add", "+ Add", x + w - 38 * z, y + 2.5f * z, 38 * z, z, a, false, input)) {
             SoftUi.click();
@@ -275,6 +288,7 @@ final class SoftRows {
         int gone = -1;
         for (int i = 0; i < l.size(); i++) {
             ImGui.pushID(i);
+            a = melted(alpha, y, z);
             if (SoftUi.input("##entry", l.entry(i), null, x, y, w - 22 * z, 17 * z, z, a, input)) {
                 l.edited();
             }

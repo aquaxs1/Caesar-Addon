@@ -139,8 +139,8 @@ public final class BrowserModule extends ClientModule {
         mc.execute(() -> mc.method_1507(new BrowserScreen(mc.field_1755)));
     }
 
-    /** One coloured piece of a chat line: text and its colour as 0xRRGGBB (-1 = default). */
-    public record ChatSeg(String text, int rgb) {
+    /** One coloured piece of a chat line: text, its colour as 0xRRGGBB (-1 = default) and what a click on it does (or null). */
+    public record ChatSeg(String text, int rgb, net.minecraft.class_2558 click) {
     }
 
     private static final String SMALL_CAPS = "\u1D00\u0299\u1D04\u1D05\u1D07\uA730\u0262\u029C\u026A\u1D0A\u1D0B\u029F\u1D0D\u0274\u1D0F\u1D18\u01EB\u0280\uA731\u1D1B\u1D1C\u1D20\u1D21x\u028F\u1D22";
@@ -174,19 +174,19 @@ public final class BrowserModule extends ClientModule {
                 String t = clean(text);
                 if (!t.isEmpty()) {
                     net.minecraft.class_5251 color = style.method_10973();
-                    segs.add(new ChatSeg(t, color == null ? -1 : color.method_27716() & 0xFFFFFF));
+                    segs.add(new ChatSeg(t, color == null ? -1 : color.method_27716() & 0xFFFFFF, style.method_10970()));
                 }
                 return java.util.Optional.empty();
             }, net.minecraft.class_2583.field_24360);
         } catch (RuntimeException e) {
             segs.clear();
-            segs.add(new ChatSeg(clean(message.getString()), -1));
+            segs.add(new ChatSeg(clean(message.getString()), -1, null));
         }
         add(segs);
     }
 
     public static void chat(String line) {
-        add(List.of(new ChatSeg(clean(line), -1)));
+        add(List.of(new ChatSeg(clean(line), -1, null)));
     }
 
     private static void add(List<ChatSeg> segs) {

@@ -359,9 +359,9 @@ final class SoftUi {
         ImGui.pushStyleColor(imgui.flag.ImGuiCol.Text, abgr(fade(0xFFFFFFFF, a)));
         ImGui.pushStyleColor(imgui.flag.ImGuiCol.TextDisabled, c);
         ImGui.pushStyleVar(imgui.flag.ImGuiStyleVar.FramePadding, 0, 0);
-        ImGui.setCursorScreenPos(x + 22 * z, Math.round(y + (h - f.getFontSize()) / 2));
-        ImGui.pushItemWidth(Math.max(10, w - 30 * z));
         String before = GuiStyles.SEARCH_BUF.get();
+        ImGui.setCursorScreenPos(x + 22 * z, Math.round(y + (h - f.getFontSize()) / 2));
+        ImGui.pushItemWidth(Math.max(10, w - (before.isEmpty() ? 30 : 42) * z));
         ImGui.inputTextWithHint("##soft_search_" + id, "Search", GuiStyles.SEARCH_BUF, input ? 0 : imgui.flag.ImGuiInputTextFlags.ReadOnly);
         if (!before.equals(GuiStyles.SEARCH_BUF.get())) {
             sound("glass_type", 0.95f + (float) Math.random() * 0.1f, 0.3f);
@@ -370,6 +370,25 @@ final class SoftUi {
         ImGui.popStyleVar();
         ImGui.popStyleColor(4);
         ImGui.popFont();
+        if (!before.isEmpty()) {
+            clearSearch(id, dl, x + w - 13 * z, y + h / 2, z, a, input);
+        }
+    }
+
+    /** Small cross at the end of a search field that empties it. */
+    private static void clearSearch(String id, ImDrawList dl, float x, float y, float z, float a, boolean input) {
+        float half = 7 * z, k = 2.1f * z;
+        ImGui.setCursorScreenPos(x - half, y - half);
+        boolean hit = ImGui.invisibleButton("##soft_clear_" + id, half * 2, half * 2) && input;
+        float hover = anim("soft.clear." + id, input && ImGui.isItemHovered(), 14);
+        dl.addCircleFilled(x, y, 5.6f * z, abgr(fade(GuiStyles.lerp(0x24FFFFFF, 0x4CFFFFFF, hover), a)), 24);
+        int c = abgr(fade(GuiStyles.lerp(0xB3FFFFFF, 0xFFFFFFFF, hover), a));
+        dl.addLine(x - k, y - k, x + k, y + k, c, 1.1f * z);
+        dl.addLine(x - k, y + k, x + k, y - k, c, 1.1f * z);
+        if (hit) {
+            click();
+            GuiStyles.SEARCH_BUF.set("");
+        }
     }
 
     // ---- opening zoom: everything drawn into the current window grows around a point ----
