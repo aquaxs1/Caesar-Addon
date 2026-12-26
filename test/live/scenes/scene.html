@@ -1,0 +1,65 @@
+<!doctype html>
+<!-- Paints one live background (addons/resources-2.2.7/assets/caesar/scenes) with WebGL. Values: see shot.js -->
+<body style="margin:0;background:#000">
+<canvas id="canvas" style="display:block"></canvas>
+<script>
+const PALETTES = {
+  Classic: [0x14070A, 0x5A1420, 0xB0302A, 0xE8742C, 0xFFD9A0], Gold: [0x120E06, 0x4A3510, 0x9C7424, 0xD9A84A, 0xFFF0C8],
+  Purple: [0x0C0716, 0x2A1A52, 0x5B3BA6, 0x8B5CF6, 0xE6DCFF], Ocean: [0x050C18, 0x0F2E57, 0x1F6FB0, 0x4FB2E8, 0xE0F4FF],
+};
+const HEAD = '#version 300 es\nprecision highp float;\nprecision highp int;\n';
+
+async function main() {
+  const q = new URLSearchParams(location.search);
+  const w = +q.get('w'), h = +q.get('h'), times = q.get('t').split(',').map(Number), palette = PALETTES[q.get('palette')];
+  const canvas = document.getElementById('canvas');
+  canvas.width = w * times.length;
+  canvas.height = h;
+  const gl = canvas.getContext('webgl2', {antialias: false, preserveDrawingBuffer: true});
+  const text = async f => (await fetch('/assets/' + f)).text();
+
+  const program = gl.createProgram();
+  const add = (type, source) => {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, HEAD + source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      throw new Error(gl.getShaderInfoLog(shader));
+    }
+    gl.attachShader(program, shader);
+  };
+  add(gl.VERTEX_SHADER, await text('liquid/quad.vsh'));
+  add(gl.FRAGMENT_SHADER, await text('scenes/common.glsl') + '\n' + await text('scenes/' + q.get('scene') + '.fsh'));
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    throw new Error(gl.getProgramInfoLog(program));
+  }
+  gl.useProgram(program);
+  const at = name => gl.getUniformLocation(program, name);
+  const ramp = (palette || PALETTES.Classic).flatMap(c => [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255]);
+  gl.uniform2f(at('uSize'), w, h);
+  gl.uniform4f(at('uView'), ...q.get('view').split(',').map(Number));
+  gl.uniform2f(at('uLook'), 0, 0);
+  gl.uniform3fv(at('uRamp'), ramp);
+  gl.uniform1f(at('uTint'), palette ? 0.85 : 0);
+  gl.bindVertexArray(gl.createVertexArray());
+
+  // gl_FragCoord has to start at zero in every picture, so each one is painted into a texture first
+  const texture = gl.createTexture(), buffer = gl.createFramebuffer();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+  gl.viewport(0, 0, w, h);
+  times.forEach((t, i) => {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+    gl.uniform1f(at('uTime'), t);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    gl.blitFramebuffer(0, 0, w, h, i * w, 0, (i + 1) * w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  });
+  gl.finish();
+}
+
+main().catch(e => console.log(e.message)).finally(() => window.done = true);
+</script>

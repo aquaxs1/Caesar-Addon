@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "liveprobe",
+  "version": "1",
+  "name": "Live Probe",
+  "environment": "client",
+  "entrypoints": {"client": ["live.LiveProbe"]},
+  "depends": {"fabricloader": "*"}
+}
