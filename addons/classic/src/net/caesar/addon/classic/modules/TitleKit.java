@@ -9,6 +9,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import net.anubis.client.gui.mainmenu.MenuAction;
 import net.anubis.client.gui.mainmenu.MenuContext;
 import net.minecraft.class_156;
 import net.minecraft.class_310;
@@ -74,6 +75,16 @@ final class TitleKit {
                 y += hh + gap;
             }
         }
+    }
+
+    /** Opens the client's own menu; it is named after the client the addon runs in. */
+    static MenuAction clientMenu() {
+        for (MenuAction a : MenuAction.values()) {
+            if (a.name().equals("CAESAR") || a.name().equals("ANUBIS")) {
+                return a;
+            }
+        }
+        return MenuAction.OPTIONS;
     }
 
     // ------------------------------------------------------------------ moving widgets

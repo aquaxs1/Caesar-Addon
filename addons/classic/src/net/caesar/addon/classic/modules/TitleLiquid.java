@@ -172,7 +172,7 @@ public final class TitleLiquid {
             l.add(new Tile("donut", "DonutSMP", null));
         }
         l.add(new Tile("gear", "Options", MenuAction.OPTIONS));
-        l.add(new Tile("caesar", "Caesar", MenuAction.CAESAR));
+        l.add(new Tile("caesar", "Caesar", TitleKit.clientMenu()));
         l.add(new Tile("power", "Quit", MenuAction.QUIT));
         return l;
     }

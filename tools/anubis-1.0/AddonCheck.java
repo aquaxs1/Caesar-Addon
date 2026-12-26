@@ -1,3 +1,4 @@
+import java.lang.reflect.Member;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Path;
@@ -313,7 +314,7 @@ public final class AddonCheck {
             return;
         }
         Object[] member = name == null ? null : member(owner, name, desc, field);
-        if (name != null && member == null && !unknownParent(owner)) {
+        if (name != null && member == null && !outside(owner, name, field)) {
             problem("missing " + (field ? "field " : "method ") + owner + "." + name + desc, where);
         }
         // Minecraft's own members are opened by access wideners, which are not read here; a mixin's own members move with it
@@ -366,10 +367,32 @@ public final class AddonCheck {
         return up;
     }
 
-    /** Some parent is a class of Java or a library, so a member that was not found can be there. */
-    private boolean unknownParent(String name) {
-        ClassNode c = find(name);
-        return c == null || parents(c).stream().anyMatch(this::unknownParent);
+    /** A parent outside the jars has the member: Java's own classes are asked for its name, a library can have anything. */
+    private boolean outside(String owner, String name, boolean field) {
+        ClassNode c = find(owner);
+        if (c != null) {
+            return !"<init>".equals(name) && parents(c).stream().anyMatch(up -> outside(up, name, field));
+        }
+        if (!owner.startsWith("java/")) {
+            return true;
+        }
+        try {
+            for (Class<?> k = Class.forName(owner.replace('/', '.')); k != null; k = k.getSuperclass()) {
+                for (Member m : field ? k.getDeclaredFields() : k.getDeclaredMethods()) {
+                    if (m.getName().equals(name)) {
+                        return true;
+                    }
+                }
+                for (Class<?> up : k.getInterfaces()) {
+                    if (outside(up.getName().replace('.', '/'), name, field)) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        } catch (ClassNotFoundException e) {
+            return true;
+        }
     }
 
     private boolean allowed(String from, String owner, int access) {

@@ -19,7 +19,7 @@ public abstract class TitleScreenMixin {
                 ci.cancel();
             }
         } catch (Throwable e) {
-            // fall back to the client's own menu
+            TitleScreens.failed(e);
         }
     }
 }

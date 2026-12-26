@@ -55,6 +55,17 @@ public final class TitleScreens {
     private TitleScreens() {
     }
 
+    private static boolean told;
+
+    /** The client's own menu takes over after an error; the log says once why. */
+    public static void failed(Throwable e) {
+        if (!told) {
+            told = true;
+            System.err.println("[Caesar] The title screen style does not work here: " + e);
+            e.printStackTrace();
+        }
+    }
+
     /** Draws the chosen style; false keeps the client's own picture menu (style "Forum (Picture)"). */
     public static boolean render(MenuContext ctx) {
         String style = TitleScreenModule.style();

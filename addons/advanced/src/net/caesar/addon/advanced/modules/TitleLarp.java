@@ -245,7 +245,7 @@ final class TitleLarp {
         ImDrawList dl = ctx.bg();
         float cx = w / 2, markS = 92 * u, lockY = h * 0.5f - 210 * u;
         float y = lockY + markS + 64 * u, rowH = 46 * u;
-        MenuAction[] items = {MenuAction.SINGLEPLAYER, MenuAction.MULTIPLAYER, MenuAction.OPTIONS, MenuAction.CAESAR, MenuAction.QUIT};
+        MenuAction[] items = {MenuAction.SINGLEPLAYER, MenuAction.MULTIPLAYER, MenuAction.OPTIONS, TitleKit.clientMenu(), MenuAction.QUIT};
         ImFont f = ctx.bodyFont();
         for (int i = 0; i < items.length; i++) {
             float a = smooth(0.0f, 1.0f, (e - 1.0f - i * 0.08f) / 0.45f);
