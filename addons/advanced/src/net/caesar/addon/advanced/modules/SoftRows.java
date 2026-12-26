@@ -21,41 +21,63 @@ import net.anubis.client.module.setting.StringSetting;
  * The settings of a module as soft rows (switches, thin sliders with a round knob, pills), after the settings pane of
  * SoberClient by Violet (GPL-3.0). Lists of items, enchantments and blocks are the client's, drawn in the same look by
  * SoftSkin. Everything is placed inside the current child window; z is the size of one unit in pixels.
+ * In the style Liquid Glass the same rows are made of glass tiles and gel (Glass).
  */
 final class SoftRows {
     private static final int LABEL = 0xFFFFFFFF, MUTED = 0x99EBEBF5, SOFT = 0x1FFFFFFF, SOFT_HOVER = 0x34FFFFFF, EDGE = 0x24FFFFFF;
 
+    private static boolean glass;
+    private static float meltTop, meltBottom, melt;
+
     private SoftRows() {
     }
 
+    /** Rows get fainter toward the ends of the list between these screen heights; 0 for a hard edge. */
+    static void melt(float top, float bottom, float length) {
+        meltTop = top;
+        meltBottom = bottom;
+        melt = length;
+    }
+
+    private static float melted(float a, float y, float z) {
+        if (melt <= 0) {
+            return a;
+        }
+        float at = sy(y) + 11 * z, t = Math.max(0, Math.min(1, Math.min(at - meltTop, meltBottom - at) / melt + 0.25f));
+        return a * t * t * (3 - 2 * t);
+    }
+
     /** Draws all rows from local (x, y) with width w and returns the local y below them. */
-    static float draw(Object renderer, ClientModule m, float x, float y, float w, float z, float a, boolean input) {
+    static float draw(Object renderer, ClientModule m, float x, float y, float w, float z, float alpha, boolean input) {
+        float a = alpha;
         GuiCalls g = new GuiCalls(renderer);
         SoftUi.unit = z;
+        glass = GuiStyleModule.liquid();
         ImGui.pushID("soft_" + m.id());
         float top = y;
         y = rows(renderer, g, m, SettingOrder.own(m.settings()), x, y, w, z, a, input);
         List<Setting> footer = SettingOrder.footer(m);
+        a = melt > 0 ? melted(alpha, y, z) : alpha;
         if (y == top && footer.isEmpty()) {
             text("This module has no settings.", false, x, y + 13 * z, 6.6f * z, MUTED, a);
             y += 22 * z;
         }
         y = key(g, m, x, y, w, z, a, input);
         if (m.inConfigs()) {
-            y = config(g, m, x, y, w, z, a, input);
+            y = config(g, m, x, y, w, z, melted(alpha, y, z), input);
         }
-        y = rows(renderer, g, m, footer, x, y, w, z, a, input);
+        y = rows(renderer, g, m, footer, x, y, w, z, alpha, input);
         ImGui.popID();
         return y;
     }
 
-    private static float rows(Object renderer, GuiCalls g, ClientModule m, List<Setting> list, float x, float y, float w, float z, float a, boolean input) {
+    private static float rows(Object renderer, GuiCalls g, ClientModule m, List<Setting> list, float x, float y, float w, float z, float alpha, boolean input) {
         for (Setting s : list) {
             if (!s.isVisible()) {
                 continue;
             }
             ImGui.pushID(s.id());
-            float top = y;
+            float top = y, a = melted(alpha, y, z);
             boolean own = true;
             if (s instanceof BooleanSetting b) {
                 y = bool(b, x, y, w, z, a, input);
@@ -66,7 +88,7 @@ final class SoftRows {
                 own = false; // a right click steps back here
                 if (m instanceof CustomSkyModule sky && s == sky.skyType()) {
                     ImGui.pushID("atmosphere");
-                    y = rows(renderer, g, CustomSkyModule.atmosphereModule(), sky.atmosphereSettings(), x, y, w, z, a, input);
+                    y = rows(renderer, g, CustomSkyModule.atmosphereModule(), sky.atmosphereSettings(), x, y, w, z, alpha, input);
                     ImGui.popID();
                 } else {
                     ImGui.setCursorPos(x, y);
@@ -127,31 +149,70 @@ final class SoftRows {
                 SoftUi.select();
                 ImGui.closeCurrentPopup();
             }
-            ImGui.endPopup();
+            endPopup();
         }
         endPopupStyle();
     }
 
-    private static boolean beginPopup(String id, float z) {
-        ImGui.pushStyleVar(ImGuiStyleVar.WindowPadding, 4 * z, 4 * z);
-        ImGui.pushStyleVar(ImGuiStyleVar.PopupRounding, 8 * z);
-        ImGui.pushStyleVar(ImGuiStyleVar.ItemSpacing, 0, 0);
-        ImGui.pushStyleVar(ImGuiStyleVar.ScrollbarSize, 3 * z);
-        ImGui.pushStyleColor(ImGuiCol.PopupBg, 0xF21C1816);
-        ImGui.pushStyleColor(ImGuiCol.Border, 0x30FFFFFF);
-        return ImGui.beginPopup(id, "##modes".equals(id) ? 0 : imgui.flag.ImGuiWindowFlags.NoScrollbar | imgui.flag.ImGuiWindowFlags.NoScrollWithMouse);
+    private static final Spring POPUP = new Spring(0);
+    private static int popupFrame = -10;
+
+    /** Popup of glass for lists outside the soft rows (LiquidWidgets); endPopup() when true, endPopupStyle() always. */
+    static boolean liquidPopup(String id, float z, boolean fits) {
+        glass = true;
+        return beginPopup(id, z, fits ? imgui.flag.ImGuiWindowFlags.NoScrollbar | imgui.flag.ImGuiWindowFlags.NoScrollWithMouse : 0);
     }
 
-    private static void endPopupStyle() {
+    private static boolean beginPopup(String id, float z) {
+        return beginPopup(id, z, "##modes".equals(id) ? 0 : imgui.flag.ImGuiWindowFlags.NoScrollbar | imgui.flag.ImGuiWindowFlags.NoScrollWithMouse);
+    }
+
+    private static boolean beginPopup(String id, float z, int flags) {
+        ImGui.pushStyleVar(ImGuiStyleVar.WindowPadding, 4 * z, 4 * z);
+        ImGui.pushStyleVar(ImGuiStyleVar.PopupRounding, (glass ? 11 : 8) * z);
+        ImGui.pushStyleVar(ImGuiStyleVar.ItemSpacing, 0, 0);
+        ImGui.pushStyleVar(ImGuiStyleVar.ScrollbarSize, 3 * z);
+        ImGui.pushStyleColor(ImGuiCol.PopupBg, glass ? 0 : 0xF21C1816);
+        ImGui.pushStyleColor(ImGuiCol.Border, glass ? 0 : 0x30FFFFFF);
+        boolean open = ImGui.beginPopup(id, flags);
+        if (open && glass) {
+            int frame = ImGui.getFrameCount();
+            if (frame - popupFrame > 2 || frame < popupFrame) {
+                POPUP.jump(0);
+            }
+            popupFrame = frame;
+            POPUP.once(1, 0.3f, 0.72f);
+            ImDrawList dl = ImGui.getWindowDrawList();
+            dl.pushClipRectFullScreen();
+            Glass.pane(dl, ImGui.getWindowPosX(), ImGui.getWindowPosY(), ImGui.getWindowWidth(), ImGui.getWindowHeight(), 11 * z).tint(LiquidPanel.smoke(0xB4161820), LiquidPanel.smoke(0xC20C0D13))
+                .lens(9 * z, 18 * z * GuiStyleModule.bend()).shadow(13 * z, 0.5f, 4 * z).alpha(POPUP.at * 1.6f).draw();
+            dl.popClipRect();
+        }
+        return open;
+    }
+
+    /** Ends a popup; glass ones grow out of their upper edge when they open. */
+    static void endPopup() {
+        if (glass) {
+            SoftUi.zoom(ImGui.getWindowDrawList(), ImGui.getWindowPosX() + ImGui.getWindowWidth() / 2, ImGui.getWindowPosY(), 0.88f + 0.12f * POPUP.at);
+        }
+        ImGui.endPopup();
+    }
+
+    static void endPopupStyle() {
         ImGui.popStyleColor(2);
         ImGui.popStyleVar(4);
     }
 
-    private static boolean entry(String s, boolean sel, float z) {
+    static boolean entry(String s, boolean sel, float z) {
         float ih = 16 * z, ix = ImGui.getCursorScreenPosX(), iy = ImGui.getCursorScreenPosY(), iw = ImGui.getContentRegionAvailX();
         boolean hit = ImGui.invisibleButton("##" + s, Math.max(1, iw), ih);
         ImDrawList dl = ImGui.getWindowDrawList();
-        SoftUi.rect(dl, ix, iy, iw, ih - z, 5 * z, sel ? SoftUi.fade(SoftUi.accent(), 0.8f) : ImGui.isItemHovered() ? 0x24FFFFFF : 0);
+        if (!glass) {
+            SoftUi.rect(dl, ix, iy, iw, ih - z, 5 * z, sel ? SoftUi.fade(SoftUi.accent(), 0.8f) : ImGui.isItemHovered() ? 0x24FFFFFF : 0);
+        } else if (sel || ImGui.isItemHovered()) {
+            box(dl, ix, iy, iw, ih - z, 7 * z, 1, sel ? 1 : 0, 1);
+        }
         SoftUi.text(dl, SoftUi.fit(s, sel, 6.6f * z, iw - 10 * z), sel, ix + 6 * z, iy + 10.4f * z, 6.6f * z, 0xFFFFFFFF);
         return hit;
     }
@@ -327,7 +388,7 @@ final class SoftRows {
             }
             String percent = Math.round(alpha * 100) + "%";
             SoftUi.text(dl, percent, true, x0 + fw - SoftUi.width(percent, true, 6.6f * z), ay + 22.5f * z, 6.6f * z, MUTED);
-            ImGui.endPopup();
+            endPopup();
         }
         endPopupStyle();
     }
@@ -383,10 +444,30 @@ final class SoftRows {
         boolean hit = ImGui.invisibleButton(id, w, 17 * z) && input;
         float hv = SoftUi.anim("sp" + ImGui.getItemID(), ImGui.isItemHovered() && input, 14), on = SoftUi.anim("spo" + ImGui.getItemID(), lit, 14);
         ImDrawList dl = ImGui.getWindowDrawList();
-        SoftUi.rect(dl, sx(x), sy(y), w, 17 * z, 6 * z, SoftUi.fade(GuiStyles.lerp(GuiStyles.lerp(SOFT, SOFT_HOVER, hv), SoftUi.accent(), on), a));
-        SoftUi.outline(dl, sx(x), sy(y), w, 17 * z, 6 * z, SoftUi.fade(EDGE, a), 1);
+        box(dl, sx(x), sy(y), w, 17 * z, (glass ? 8.5f : 6) * z, hv, on, a);
         text(label, true, x + (w - SoftUi.width(label, true, 6.6f * z)) / 2, y + 10.9f * z, 6.6f * z, LABEL, a);
         return hit;
+    }
+
+    /** Background of a button: brighter under the mouse, accent colour when lit. */
+    static void box(ImDrawList dl, float x, float y, float w, float h, float r, float hover, float lit, float a) {
+        if (!glass) {
+            SoftUi.rect(dl, x, y, w, h, r, SoftUi.fade(GuiStyles.lerp(GuiStyles.lerp(SOFT, SOFT_HOVER, hover), SoftUi.accent(), lit), a));
+            SoftUi.outline(dl, x, y, w, h, r, SoftUi.fade(EDGE, a), 1);
+            return;
+        }
+        liquidBox(dl, x, y, w, h, r, hover, lit, a);
+    }
+
+    static void liquidBox(ImDrawList dl, float x, float y, float w, float h, float r, float hover, float lit, float a) {
+        if (lit < 0.99f) {
+            Glass.tile(dl, x, y, w, h, r).tint(GuiStyles.lerp(0x24FFFFFF, 0x40FFFFFF, hover), GuiStyles.lerp(0x17FFFFFF, 0x2CFFFFFF, hover))
+                .edge(GuiStyles.lerp(0x2AFFFFFF, 0x4CFFFFFF, hover)).mouse(0.55f).alpha(a * (1 - lit)).draw();
+        }
+        if (lit > 0.01f) {
+            int c = SoftUi.accent();
+            Glass.gel(dl, x, y, w, h, r, GuiStyles.lerp(c, 0xFFFFFFFF, 0.12f), GuiStyles.lerp(c, 0xFF000000, 0.12f)).shadow(h * 0.4f, 0.24f, 0).alpha(a * lit).draw();
+        }
     }
 
     private static float sx(float x) {
@@ -406,7 +487,13 @@ final class SoftRows {
         boolean hit = ImGui.invisibleButton("##row", w + 8 * z, h) && input;
         boolean over = ImGui.isItemHovered() && input;
         float hv = SoftUi.anim("sr" + ImGui.getItemID(), over, 12);
-        SoftUi.rect(ImGui.getWindowDrawList(), sx(x - 4 * z), sy(y) + z, w + 8 * z, h - 2 * z, 7 * z, SoftUi.fade(0x15FFFFFF, hv * a));
+        if (glass) {
+            if (hv > 0.01f) {
+                Glass.tile(ImGui.getWindowDrawList(), sx(x - 6 * z), sy(y) + 0.5f * z, w + 12 * z, h - z, 9 * z).tint(0x1AFFFFFF, 0x10FFFFFF).edge(0x1CFFFFFF).alpha(hv * a).draw();
+            }
+        } else {
+            SoftUi.rect(ImGui.getWindowDrawList(), sx(x - 4 * z), sy(y) + z, w + 8 * z, h - 2 * z, 7 * z, SoftUi.fade(0x15FFFFFF, hv * a));
+        }
         if (over) {
             SoftUi.hover("sr" + ImGui.getItemID());
         }
@@ -420,6 +507,12 @@ final class SoftRows {
             SoftUi.toggled(b.get());
         }
         text(SoftUi.fit(b.name(), false, 7.0f * z, w - 34 * z), false, x, y + 13.6f * z, 7.0f * z, LABEL, a);
+        if (glass) {
+            Spring on = Spring.of("rb" + ImGui.getID("on"), b.get() ? 1 : 0);
+            on.once(b.get() ? 1 : 0, 0.34f, 0.72f);
+            LiquidPanel.toggle(ImGui.getWindowDrawList(), sx(x + w) - 24.5f * z, sy(y) + 4 * z, 24.5f * z, 14 * z, on.at, on.speed, SoftUi.accent(), a);
+            return y + h;
+        }
         float on = SoftUi.anim("sb" + ImGui.getID("on"), b.get(), 15);
         SoftUi.toggle(ImGui.getWindowDrawList(), sx(x + w) - 24 * z, sy(y) + 4 * z, 24 * z, 14 * z, on, SoftUi.accent(), a);
         return y + h;
@@ -429,7 +522,8 @@ final class SoftRows {
         float h = 30 * z;
         row(x, y, w, h, z, a, input);
         float range = Math.max(1e-6f, n.max() - n.min());
-        if (ImGui.isItemActive() && input) {
+        boolean held = ImGui.isItemActive() && input;
+        if (held) {
             float t = Math.max(0, Math.min(1, (ImGui.getMousePosX() - sx(x)) / w));
             float v = n.snap(n.min() + range * t);
             if (v != n.get()) {
@@ -441,14 +535,31 @@ final class SoftRows {
         float vw = SoftUi.width(shown, true, 6.6f * z);
         text(SoftUi.fit(n.name(), false, 7.0f * z, w - vw - 10 * z), false, x, y + 11.6f * z, 7.0f * z, LABEL, a);
         text(shown, true, x + w - vw, y + 11.6f * z, 6.6f * z, GuiStyles.lerp(SoftUi.accent(), 0xFFFFFFFF, 0.45f), a);
-        float t = SoftUi.value("sn" + ImGui.getID("v"), (n.get() - n.min()) / range, 20);
         ImDrawList dl = ImGui.getWindowDrawList();
         float bx = sx(x), by = sy(y) + 19 * z;
+        if (glass) {
+            slider(dl, "rn" + ImGui.getID("v"), bx, by + 1.5f * z, w, (n.get() - n.min()) / range, held, z, a);
+            return y + h;
+        }
+        float t = SoftUi.value("sn" + ImGui.getID("v"), (n.get() - n.min()) / range, 20);
         SoftUi.rect(dl, bx, by, w, 3 * z, 1.5f * z, SoftUi.fade(0x33FFFFFF, a));
         SoftUi.rect(dl, bx, by, Math.max(3 * z, w * t), 3 * z, 1.5f * z, SoftUi.fade(SoftUi.accent(), a));
         SoftUi.dot(dl, bx + w * t, by + 1.5f * z, 9 * z, SoftUi.fade(SoftUi.accent(), 0.35f * a));
         SoftUi.rect(dl, bx + w * t - 4 * z, by - 2.5f * z, 8 * z, 8 * z, 4 * z, SoftUi.fade(0xFFFFFFFF, a));
         return y + h;
+    }
+
+    /** Gel slider; y is its middle. The knob swells while it is held and gets longer when it runs. */
+    static void slider(ImDrawList dl, String id, float x, float y, float w, float to, boolean held, float z, float a) {
+        Spring s = Spring.of(id, to);
+        s.once(to, held ? 0.14f : 0.3f, held ? 1 : 0.78f);
+        float grip = Spring.to(id + "h", held, 0.26f, 0.6f), t = Math.max(0, Math.min(1, s.at)), run = Math.min(3, Math.abs(s.speed) * 1.1f);
+        float th = 4 * z, kw = (13 + 2.4f * grip + run) * z, kh = (8.6f + 2.2f * grip - run * 0.35f) * z, kx = x + (w - kw) * t;
+        int c = SoftUi.accent();
+        Glass.tile(dl, x, y - th / 2, w, th, th / 2).tint(0x33FFFFFF, 0x26FFFFFF).edge(0x1CFFFFFF).alpha(a).draw();
+        Glass.gel(dl, x, y - th / 2, Math.max(th, kx + kw / 2 - x), th, th / 2, GuiStyles.lerp(c, 0xFFFFFFFF, 0.14f), c).shadow(4 * z, 0.2f + 0.2f * grip, 0).alpha(a).draw();
+        Glass.glow(dl, kx, y - kh / 2 + 0.6f * z, kw, kh, kh / 2, 0x66000000, 2.6f * z).alpha(a).draw();
+        Glass.gel(dl, kx, y - kh / 2, kw, kh, kh / 2, 0xFFFFFFFF, 0xFFE8EAF0).shine(0.4f).alpha(a).draw();
     }
 
     private static float mode(ModeSetting m, float x, float y, float w, float z, float a, boolean input) {
@@ -471,9 +582,8 @@ final class SoftRows {
         text(SoftUi.fit(m.name(), false, 7.0f * z, w - pw - 8 * z), false, x, y + 13.6f * z, 7.0f * z, LABEL, a);
         ImDrawList dl = ImGui.getWindowDrawList();
         float hv = SoftUi.anim("sm" + ImGui.getID("p"), over, 14), px = sx(x + w) - pw, py = sy(y) + 2.5f * z;
-        SoftUi.rect(dl, px, py, pw, 17 * z, 6 * z, SoftUi.fade(GuiStyles.lerp(SOFT, SOFT_HOVER, hv), a));
-        SoftUi.outline(dl, px, py, pw, 17 * z, 6 * z, SoftUi.fade(EDGE, a), 1);
-        text(SoftUi.fit(m.get(), true, 6.6f * z, pw - 18 * z), true, x + w - pw + 6 * z, y + 13.4f * z, 6.6f * z, LABEL, a);
+        box(dl, px, py, pw, 17 * z, (glass ? 8.5f : 6) * z, hv, 0, a);
+        text(SoftUi.fit(m.get(), true, 6.6f * z, pw - 18 * z), true, x + w - pw + (glass ? 7.5f : 6) * z, y + 13.4f * z, 6.6f * z, LABEL, a);
         float cx = px + pw - 8 * z, cy = py + 8.5f * z;
         int c = SoftUi.abgr(SoftUi.fade(MUTED, a));
         dl.addLine(cx - 2.6f * z, cy - 1.3f * z, cx, cy + 1.3f * z, c, 1.2f * z);
@@ -497,7 +607,7 @@ final class SoftRows {
                     ImGui.closeCurrentPopup();
                 }
             }
-            ImGui.endPopup();
+            endPopup();
         }
         endPopupStyle();
     }
@@ -511,8 +621,12 @@ final class SoftRows {
         }
         float hv = SoftUi.anim("sa" + ImGui.getID("b"), ImGui.isItemHovered() && input, 12), tw = SoftUi.width(s.name(), true, 6.8f * z);
         ImDrawList dl = ImGui.getWindowDrawList();
-        SoftUi.rect(dl, sx(x), sy(y) + 2 * z, w, 18 * z, 9 * z, SoftUi.fade(GuiStyles.lerp(SOFT, SoftUi.accent(), hv * 0.7f), a));
-        SoftUi.rim(dl, sx(x), sy(y) + 2 * z, w, 18 * z, 9 * z, a, 1);
+        if (glass) {
+            box(dl, sx(x), sy(y) + 2 * z, w, 18 * z, 9 * z, hv, hv * 0.85f, a);
+        } else {
+            SoftUi.rect(dl, sx(x), sy(y) + 2 * z, w, 18 * z, 9 * z, SoftUi.fade(GuiStyles.lerp(SOFT, SoftUi.accent(), hv * 0.7f), a));
+            SoftUi.rim(dl, sx(x), sy(y) + 2 * z, w, 18 * z, 9 * z, a, 1);
+        }
         text(s.name(), true, x + (w - tw) / 2, y + 13.4f * z, 6.8f * z, LABEL, a);
         return y + h + 2 * z;
     }

@@ -4,6 +4,7 @@ import net.anubis.client.gui.ClickGuiRenderer;
 import net.anubis.client.module.ClientModule;
 import imgui.ImDrawList;
 import net.caesar.addon.classic.modules.GuiStyles;
+import net.caesar.addon.classic.modules.LiquidWidgets;
 import net.caesar.addon.classic.modules.SettingOrder;
 import net.caesar.addon.classic.modules.SettingsTab;
 import org.spongepowered.asm.mixin.injection.Coerce;
@@ -43,10 +44,10 @@ public abstract class GuiStyleMixin {
         dl.addRectFilled(x1, y1, x2, y2, GuiStyles.clearWorld() ? Math.round((color >>> 24) * 0.3f) << 24 | color & 0xFFFFFF : color);
     }
 
-    /** Smooth Sober has the dock's tabs at the top of its panel. */
+    /** Smooth Sober has the dock's tabs at the top of its panel, Liquid Glass draws its own dock. */
     @Inject(method = "renderDock", at = @At("HEAD"), cancellable = true, require = 0)
     private void caesar$hideDock(float delta, float alpha, CallbackInfo ci) {
-        if (GuiStyles.replacesDock()) {
+        if (GuiStyles.dock(this, alpha)) {
             ci.cancel();
         }
     }
@@ -79,6 +80,36 @@ public abstract class GuiStyleMixin {
     @ModifyVariable(method = "settingRows", at = @At("HEAD"), argsOnly = true, require = 0)
     private net.anubis.client.module.setting.Setting[] caesar$rowOrder(net.anubis.client.module.setting.Setting[] rows) {
         return SettingOrder.last(java.util.Arrays.asList(rows)).toArray(new net.anubis.client.module.setting.Setting[0]);
+    }
+
+    // ---- Liquid Glass: the client's cards in the look of the glass window ----
+
+    @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "applyTheme", at = @At(value = "INVOKE", target = "Limgui/ImGui;pushStyleColor(II)V"), require = 0)
+    private static void caesar$glassColors(int name, int color, com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original) {
+        original.call(name, LiquidWidgets.style(name, color));
+    }
+
+    @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "*", at = {
+        @At(value = "INVOKE", target = "Lnet/anubis/client/imgui/ImGuiManager;moduleFont()Limgui/ImFont;"),
+        @At(value = "INVOKE", target = "Lnet/anubis/client/imgui/ImGuiManager;smallFont()Limgui/ImFont;")}, require = 0)
+    private static imgui.ImFont caesar$glassFont(net.anubis.client.imgui.ImGuiManager manager, com.llamalad7.mixinextras.injector.wrapoperation.Operation<imgui.ImFont> original) {
+        return LiquidWidgets.font(original.call(manager));
+    }
+
+    @Inject(method = {"drawCaesarTitle", "drawPlainCardTitle"}, at = @At("HEAD"), cancellable = true, require = 0)
+    private static void caesar$glassTitle(String text, float x, float cy, boolean guard, CallbackInfo ci) {
+        if (LiquidWidgets.on()) {
+            LiquidWidgets.title(text, x, cy);
+            ci.cancel();
+        }
+    }
+
+    @Inject(method = "drawCaesarFrame", at = @At("HEAD"), cancellable = true, require = 0)
+    private static void caesar$glassFrame(ImDrawList dl, float x, float y, float w, float h, float rounding, float rule, boolean band, CallbackInfo ci) {
+        if (LiquidWidgets.on()) {
+            LiquidWidgets.rule(dl, x, rule, w);
+            ci.cancel();
+        }
     }
 
     /** Icons for the tabs the build adds to the dock (a gear for Settings, a globe for Browser). */

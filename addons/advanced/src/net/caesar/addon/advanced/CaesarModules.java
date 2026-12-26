@@ -77,6 +77,7 @@ import net.caesar.addon.advanced.modules.AreaMinerExtras;
 import net.caesar.addon.advanced.modules.EmotesModule;
 import net.caesar.addon.advanced.modules.BrowserModule;
 import net.caesar.addon.advanced.modules.MenuAnimationModule;
+import net.caesar.addon.advanced.modules.ClickEffectsModule;
 
 /** Registers the modules this addon adds. */
 final class CaesarModules {
@@ -159,6 +160,7 @@ final class CaesarModules {
         ModuleRegistry.add(new EmotesModule());
         ModuleRegistry.add(new BrowserModule());
         ModuleRegistry.add(new MenuAnimationModule());
+        ModuleRegistry.add(new ClickEffectsModule());
         FakeStatsCommands.install();
         FlagReasons.install();
         ModuleRegistry.add(new DiscordLinkModule("caesar-discord", "Caesar Discord", "Opens the Caesar Discord invite.", CAESAR_DISCORD));

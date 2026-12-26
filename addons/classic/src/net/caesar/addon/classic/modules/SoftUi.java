@@ -19,15 +19,16 @@ import net.minecraft.class_310;
 import net.minecraft.class_3419;
 
 /**
- * Drawing kit of the menu styles Smooth Sober, Transparent Clarity and Spin Wheel: the Inter font, soft light dots,
+ * Drawing kit of the menu styles Smooth Sober, Transparent Clarity, Spin Wheel and Liquid Glass: the Inter font, soft light dots,
  * pictures, eased values, the opening zoom and the menu sounds. Easing, the soft dots and the "glass" sounds come from
  * SoberClient by Violet (GPL-3.0). Colours are given as ARGB here and turned into ImGui's ABGR when drawn.
  */
 final class SoftUi {
-    private static final float ASCENT = 0.96875f, LINE = 1.21f; // Inter: ascent and line height per em
+    static final float ASCENT = 0.96875f, LINE = 1.21f; // Inter: ascent and line height per em
     private static final short[] RANGES = {0x20, 0xFF, 0x100, 0x17F, 0x2010, 0x2026, 0};
-    private static final float[] EMS = {5.6f, 6.9f, 9.0f, 12.5f};
-    private static final ImFont[] REGULAR = new ImFont[EMS.length], BOLD = new ImFont[EMS.length];
+    private static final float[] EMS = {5.6f, 6.9f, 9.0f, 12.5f}, GLASS_EMS = {12.2f, 15.3f, 28.0f}; // Liquid Glass has another scale
+    private static final float[] TAB_PX = {13, 16}; // sizes of the client's small and normal font, for its tabs in Liquid Glass
+    private static final ImFont[] REGULAR = new ImFont[EMS.length + GLASS_EMS.length + TAB_PX.length], BOLD = new ImFont[REGULAR.length];
     private static final Map<String, ThemeImages.Texture> IMAGES = new HashMap<>();
     private static final Map<String, Float> VALUES = new HashMap<>();
 
@@ -47,9 +48,16 @@ final class SoftUi {
             }
             int h = Math.max(360, class_310.method_1551().method_22683().method_4506()), w = Math.max(480, class_310.method_1551().method_22683().method_4489());
             float z = Math.min(w / 770.0f, h / 358.0f) * 1.0f;
-            for (int i = 0; i < EMS.length; i++) {
-                int px = Math.max(9, Math.round(EMS[i] * LINE * z));
-                REGULAR[i] = add(regular, px);
+            float glass = LiquidPanel.scale(w, h);
+            for (int i = 0; i < REGULAR.length; i++) {
+                boolean own = i < EMS.length;
+                int tab = i - EMS.length - GLASS_EMS.length;
+                float em = own ? EMS[i] : tab < 0 ? GLASS_EMS[i - EMS.length] : 0;
+                int px = Math.max(9, tab < 0 ? Math.round(em * LINE * (own ? z : glass)) : Math.round(TAB_PX[tab] * ImGuiManager.getInstance().uiScale()));
+                if (!own && Math.abs(font(true, px).getFontSize() - px) <= px * 0.04f) {
+                    continue; // close enough to one of the others
+                }
+                REGULAR[i] = own || em < 20 ? add(regular, px) : null;
                 BOLD[i] = add(bold, px);
             }
         } catch (Throwable t) {

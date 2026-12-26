@@ -41,12 +41,24 @@ public abstract class MenuAnimationMixin {
     /** The card's soft shadow is drawn on the background list, outside the card's own window: it moves along here. */
     @Redirect(method = "beginCard(Ljava/lang/String;FFF)[F", at = @At(value = "INVOKE", target = "Lnet/anubis/client/gui/ClickGuiRenderer;drawShadow(FFFFFI)V"), require = 0)
     private void caesar$moveShadow(float x, float y, float w, float h, float rounding, int layers, String title, float a, float b, float c) {
+        if (GlassLook.card(rounding)) {
+            return; // a pane of glass has its own shadow and moves with the card
+        }
         float[] o = MenuAnimationModule.offset("card:" + title, 0);
         ClickGuiRenderer.drawShadow(o == null ? x : x + o[0], o == null ? y : y + o[1], w, h, rounding, layers);
     }
 
+    /** The side windows of the tabs Theme and HUD are panes as well. */
+    @Redirect(method = {"renderInspector", "renderHudInspector"}, at = @At(value = "INVOKE", target = "Lnet/anubis/client/gui/ClickGuiRenderer;drawShadow(FFFFFI)V"), require = 0)
+    private void caesar$glassInspector(float x, float y, float w, float h, float rounding, int layers) {
+        if (!GlassLook.card(rounding)) {
+            ClickGuiRenderer.drawShadow(x, y, w, h, rounding, layers);
+            GlassLook.finishWindow(rounding);
+        }
+    }
+
     /** Glass Look: see-through card and panel backgrounds (the first colour both push is the window background). */
-    @org.spongepowered.asm.mixin.injection.ModifyArg(method = {"beginCard(Ljava/lang/String;FFF)[F", "beginPanel"},
+    @org.spongepowered.asm.mixin.injection.ModifyArg(method = {"beginCard(Ljava/lang/String;FFF)[F", "beginPanel", "renderInspector", "renderHudInspector"},
         at = @At(value = "INVOKE", target = "Limgui/ImGui;pushStyleColor(II)V", ordinal = 0, remap = false), index = 1, require = 0)
     private int caesar$glassBackground(int color) {
         return GlassLook.fill(color);

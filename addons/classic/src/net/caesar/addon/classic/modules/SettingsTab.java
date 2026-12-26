@@ -202,6 +202,12 @@ public final class SettingsTab {
     private static void tabs(float x, float y, float w, float u) {
         ImDrawList dl = ImGui.getWindowDrawList();
         float wx = ImGui.getWindowPosX(), wy = ImGui.getWindowPosY(), h = 34 * u, gap = 8 * u;
+        if (LiquidWidgets.on()) {
+            ImGui.setCursorPos(x, y);
+            int hit = LiquidWidgets.tabs("##settings_page", PAGES, page, w, h);
+            page = hit < 0 ? page : hit;
+            return;
+        }
         int accent = net.anubis.client.gui.GuiPalette.accent();
         dl.addRectFilled(wx + x, wy + y, wx + x + w, wy + y + h, 0x18FFFFFF, h / 2);
         float tw = (w - 8 * u - gap * (PAGES.length - 1)) / PAGES.length, tx = x + 4 * u;

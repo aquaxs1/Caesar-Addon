@@ -84,8 +84,12 @@ public final class GuiStyles {
             && mc.field_1755.getClass().getSimpleName().equals("ImGuiScreen");
     }
 
-    /** True while the active style shows the dock's tabs itself. */
-    public static boolean replacesDock() {
+    /** The dock's tabs as the active style shows them; true when the client's own dock has to stay away. */
+    public static boolean dock(Object renderer, float alpha) {
+        if (GuiStyleModule.liquid() && SettingsTab.tabs().size() > 1) {
+            LiquidDock.draw(renderer, alpha);
+            return true;
+        }
         return GuiStyleModule.SOBER.equals(GuiStyleModule.style()) && SoberPanel.replacesDock();
     }
 
@@ -112,6 +116,7 @@ public final class GuiStyles {
                 case GuiStyleModule.SOBER -> SoberPanel.draw(renderer, sw, sh, alpha);
                 case GuiStyleModule.CLARITY -> ClarityPanel.draw(renderer, sw, sh, alpha);
                 case GuiStyleModule.WHEEL -> WheelPanel.draw(renderer, sw, sh, alpha);
+                case GuiStyleModule.LIQUID -> LiquidPanel.draw(renderer, sw, sh);
                 default -> window(renderer, sw, sh);
             }
         } finally {
@@ -1160,7 +1165,7 @@ public final class GuiStyles {
     }
 
     private static void shadow(float x, float y, float w, float h, float r) {
-        if (passive) {
+        if (passive || GlassLook.real()) {
             return;
         }
         ImDrawList dl = ImGui.getBackgroundDrawList();
