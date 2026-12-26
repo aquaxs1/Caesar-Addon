@@ -119,7 +119,7 @@ public final class GlassLook {
     private static void pane(ImDrawList dl, float x, float y, float w, float h, float r, boolean shadow) {
         int c = filled ? SoftUi.abgr(waiting) : 0xFF141012; // ABGR and ARGB swap with the same step
         filled = false;
-        float own = (c >>> 24) / 255.0f, a = GuiStyleModule.liquid() ? own * (0.2f + GuiStyleModule.smoke() * 0.75f) : own * GuiStyleModule.glassOpacity();
+        float own = (c >>> 24) / 255.0f, a = GuiStyleModule.liquid() ? own * (0.2f + GuiStyleModule.smoke() * 0.75f) : own * (0.3f + 0.7f * GuiStyleModule.glassOpacity());
         float u = Glass.unit(), gloss = GuiStyleModule.liquid() ? 1 : 0.4f + GuiStyleModule.gloss();
         int rgb = c & 0xFFFFFF, top = Math.round(255 * Math.min(1, a * 0.94f)) << 24 | rgb, bottom = Math.round(255 * Math.min(1, a * 1.08f)) << 24 | rgb;
         dl.pushClipRectFullScreen(); // the shadow lies outside the window

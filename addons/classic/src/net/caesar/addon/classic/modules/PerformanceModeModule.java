@@ -45,6 +45,11 @@ public final class PerformanceModeModule extends ClientModule {
         return m != null && m.isEnabled();
     }
 
+    /** "Turn Off Heavy Visuals" is active. */
+    public static boolean noVisuals() {
+        return on() && instance.heavyOff.get();
+    }
+
     public static boolean showTitleButton() {
         PerformanceModeModule m = instance;
         return m != null && m.titleButton.get();

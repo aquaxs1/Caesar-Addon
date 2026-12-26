@@ -39,7 +39,7 @@ public final class Glass {
     private static int count;
     private static boolean needsScene;
 
-    private static boolean hooked, broken, compiled, armed, active, blank;
+    private static boolean hooked, broken, compiled, armed, active;
     private static int program, down, up, vertexShader, fragmentShader, emptyVao, sampler, clear;
     private static int uiProgram, atPosition = -1, atUv = -1, atColor = -1;
     private static int uScreen, uMouse, uTime, uDownStep, uUpStep;
@@ -87,6 +87,7 @@ public final class Glass {
     static final class Shape {
         private ImDrawList dl;
         private int kind, c1, c2, edge;
+        private int corners;
         private float x, y, w, h, r, alpha, shine, lens, bend, frosting, split, mouse, size, strength, drop, rx, ry, rr, ra;
 
         private Shape start(ImDrawList dl, int kind, float x, float y, float w, float h, float r) {
@@ -97,7 +98,7 @@ public final class Glass {
             this.w = w;
             this.h = h;
             this.r = r;
-            this.c1 = this.c2 = this.edge = 0;
+            this.c1 = this.c2 = this.edge = this.corners = 0;
             this.alpha = this.shine = this.mouse = this.frosting = 1;
             this.split = 0.07f;
             this.lens = this.bend = this.size = this.strength = this.drop = this.rx = this.ry = this.rr = this.ra = 0;
@@ -153,6 +154,12 @@ public final class Glass {
             return this;
         }
 
+        /** Only these corners are round: 1 top left, 2 top right, 4 bottom left, 8 bottom right. */
+        Shape corners(int mask) {
+            this.corners = mask | 16;
+            return this;
+        }
+
         /** Ring spreading from a point (screen pixels). */
         Shape ripple(float px, float py, float radius, float strength) {
             this.rx = px - this.x;
@@ -192,7 +199,7 @@ public final class Glass {
             data[i + 20] = this.size;
             data[i + 21] = this.strength;
             data[i + 22] = this.drop;
-            data[i + 23] = 0;
+            data[i + 23] = this.corners;
             data[i + 24] = this.rx;
             data[i + 25] = this.ry;
             data[i + 26] = this.rr;
@@ -346,7 +353,7 @@ public final class Glass {
     /** Before the backend draws a frame: blurs the scene and hands the shapes to the graphics card. */
     public static void before(float screenW, float screenH) {
         hooked = true;
-        active = armed = blank = false;
+        active = armed = false;
         uiProgram = 0;
         int n = count;
         boolean scene = needsScene;

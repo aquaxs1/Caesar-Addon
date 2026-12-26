@@ -358,6 +358,21 @@ final class SoftUi {
         }
     }
 
+    /** Turns everything drawn into the current window around a point (radians, clockwise). */
+    static void turn(ImDrawList dl, float cx, float cy, float angle) {
+        if (Math.abs(angle) < 0.0004f) {
+            return;
+        }
+        try {
+            int end = dl.getVtxCurrentIdx();
+            if (end > 0) {
+                imgui.internal.ImGui.shadeVertsTransformPos(dl, 0, end, cx, cy, (float) Math.cos(angle), (float) Math.sin(angle), cx, cy);
+            }
+        } catch (Throwable ignored) {
+            // binding without ShadeVertsTransformPos: windows stay straight
+        }
+    }
+
     private static int lastFrame = -10;
     private static float open;
     private static boolean shown, listening;

@@ -31,11 +31,11 @@ final class LiquidPanel {
     private static final Map<String, Card> CARDS = new LinkedHashMap<>();
     private static final Map<String, List<String>> WRAPPED = new HashMap<>();
     private static final Spring OPEN = new Spring(0), X = new Spring(0), Y = new Spring(0), TOP = new Spring(0), BOTTOM = new Spring(0),
-        SEG_LEFT = new Spring(0), SEG_RIGHT = new Spring(0), SCROLL = new Spring(0), SHEET = new Spring(0), SCROLL_SET = new Spring(0);
+        SEG_LEFT = new Spring(0), SEG_RIGHT = new Spring(0), SCROLL = new Spring(0), SHEET = new Spring(0), SCROLL_SET = new Spring(0), TURN = new Spring(0);
 
     private static ClientModule selected, shown;
     private static int filter;
-    private static float z = 1, a = 1, dt, time, offX = Float.NaN, offY, scrollGoal, scrollSet, grabX, grabY;
+    private static float z = 1, a = 1, dt, time, offX = Float.NaN, offY, scrollGoal, scrollSet, grabX, grabY, gripX, gripY;
     private static boolean input, dragging, pillPlaced, searchFocus;
     private static String listKey = "", titleKey = "", lastQuery = "";
     private static int drawnFrame = -10;
@@ -136,14 +136,26 @@ final class LiquidPanel {
             Glass.pane(dl, wx, wy, ww, wh, 34 * z).tint(smoke(0x9412141A), smoke(0xA80A0B10)).lens(40 * z, 86 * z * GuiStyleModule.bend())
                 .frost(GuiStyleModule.liquidFrost()).shadow(46 * z, 0.5f, 14 * z).alpha(a).draw();
             grab(wx, wy, ww);
+            if (dragging) {
+                gripX = ImGui.getMousePosX();
+                gripY = ImGui.getMousePosY();
+            }
+            boolean swing = dragging && MenuAnimationModule.swings();
+            TURN.once(swing ? MenuAnimationModule.tilt(X.speed * z, wh) * 0.55f : 0, swing ? 0.3f : 0.46f, swing ? 0.7f : 0.36f);
             rail(dl, wx, wy, wh);
             header(renderer, dl, wx, wy, ww);
-            SoftUi.zoom(dl, cx, cy, s);
+            settle(dl, cx, cy, s);
             grid(renderer, wx, wy, ww, wh, cx, cy, s);
             sheet(renderer, wx, wy, ww, wh, cx, cy, s);
         }
         MenuAnimationModule.endWindow();
         ImGui.end();
+    }
+
+    /** The opening zoom and the swing of a dragged window, for one of its draw lists. */
+    private static void settle(ImDrawList dl, float cx, float cy, float s) {
+        SoftUi.zoom(dl, cx, cy, s);
+        SoftUi.turn(dl, gripX, gripY, TURN.at);
     }
 
     private static float band(float v, float most, float give) {
@@ -581,7 +593,7 @@ final class LiquidPanel {
                 float show = Spring.to("liq.bar", over || Math.abs(SCROLL.speed) > 20, 0.4f, 1);
                 Glass.tile(dl, x + wide * z + 5 * z, at, 4 * z, len, 2 * z).tint(0x60FFFFFF, 0x60FFFFFF).edge(0).alpha(a * (0.25f + 0.75f * show)).draw();
             }
-            SoftUi.zoom(dl, cx, cy, s);
+            settle(dl, cx, cy, s);
         }
         ImGui.endChild();
         ImGui.popStyleColor();
@@ -756,7 +768,7 @@ final class LiquidPanel {
             input = in0;
             a = was;
             float top = 60 + Math.max(1, lines.size()) * 16.5f + 6, vh = h - top * z - 14 * z, u = rowUnit();
-            SoftUi.zoom(dl, cx, cy, s);
+            settle(dl, cx, cy, s);
             ImGui.setCursorScreenPos(x + 10 * z, y + top * z);
             if (ImGui.beginChild("##liq_rows", w - 20 * z, vh, false, flags)) {
                 SoftRows.melt(y + top * z, y + top * z + vh, 26 * z);
@@ -774,7 +786,7 @@ final class LiquidPanel {
                     float len = Math.max(30 * z, vh * vh / all), at = y + top * z + (vh - len) * Math.max(0, Math.min(1, SCROLL_SET.at / most));
                     SoftUi.rect(rl, x + w - 14 * z, at, 3 * z, len, 1.5f * z, SoftUi.fade(0x50FFFFFF, alpha));
                 }
-                SoftUi.zoom(rl, cx, cy, s);
+                settle(rl, cx, cy, s);
             }
             ImGui.endChild();
         }

@@ -69,6 +69,12 @@ public abstract class MenuAnimationMixin {
         if (cir.getReturnValueZ()) {
             GlassLook.finishWindow(ImGui.getStyle().getWindowRounding());
         }
+        MenuAnimationModule.beginPanel(id);
+    }
+
+    @org.spongepowered.asm.mixin.injection.Inject(method = "endPanel", at = @At("HEAD"), require = 0)
+    private void caesar$endPanel(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        MenuAnimationModule.endPanel();
     }
 
     @org.spongepowered.asm.mixin.injection.Inject(method = "endCard", at = @At("HEAD"), require = 0)

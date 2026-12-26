@@ -38,6 +38,7 @@ public final class GuiStyleModule extends ClientModule {
     private final BooleanSetting sounds = this.addSetting("sounds", new BooleanSetting("Menu Sounds", true));
     private final NumberSetting soundVolume = this.addSetting("sound-volume", new NumberSetting("Sound Volume", 0.7f, 0.05f, 1.0f).step(0.05f));
     private final BooleanSetting glass = this.addSetting("glass", new BooleanSetting("Glass Look", true));
+    private final ModeSetting glassWidgets = this.addSetting("glass-widgets", new ModeSetting("Glass Widgets", "With Glass Menu", "With Glass Menu", "Always", "Never"));
     private final NumberSetting glassOpacity = this.addSetting("glass-opacity", new NumberSetting("Glass Opacity", 0.55f, 0.15f, 1.0f).step(0.05f));
     private final NumberSetting gloss = this.addSetting("gloss", new NumberSetting("Gloss", 0.6f, 0.0f, 1.0f).step(0.05f));
     private final StringListSetting favorites = this.addSetting("favorites", new StringListSetting("Favorites"));
@@ -178,6 +179,11 @@ public final class GuiStyleModule extends ClientModule {
     /** Glass Look: glossy see-through menus (all styles, cards, classic panels). */
     public static boolean glass() {
         return instance != null && (liquid() || instance.glass.get());
+    }
+
+    /** HUD widgets on panes of glass. */
+    public static boolean glassWidgets() {
+        return instance != null && !instance.glassWidgets.is("Never") && (instance.glassWidgets.is("Always") || liquid()) && !PerformanceModeModule.noVisuals();
     }
 
     public static float glassOpacity() {

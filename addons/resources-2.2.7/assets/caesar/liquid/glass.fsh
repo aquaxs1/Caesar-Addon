@@ -2,7 +2,7 @@
 // s1: kind, alpha, light, lens width
 // s2: colour 1   s3: colour 2   (straight alpha)
 // s4: bend, frost, colour split, mouse light
-// s5: shadow size, shadow strength, shadow drop, press
+// s5: shadow size, shadow strength, shadow drop, round corners (0 = all, else 16 + 1 top left, 2 top right, 4 bottom left, 8 bottom right)
 // s6: ripple x, y, radius, strength (pixels from the top left corner)
 // s7: edge colour, edge strength
 in vec2 vUv;
@@ -63,7 +63,12 @@ void main() {
     vec2 here = vec2(gl_FragCoord.x, uScreen.y - gl_FragCoord.y);
     vec2 half_ = s0.xy * 0.5;
     vec2 n;
-    float d = shape(p, half_, s0.w, n);
+    float round_ = s0.w;
+    int corners = int(s5.w + 0.5);
+    if (corners > 0 && (corners & (p.y < 0.0 ? 1 : 4) * (p.x < 0.0 ? 1 : 2)) == 0) {
+        round_ = 0.0;
+    }
+    float d = shape(p, half_, round_, n);
     n = normalize(n.x * normalize(gx) + n.y * normalize(gy));
     float cover = clamp(0.5 - d * zoom, 0.0, 1.0);
     float in_ = max(0.0, -d);

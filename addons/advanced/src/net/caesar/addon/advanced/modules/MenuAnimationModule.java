@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.Map;
 import net.anubis.client.module.ClientModule;
 import net.anubis.client.module.ModuleCategory;
+import net.anubis.client.module.setting.BooleanSetting;
 import net.anubis.client.module.setting.ModeSetting;
 import net.anubis.client.module.setting.NumberSetting;
 
@@ -24,6 +25,8 @@ public final class MenuAnimationModule extends ClientModule {
     private final NumberSetting duration = this.addSetting("duration", new NumberSetting("Duration (ms)", 380.0f, 120.0f, 1200.0f).step(10.0f));
     private final NumberSetting distance = this.addSetting("distance", new NumberSetting("Distance", 60.0f, 10.0f, 300.0f).step(5.0f));
     private final NumberSetting stagger = this.addSetting("stagger", new NumberSetting("Cascade Delay (ms)", 55.0f, 10.0f, 200.0f).step(5.0f));
+
+    private final BooleanSetting swing = this.addSetting("swing", new BooleanSetting("Swing When Dragged", true));
 
     /** The menu instance the animation belongs to; a new instance means the menu was opened again. */
     private Object menu;
@@ -177,6 +180,10 @@ public final class MenuAnimationModule extends ClientModule {
 
     /** Same for a given draw list (null = the current window's), e.g. the background list of the title screen. */
     public static void beginWindow(ImDrawList list, float[] offset, float x, float y, float w, float h, boolean whole) {
+        beginWindow(list, offset, x, y, w, h, whole, false);
+    }
+
+    private static void beginWindow(ImDrawList list, float[] offset, float x, float y, float w, float h, boolean whole, boolean child) {
         if (STACK.size() > 32) {
             STACK.clear(); // unbalanced begin/end somewhere: start over instead of growing
         }
@@ -188,7 +195,10 @@ public final class MenuAnimationModule extends ClientModule {
             ImDrawList dl = list != null ? list : ImGui.getWindowDrawList();
             // both the resting place and the moved one: ImGui drops letters outside the clip rectangle while they are
             // still at the resting place, before the vertices are moved
-            dl.pushClipRect(x + Math.min(0, offset[0]), y + Math.min(0, offset[1]), x + w + Math.max(0, offset[0]), y + h + Math.max(0, offset[1]), false);
+            float turn = offset.length > 2 ? Math.abs(offset[3]) * (w + h) + 2 : 0;
+            // a swinging list must not show the rows below its end, so its lower edge stays inside
+            dl.pushClipRect(x + Math.min(0, offset[0]) - turn, y + Math.min(0, offset[1]) - (child ? 0 : turn), x + w + Math.max(0, offset[0]) + turn,
+                child && turn > 0 ? y + h + Math.min(0, offset[1]) : y + h + Math.max(0, offset[1]) + turn, false);
             STACK.push(new Object[] {dl, whole ? 0 : dl.getVtxCurrentIdx(), offset});
         } catch (Throwable t) {
             noShift = true;
@@ -198,7 +208,7 @@ public final class MenuAnimationModule extends ClientModule {
 
     /** Right after ImGui.beginChild: the child window (it has its own draw list) moves with the window it is in. */
     public static void beginChildWindow() {
-        beginWindow(current(), ImGui.getWindowPosX(), ImGui.getWindowPosY(), ImGui.getWindowWidth(), ImGui.getWindowHeight(), true);
+        beginWindow(null, current(), ImGui.getWindowPosX(), ImGui.getWindowPosY(), ImGui.getWindowWidth(), ImGui.getWindowHeight(), true, true);
     }
 
     /** Call right before ImGui.end / endChild of a window started with {@link #beginWindow}. */
@@ -212,12 +222,67 @@ public final class MenuAnimationModule extends ClientModule {
         try {
             dl.popClipRect();
             int start = (Integer) e[1], end = dl.getVtxCurrentIdx();
-            if (end > start) {
+            if (end > start && o.length > 2) {
+                imgui.internal.ImGui.shadeVertsTransformPos(dl, start, end, o[4], o[5], o[2], o[3], o[4] + o[0], o[5] + o[1]);
+            } else if (end > start) {
                 imgui.internal.ImGui.shadeVertsTransformPos(dl, start, end, 0.0f, 0.0f, 1.0f, 0.0f, o[0], o[1]);
             }
         } catch (Throwable t) {
             noShift = true; // binding without ShadeVertsTransformPos: menus just appear
         }
+    }
+
+    // ---- dragged windows hang on a spring: they follow a little late, tilt with their speed and swing out when let go ----
+
+    private static final class Swing {
+        final Spring x = new Spring(0), y = new Spring(0), turn = new Spring(0);
+        float lastX, lastY, gripX, gripY;
+        boolean held;
+        int frame = -10;
+    }
+
+    private static final Map<String, Swing> SWINGS = new HashMap<>();
+
+    public static boolean swings() {
+        return instance != null && instance.isEnabled() && instance.swing.get();
+    }
+
+    /** Most a window of this height may lean over (radians): the far end moves about the same way for all. */
+    static float tilt(float speed, float height) {
+        float most = Math.min(0.07f, 46 * Glass.unit() / Math.max(1, height));
+        return most * (float) Math.tanh(speed / (1500 * Glass.unit()));
+    }
+
+    /** Right after a category panel began; {@link #endPanel()} has to follow. */
+    public static void beginPanel(String id) {
+        float x = ImGui.getWindowPosX(), y = ImGui.getWindowPosY(), w = ImGui.getWindowWidth(), h = ImGui.getWindowHeight();
+        Swing s = SWINGS.computeIfAbsent(id, k -> new Swing());
+        int frame = ImGui.getFrameCount();
+        boolean fresh = frame - s.frame > 2 || frame < s.frame, moved = !fresh && (x != s.lastX || y != s.lastY);
+        s.frame = frame;
+        s.lastX = x;
+        s.lastY = y;
+        s.held = swings() && ImGui.isMouseDown(0) && (s.held || moved && ImGui.isMouseDragging(0));
+        boolean still = Math.abs(s.x.at - x) < 0.3f && Math.abs(s.y.at - y) < 0.3f && Math.abs(s.turn.at) < 0.0006f && Math.abs(s.turn.speed) < 0.004f;
+        if (fresh || !swings() || !s.held && still || !s.held && moved) {
+            s.x.jump(x);
+            s.y.jump(y);
+            s.turn.jump(0);
+            beginWindow(null, x, y, w, h, true);
+            return;
+        }
+        if (s.held) {
+            s.gripX = ImGui.getMousePosX() - x;
+            s.gripY = ImGui.getMousePosY() - y;
+        }
+        s.x.once(x, s.held ? 0.13f : 0.3f, s.held ? 0.8f : 0.6f);
+        s.y.once(y, s.held ? 0.13f : 0.3f, s.held ? 0.8f : 0.6f);
+        float turn = s.turn.once(s.held ? tilt(s.x.speed, h) : 0, s.held ? 0.3f : 0.5f, s.held ? 0.7f : 0.34f);
+        beginWindow(new float[]{s.x.at - x, s.y.at - y, (float) Math.cos(turn), (float) Math.sin(turn), x + s.gripX, y + s.gripY}, x, y, w, h, true);
+    }
+
+    public static void endPanel() {
+        endWindow();
     }
 
     /** Start of a frame: forgets windows a failed frame left open. */
