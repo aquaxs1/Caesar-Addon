@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** AH Sniper "Auto Price": works out Buy Below and Sell Price from the AH before sniping. Optional (require = 0). */
 @Pseudo
-@Mixin(targets = {"net.caesar.client.module.impl.donutmacros.AhSniperModule", "net.anubis" + ".client.module.impl.donutmacros.AhSniperModule"}, remap = false)
+@Mixin(targets = "net.anubis.client.module.impl.donutmacros.AhSniperModule", remap = false)
 public abstract class AhSniperAutoPriceMixin {
     @Inject(method = "<init>", at = @At("TAIL"), require = 0, remap = false)
     private void caesar$autoPriceSettings(CallbackInfo ci) {

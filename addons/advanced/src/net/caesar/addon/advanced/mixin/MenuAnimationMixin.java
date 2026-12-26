@@ -73,7 +73,7 @@ public abstract class MenuAnimationMixin {
     }
 
     @org.spongepowered.asm.mixin.injection.Inject(method = "endPanel", at = @At("HEAD"), require = 0)
-    private void caesar$endPanel(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+    private static void caesar$endPanel(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
         MenuAnimationModule.endPanel();
     }
 

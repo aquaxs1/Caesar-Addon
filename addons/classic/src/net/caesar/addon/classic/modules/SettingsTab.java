@@ -276,6 +276,7 @@ public final class SettingsTab {
                 } else {
                     performance(g, x, w);
                     section(g, "Autosave Config", byId("autosave-config"), null, x, w);
+                    section(g, "Browser", null, BrowserModule.engine() ? byId("browser") : null, x, w);
                     discord(g, x, w, u);
                 }
             }

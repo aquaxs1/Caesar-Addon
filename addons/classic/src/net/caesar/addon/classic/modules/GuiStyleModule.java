@@ -17,9 +17,11 @@ public final class GuiStyleModule extends ClientModule {
     public static final String WINDOW = "Window", SIDEBAR = "Sidebar", COMPACT = "Compact", CLASSIC = "Classic Panels",
         FLOATING = "Floating Panels", RAIL = "Rail Groups", WORKSPACE = "Workspace",
         SOBER = "Smooth Sober", CLARITY = "Transparent Clarity", WHEEL = "Spin Wheel", LIQUID = "Liquid Glass";
+    /** The Classic addon looks like Anubis until the player picks a style. */
+    static final boolean PLAIN = GuiStyleModule.class.getName().contains(".classic.");
     private static GuiStyleModule instance;
 
-    private final ModeSetting style = this.addSetting("style", new ModeSetting("Style", LIQUID, LIQUID, WINDOW, SIDEBAR, COMPACT, FLOATING, RAIL, WORKSPACE, SOBER, CLARITY, WHEEL, CLASSIC));
+    private final ModeSetting style = this.addSetting("style", new ModeSetting("Style", PLAIN ? CLASSIC : LIQUID, LIQUID, WINDOW, SIDEBAR, COMPACT, FLOATING, RAIL, WORKSPACE, SOBER, CLARITY, WHEEL, CLASSIC));
     private final ModeSetting background = this.addSetting("background", new ModeSetting("Background", "Style Default", "Style Default", "Dots", "Gradient", "Plain", "None"));
     private final NumberSetting size = this.addSetting("size", new NumberSetting("Menu Size", 1.0f, 0.75f, 1.3f).step(0.05f));
     private final BooleanSetting clientTab = this.addSetting("client-tab", new BooleanSetting("Client Settings Tab", true));

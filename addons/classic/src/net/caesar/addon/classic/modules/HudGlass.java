@@ -94,6 +94,11 @@ public final class HudGlass {
 
     // ---- HUD tab: widgets on springs ----
 
+    /** The HUD tab is open, so widgets can be moved. */
+    public static boolean editing() {
+        return net.minecraft.class_310.method_1551().field_1755 instanceof net.anubis.client.gui.HudEditorScreen;
+    }
+
     /** How far a widget is drawn beside its place this frame, or null when it rests. moving = it can be dragged now. */
     public static float[] lag(String id, float x, float y, boolean moving) {
         Spring[] s = PLACES.get(id);

@@ -20,7 +20,7 @@ public final class TitleScreenModule extends ClientModule {
     public static final String SCENE_NEBULA = "Nebula", SCENE_AURORA = "Aurora", SCENE_GRADIENT = "Gradient", SCENE_WAVES = "Waves", SCENE_NONE = "None";
     private static TitleScreenModule instance;
 
-    final ModeSetting style = this.addSetting("style", new ModeSetting("Style", LIQUID, LIQUID, SATURNALIA, IMPERIUM, VILLA, MARE, CLASSIC,
+    final ModeSetting style = this.addSetting("style", new ModeSetting("Style", GuiStyleModule.PLAIN ? PICTURE : LIQUID, LIQUID, SATURNALIA, IMPERIUM, VILLA, MARE, CLASSIC,
         SNOWY, VANILLA_PLUS, SAKURA, ISLAND, ECLIPSE, VALLEY, LARP, PICTURE));
     final ModeSetting live = this.addSetting("live-background", new ModeSetting("Live Background", LiveScenes.OFF, LiveScenes.names()));
     final ModeSetting liveQuality = this.addSetting("live-quality", new ModeSetting("Live Quality", LiveScenes.AUTO, LiveScenes.AUTO, LiveScenes.HIGH, LiveScenes.MEDIUM, LiveScenes.LOW));

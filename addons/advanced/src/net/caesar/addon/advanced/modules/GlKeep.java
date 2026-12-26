@@ -22,6 +22,31 @@ final class GlKeep {
     private final ByteBuffer mask = MemoryUtil.memAlloc(4);
     private int draw, read, vao, program, unit, texture, sampler, unpack;
 
+    private static final int[] PACKING = {GL11.GL_UNPACK_ALIGNMENT, GL11.GL_UNPACK_ROW_LENGTH, GL11.GL_UNPACK_SKIP_ROWS, GL11.GL_UNPACK_SKIP_PIXELS};
+
+    /** Runs work that hands pixels to a texture in slot 0: plain packing, no unpack buffer; everything is put back afterwards. */
+    static void upload(Runnable work) {
+        int unit = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
+        GL13.glActiveTexture(GL13.GL_TEXTURE0);
+        int texture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D), buffer = GL11.glGetInteger(GL21.GL_PIXEL_UNPACK_BUFFER_BINDING);
+        int[] old = new int[PACKING.length];
+        for (int i = 0; i < old.length; i++) {
+            old[i] = GL11.glGetInteger(PACKING[i]);
+            GL11.glPixelStorei(PACKING[i], i == 0 ? 4 : 0);
+        }
+        GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
+        try {
+            work.run();
+        } finally {
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
+            GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, buffer);
+            for (int i = 0; i < old.length; i++) {
+                GL11.glPixelStorei(PACKING[i], old[i]);
+            }
+            GL13.glActiveTexture(unit);
+        }
+    }
+
     /** Leaves texture slot 0 active. */
     void save() {
         GL11.glGetIntegerv(GL11.GL_VIEWPORT, this.view);

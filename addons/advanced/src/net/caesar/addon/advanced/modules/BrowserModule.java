@@ -7,7 +7,9 @@ import java.util.List;
 import net.anubis.client.chat.ModuleChat;
 import net.anubis.client.module.ClientModule;
 import net.anubis.client.module.ModuleCategory;
+import net.anubis.client.module.setting.ActionSetting;
 import net.anubis.client.module.setting.BooleanSetting;
+import net.anubis.client.module.setting.ModeSetting;
 import net.anubis.client.module.setting.StringListSetting;
 import net.anubis.client.module.setting.StringSetting;
 import net.fabricmc.loader.api.FabricLoader;
@@ -15,7 +17,8 @@ import net.minecraft.class_310;
 
 /**
  * Browser: a web browser inside the game (PC only, needs the bundled MCEF Modern library, which downloads Chromium once,
- * about 150 MB). The chat stays on the right: read it and send messages or commands while you browse.
+ * about 150 MB). Tabs, bookmarks, history and a start page are drawn by us (BrowserScreen), the chat can stay beside the
+ * page: read it and send messages or commands while you browse.
  */
 public final class BrowserModule extends ClientModule {
     private static final int CHAT_LINES = 200;
@@ -24,14 +27,92 @@ public final class BrowserModule extends ClientModule {
     public static volatile boolean screenOpen;
     private static final Deque<List<ChatSeg>> CHAT = new ArrayDeque<>();
 
+    private static final String START_PAGE = "Start Page", HOME_PAGE = "Home Page";
+    /** Name and address of the search engines; the words go to the end. */
+    private static final String[][] ENGINES = {{"DuckDuckGo", "https://duckduckgo.com/?q="}, {"Google", "https://www.google.com/search?q="}, {"Bing", "https://www.bing.com/search?q="},
+        {"Brave", "https://search.brave.com/search?q="}, {"Startpage", "https://www.startpage.com/sp/search?query="}, {"Ecosia", "https://www.ecosia.org/search?q="}};
+
+    final ModeSetting search = this.addSetting("search-engine", new ModeSetting("Search Engine", ENGINES[0][0], names()));
+    final ModeSetting newTab = this.addSetting("new-tab", new ModeSetting("New Tab Shows", START_PAGE, START_PAGE, HOME_PAGE));
     final StringSetting home = this.addSetting("home", new StringSetting("Home Page", "https://duckduckgo.com"));
+    final BooleanSetting live = this.addSetting("start-scene", new BooleanSetting("Live Background On Start Page", true));
+    /** The old list of sites; it became bookmarks (BrowserStore.load). */
     final StringListSetting sites = this.addSetting("sites", new StringListSetting("Quick Sites"));
     final BooleanSetting showChat = this.addSetting("show-chat", new BooleanSetting("Show Chat", true));
     final BooleanSetting keepOpen = this.addSetting("keep-page", new BooleanSetting("Keep Page On Esc", true));
+    final BooleanSetting lastTabs = this.addSetting("last-tabs", new BooleanSetting("Open Last Tabs Again", true));
+    final BooleanSetting history = this.addSetting("history", new BooleanSetting("Save History", true));
 
     public BrowserModule() {
-        super("browser", "Browser", "A web browser inside the game, with the chat beside it so you can talk and run commands while you browse. PC only; downloads Chromium once (about 150 MB). Add your own sites under Quick Sites.", ModuleCategory.MISC);
+        super("browser", "Browser", "A web browser inside the game: tabs, bookmarks, history, a start page with clock and search, and the chat beside the page so you can talk and run commands while you browse. PC only; downloads Chromium once (about 150 MB). Videos on YouTube play, some other sites (Twitch, for example) need a video format the engine does not have.", ModuleCategory.MISC);
         instance = this;
+        this.home.visibleWhen(() -> this.newTab.is(HOME_PAGE));
+        this.live.visibleWhen(() -> this.newTab.is(START_PAGE));
+        this.sites.visibleWhen(() -> false);
+        this.addSetting("clear-history", new ActionSetting("Clear History", () -> {
+            BrowserStore.load(this.sites.get());
+            BrowserStore.clearHistory();
+            ModuleChat.send(this, ModuleChat.body().text("The browser's history is empty now."));
+        }));
+        this.addSetting("clear-cookies", new ActionSetting("Clear Cookies", () -> {
+            if (engine()) {
+                BrowserStore.load(this.sites.get());
+                BrowserHost.clearCookies();
+                BrowserStore.save(true);
+                ModuleChat.send(this, ModuleChat.body().text("You are signed out of all sites in the browser."));
+            }
+        }));
+    }
+
+    /** Where Chromium keeps its data; every further game that runs with this folder has a place of its own. */
+    public static String dataFolder(String path) {
+        int n = BrowserStore.seat();
+        return n == 1 ? path : path + "-" + n;
+    }
+
+    /** False in the Mobile build and in Anubis without MCEF Modern. */
+    static boolean engine() {
+        return FabricLoader.getInstance().isModLoaded("mcef-modern");
+    }
+
+    /** The menu saves the settings when it closes; the browser changes them too. */
+    static void save() {
+        try {
+            net.anubis.client.config.ModuleConfigStore.getInstance().saveIfChanged();
+        } catch (Throwable ignored) {
+            // saved when the game closes
+        }
+    }
+
+    private static String[] names() {
+        String[] out = new String[ENGINES.length];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = ENGINES[i][0];
+        }
+        return out;
+    }
+
+    static String searchName() {
+        return instance == null ? ENGINES[0][0] : instance.search.get();
+    }
+
+    static String searchUrl() {
+        for (String[] e : ENGINES) {
+            if (e[0].equals(searchName())) {
+                return e[1];
+            }
+        }
+        return ENGINES[0][1];
+    }
+
+    static boolean keepsHistory() {
+        return instance == null || instance.history.get();
+    }
+
+    /** Address a new tab opens with, "" for the start page. */
+    static String newTabUrl() {
+        String url = instance != null && instance.newTab.is(HOME_PAGE) ? BrowserStore.address(instance.home.get(), searchUrl()) : null;
+        return url == null ? "" : url;
     }
 
     public static BrowserModule instance() {
@@ -51,7 +132,7 @@ public final class BrowserModule extends ClientModule {
     @Override
     public void onClick() {
         class_310 mc = class_310.method_1551();
-        if (!FabricLoader.getInstance().isModLoaded("mcef-modern")) {
+        if (!engine()) {
             ModuleChat.send(this, ModuleChat.body().warn("The browser needs MCEF Modern, which is not in this build (the Mobile build has no browser)."));
             return;
         }

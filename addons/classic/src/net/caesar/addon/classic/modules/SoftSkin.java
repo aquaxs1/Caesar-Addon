@@ -116,7 +116,11 @@ public final class SoftSkin {
     }
 
     private static Class<?> widgets() throws ClassNotFoundException {
-        return Class.forName("net.anubis.client.gui.CaesarWidgets");
+        try {
+            return Class.forName("net.anubis.client.gui.CaesarWidgets");
+        } catch (ClassNotFoundException e) {
+            return Class.forName("net.anubis.client.gui.AnubisWidgets");
+        }
     }
 
     private static float pixels(float units) {

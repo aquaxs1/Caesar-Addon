@@ -25,10 +25,11 @@ import net.minecraft.class_3419;
  */
 final class SoftUi {
     static final float ASCENT = 0.96875f, LINE = 1.21f; // Inter: ascent and line height per em
-    private static final short[] RANGES = {0x20, 0xFF, 0x100, 0x17F, 0x2010, 0x2026, 0};
+    private static final short[] RANGES = {0x20, 0xFF, 0x100, 0x17F, 0x2010, 0x2026, 0x20AC, 0x20AC, 0x2122, 0x2122, 0};
     private static final float[] EMS = {5.6f, 6.9f, 9.0f, 12.5f}, GLASS_EMS = {12.2f, 15.3f, 28.0f}; // Liquid Glass has another scale
     private static final float[] TAB_PX = {13, 16}; // sizes of the client's small and normal font, for its tabs in Liquid Glass
     private static final ImFont[] REGULAR = new ImFont[EMS.length + GLASS_EMS.length + TAB_PX.length], BOLD = new ImFont[REGULAR.length];
+    private static ImFont clock;
     private static final Map<String, ThemeImages.Texture> IMAGES = new HashMap<>();
     private static final Map<String, Float> VALUES = new HashMap<>();
 
@@ -41,6 +42,7 @@ final class SoftUi {
     public static void loadFonts() {
         java.util.Arrays.fill(REGULAR, null);
         java.util.Arrays.fill(BOLD, null);
+        clock = null;
         try {
             byte[] regular = bytes("/assets/caesar/font/game/inter-regular.ttf"), bold = bytes("/assets/caesar/font/game/inter-bold.ttf");
             if (regular == null || bold == null) {
@@ -60,18 +62,24 @@ final class SoftUi {
                 REGULAR[i] = own || em < 20 ? add(regular, px) : null;
                 BOLD[i] = add(bold, px);
             }
+            clock = add(regular, Math.min(170, Math.round(112 * glass * LINE)), new short[]{'0', ':', 0});
         } catch (Throwable t) {
             java.util.Arrays.fill(REGULAR, null);
             java.util.Arrays.fill(BOLD, null);
+            clock = null;
         }
     }
 
     private static ImFont add(byte[] data, int px) {
+        return add(data, px, RANGES);
+    }
+
+    private static ImFont add(byte[] data, int px, short[] letters) {
         ImFontConfig c = new ImFontConfig();
         try {
             c.setOversampleH(2);
             c.setOversampleV(1);
-            return ImGui.getIO().getFonts().addFontFromMemoryTTF(data, px, c, RANGES);
+            return ImGui.getIO().getFonts().addFontFromMemoryTTF(data, px, c, letters);
         } finally {
             c.destroy();
         }
@@ -96,6 +104,33 @@ final class SoftUi {
         }
         ImFont own = bold ? ImGuiManager.getInstance().categoryFont() : ImGuiManager.getInstance().moduleFont();
         return own == null ? ImGui.getFont() : own;
+    }
+
+    /** Large thin digits for a clock (0 to 9 and the colon), or null where Inter is missing. */
+    static ImFont clock() {
+        return clock;
+    }
+
+    /** Leaves out what the font has no letter for (emoji, other scripts, server icons). */
+    static String clean(String s) {
+        if (s == null) {
+            return "";
+        }
+        StringBuilder b = null;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            boolean known = false;
+            for (int r = 0; r + 1 < RANGES.length && !known; r += 2) {
+                known = c >= RANGES[r] && c <= RANGES[r + 1];
+            }
+            if (!known && b == null) {
+                b = new StringBuilder(s.length()).append(s, 0, i);
+            }
+            if (b != null && (known || c == '\t' || c == '\n' || c == 0x3000)) {
+                b.append(known ? c : ' ');
+            }
+        }
+        return b == null ? s : b.toString();
     }
 
     /** Text with its baseline at y; em is the letter size in pixels. */

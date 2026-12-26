@@ -8,6 +8,7 @@ import java.util.List;
 import net.caesar.addon.advanced.modules.LiquidWidgets;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
@@ -16,8 +17,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Liquid Glass: the client's switches, sliders, buttons, tab bars and lists are drawn by LiquidWidgets. */
 @Pseudo
-@Mixin(targets = "net.anubis.client.gui.CaesarWidgets", remap = false)
+@Mixin(targets = {"net.anubis.client.gui.CaesarWidgets", "net.anubis.client.gui.AnubisWidgets"}, remap = false)
 public abstract class LiquidWidgetsMixin {
+    @Unique
+    private static final String SLIDER = "sliderFloat(Ljava/lang/String;[FFFFLnet/anubis/client/gui/CaesarWidgets$Snap;)Z";
+    @Unique
+    private static final String SLIDER_ANUBIS = "sliderFloat(Ljava/lang/String;[FFFFLnet/anubis/client/gui/AnubisWidgets$Snap;)Z";
+
     /** The client's grey boxes (values, keys, fields) become clear. */
     @ModifyVariable(method = "c", at = @At("HEAD"), argsOnly = true, require = 0, remap = false)
     private static int caesar$box(int color) {
@@ -61,7 +67,7 @@ public abstract class LiquidWidgetsMixin {
     }
 
     // the slider keeps its own mouse handling; its first box is the track, all circles share the place of the knob
-    @WrapOperation(method = "sliderFloat(Ljava/lang/String;[FFFFLnet/anubis/client/gui/CaesarWidgets$Snap;)Z", at = @At(value = "INVOKE", target = "Limgui/ImDrawList;addRectFilled(FFFFIF)V", ordinal = 0), require = 0, remap = false)
+    @WrapOperation(method = {SLIDER, SLIDER_ANUBIS}, at = @At(value = "INVOKE", target = "Limgui/ImDrawList;addRectFilled(FFFFIF)V", ordinal = 0), require = 0, remap = false)
     private static void caesar$track(ImDrawList dl, float x1, float y1, float x2, float y2, int color, float rounding, Operation<Void> original) {
         if (LiquidWidgets.on()) {
             LiquidWidgets.track(x1, y1, x2, y2);
@@ -70,14 +76,14 @@ public abstract class LiquidWidgetsMixin {
         }
     }
 
-    @WrapOperation(method = "sliderFloat(Ljava/lang/String;[FFFFLnet/anubis/client/gui/CaesarWidgets$Snap;)Z", at = @At(value = "INVOKE", target = "Limgui/ImDrawList;addRectFilled(FFFFIF)V", ordinal = 1), require = 0, remap = false)
+    @WrapOperation(method = {SLIDER, SLIDER_ANUBIS}, at = @At(value = "INVOKE", target = "Limgui/ImDrawList;addRectFilled(FFFFIF)V", ordinal = 1), require = 0, remap = false)
     private static void caesar$filled(ImDrawList dl, float x1, float y1, float x2, float y2, int color, float rounding, Operation<Void> original) {
         if (!LiquidWidgets.on()) {
             original.call(dl, x1, y1, x2, y2, color, rounding);
         }
     }
 
-    @WrapOperation(method = "sliderFloat(Ljava/lang/String;[FFFFLnet/anubis/client/gui/CaesarWidgets$Snap;)Z", at = @At(value = "INVOKE", target = "Limgui/ImDrawList;addCircleFilled(FFFII)V"), require = 0, remap = false)
+    @WrapOperation(method = {SLIDER, SLIDER_ANUBIS}, at = @At(value = "INVOKE", target = "Limgui/ImDrawList;addCircleFilled(FFFII)V"), require = 0, remap = false)
     private static void caesar$knob(ImDrawList dl, float x, float y, float r, int color, int segments, Operation<Void> original) {
         if (LiquidWidgets.on()) {
             LiquidWidgets.knob(x);
@@ -86,7 +92,7 @@ public abstract class LiquidWidgetsMixin {
         }
     }
 
-    @Inject(method = "sliderFloat(Ljava/lang/String;[FFFFLnet/anubis/client/gui/CaesarWidgets$Snap;)Z", at = @At("RETURN"), require = 0, remap = false)
+    @Inject(method = {SLIDER, SLIDER_ANUBIS}, at = @At("RETURN"), require = 0, remap = false)
     private static void caesar$slider(CallbackInfoReturnable<Boolean> cir) {
         if (LiquidWidgets.on()) {
             LiquidWidgets.slider();

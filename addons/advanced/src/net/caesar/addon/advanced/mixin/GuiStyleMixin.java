@@ -96,7 +96,7 @@ public abstract class GuiStyleMixin {
         return LiquidWidgets.font(original.call(manager));
     }
 
-    @Inject(method = {"drawCaesarTitle", "drawPlainCardTitle"}, at = @At("HEAD"), cancellable = true, require = 0)
+    @Inject(method = {"drawCaesarTitle", "drawAnubisTitle", "drawPlainCardTitle"}, at = @At("HEAD"), cancellable = true, require = 0)
     private static void caesar$glassTitle(String text, float x, float cy, boolean guard, CallbackInfo ci) {
         if (LiquidWidgets.on()) {
             LiquidWidgets.title(text, x, cy);
@@ -104,7 +104,7 @@ public abstract class GuiStyleMixin {
         }
     }
 
-    @Inject(method = "drawCaesarFrame", at = @At("HEAD"), cancellable = true, require = 0)
+    @Inject(method = {"drawCaesarFrame", "drawAnubisFrame"}, at = @At("HEAD"), cancellable = true, require = 0)
     private static void caesar$glassFrame(ImDrawList dl, float x, float y, float w, float h, float rounding, float rule, boolean band, CallbackInfo ci) {
         if (LiquidWidgets.on()) {
             LiquidWidgets.rule(dl, x, rule, w);

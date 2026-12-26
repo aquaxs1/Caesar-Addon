@@ -113,7 +113,7 @@ final class LiquidPanel {
         }
         float ww = W * z, wh = H * z, free = sh - LiquidDock.ROOM * z;
         // may leave the screen a little; past that it is held back like on a rubber band and returns when it is let go
-        float maxX = Math.max(0, (sw - ww) / 2 / z) + W * 0.16f, maxY = Math.max(0, (free - wh) / 2 / z) + H * 0.03f;
+        float maxX = Math.max(0, (sw - ww) / 2 / z) + W * 0.05f, maxY = Math.max(0, (free - wh) / 2 / z) + H * 0.03f;
         if (!dragging) {
             offX = band(offX, maxX, 0);
             offY = band(offY, maxY, 0);

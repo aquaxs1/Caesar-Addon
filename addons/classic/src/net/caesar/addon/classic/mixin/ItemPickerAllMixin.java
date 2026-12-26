@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 
 /** "All" chip next to "Clear" in the Select Items window: adds every item shown on the left. Optional (require = 0). */
 @Pseudo
-@Mixin(targets = {"net.caesar.client.gui.ItemPickerEditor", "net.anubis" + ".client.gui.ItemPickerEditor"}, remap = false)
+@Mixin(targets = "net.anubis.client.gui.ItemPickerEditor", remap = false)
 public abstract class ItemPickerAllMixin {
     @WrapOperation(method = "renderPicker", at = @At(value = "INVOKE",
         target = "Lnet/caesar/client/gui/ItemPickerEditor;chip(Ljava/lang/String;Ljava/lang/String;ZFFLimgui/ImFont;Ljava/lang/String;)Z"), require = 0, remap = false)

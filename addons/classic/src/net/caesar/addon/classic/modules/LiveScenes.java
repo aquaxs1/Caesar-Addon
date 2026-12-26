@@ -99,6 +99,18 @@ final class LiveScenes {
         return true;
     }
 
+    /** Paints the scene for a whole window and returns {texture, width, height}, or null when this computer cannot. */
+    static int[] picture(String name, float w, float h, float lookX, float lookY, int[] palette) {
+        if (!works(name) || w < 2 || h < 2) {
+            return null;
+        }
+        float size = size(w, h);
+        shown = name;
+        fade = 1;
+        Picture p = SCREEN[0];
+        return paint(p, name, Math.round(w * size), Math.round(h * size), lookX, lookY, null, palette, true) ? new int[]{p.texture, p.w, p.h} : null;
+    }
+
     /** Small moving picture of a scene for the settings; its texture number or 0. */
     static int preview(String name, int w, int h, int[] palette) {
         if (!works(name)) {

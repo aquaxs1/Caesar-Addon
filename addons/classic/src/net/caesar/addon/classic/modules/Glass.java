@@ -10,9 +10,7 @@ import net.minecraft.class_10868;
 import net.minecraft.class_310;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
-import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL20;
-import org.lwjgl.opengl.GL21;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL33;
 import org.lwjgl.system.MemoryUtil;
@@ -469,7 +467,7 @@ public final class Glass {
         return clear;
     }
 
-    private static void filter(int f) {
+    static void filter(int f) {
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, f);
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, f);
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, 0x812F);
@@ -479,15 +477,7 @@ public final class Glass {
     /** One row of texels holds 32 shapes with 8 texels each. */
     private static void upload(int n) {
         int rows = (n + PER_ROW - 1) / PER_ROW;
-        GL13.glActiveTexture(GL13.GL_TEXTURE0);
-        int texture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D), buffer = GL11.glGetInteger(GL21.GL_PIXEL_UNPACK_BUFFER_BINDING);
-        int[] names = {GL11.GL_UNPACK_ALIGNMENT, GL11.GL_UNPACK_ROW_LENGTH, GL11.GL_UNPACK_SKIP_ROWS, GL11.GL_UNPACK_SKIP_PIXELS}, old = new int[4];
-        for (int i = 0; i < 4; i++) {
-            old[i] = GL11.glGetInteger(names[i]);
-            GL11.glPixelStorei(names[i], i == 0 ? 4 : 0);
-        }
-        GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
-        try {
+        GlKeep.upload(() -> {
             if (params == 0) {
                 params = GL11.glGenTextures();
             }
@@ -508,12 +498,45 @@ public final class Glass {
             }
             upload.flip();
             GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, PER_ROW * TEXELS, rows, GL11.GL_RGBA, GL11.GL_FLOAT, upload);
-        } finally {
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
-            GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, buffer);
-            for (int i = 0; i < 4; i++) {
-                GL11.glPixelStorei(names[i], old[i]);
+        });
+    }
+
+    // ---- pictures under the glass ----
+
+    private static int stage, stageTexture = -1, sheet;
+
+    /**
+     * Copies a picture into Minecraft's finished frame, so that glass lying on it blurs and bends it (a web page, an
+     * animated background). Pixels of the window; topDown = the picture's first row is its upper edge.
+     */
+    static void lay(int texture, int tw, int th, boolean topDown, float x, float y, float w, float h) {
+        Object target = class_310.method_1551().method_1522().method_30277();
+        if (texture == 0 || tw < 1 || th < 1 || !(target instanceof class_10868 gl)) {
+            return;
+        }
+        int sw = class_310.method_1551().method_1522().field_1482, sh = class_310.method_1551().method_1522().field_1481;
+        float kx = sw / Math.max(1, ImGui.getIO().getDisplaySizeX()), ky = sh / Math.max(1, ImGui.getIO().getDisplaySizeY());
+        KEEP.save();
+        try {
+            if (stage == 0) {
+                stage = GL30.glGenFramebuffers();
+                sheet = GL30.glGenFramebuffers();
             }
+            if (stageTexture != gl.method_68427()) {
+                stageTexture = gl.method_68427();
+                GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, stage);
+                GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, stageTexture, 0);
+            }
+            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, sheet);
+            GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, texture, 0);
+            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, stage);
+            if (GL30.glCheckFramebufferStatus(GL30.GL_READ_FRAMEBUFFER) == GL30.GL_FRAMEBUFFER_COMPLETE
+                && GL30.glCheckFramebufferStatus(GL30.GL_DRAW_FRAMEBUFFER) == GL30.GL_FRAMEBUFFER_COMPLETE) {
+                int x1 = Math.round(x * kx), x2 = Math.round((x + w) * kx), top = Math.round(sh - y * ky), bottom = Math.round(sh - (y + h) * ky);
+                GL30.glBlitFramebuffer(0, 0, tw, th, x1, topDown ? top : bottom, x2, topDown ? bottom : top, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_LINEAR);
+            }
+        } finally {
+            KEEP.restore();
         }
     }
 
@@ -593,7 +616,7 @@ public final class Glass {
                 complete();
             }
             // the picture behind the glass is a new texture after a resize, even if it got the old number
-            sourceTexture = -1;
+            sourceTexture = stageTexture = -1;
         }
     }
 

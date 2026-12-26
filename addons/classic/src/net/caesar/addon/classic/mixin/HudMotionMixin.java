@@ -27,11 +27,6 @@ public abstract class HudMotionMixin {
     @Shadow
     private String draggingId;
 
-    @Shadow
-    static boolean editing(net.minecraft.class_310 client) {
-        throw new AssertionError();
-    }
-
     @Inject(method = "transform", at = @At("RETURN"), cancellable = true, require = 0)
     private void caesar$swing(HudLayoutStore.HudElementState state, boolean editing, boolean shown, CallbackInfoReturnable<Object> cir) {
         float[] lag = HudGlass.lag(state.id, state.x, state.y, editing || state.id.equals(this.draggingId));
@@ -44,7 +39,7 @@ public abstract class HudMotionMixin {
     @WrapOperation(method = "render", at = @At(value = "INVOKE",
         target = "Lnet/anubis/client/gui/RegionMapRenderer;render(Limgui/ImDrawList;Lnet/anubis/client/module/impl/client/RegionMapModule;Lnet/anubis/client/gui/HudLayoutStore$HudElementState;F)V"), require = 0)
     private void caesar$swingMap(ImDrawList dl, RegionMapModule module, HudLayoutStore.HudElementState state, float alpha, Operation<Void> original) {
-        float[] lag = HudGlass.lag(state.id, state.x, state.y, editing(net.minecraft.class_310.method_1551()) || state.id.equals(this.draggingId));
+        float[] lag = HudGlass.lag(state.id, state.x, state.y, HudGlass.editing() || state.id.equals(this.draggingId));
         if (lag == null) {
             original.call(dl, module, state, alpha);
             return;
