@@ -18,7 +18,7 @@ import net.minecraft.class_642;
 /** Glass widgets and the extra effects of the title screens (see {@link TitleScreens}). */
 final class TitleKit {
     static final String DISCORD = "https://discord.gg/Yn2jKvVUc8";
-    private static final String[] NEWS = {"3 new menu styles", "17 animated skies", "New emotes, wings, capes, swords"};
+    private static final String[] NEWS = {"Menu and HUD made of liquid glass", "8 live backgrounds", "New browser with tabs"};
     /** Minecraft's 16 chat colours (RGB) for the section-sign codes 0-9 and a-f. */
     private static final int[] MC_COLORS = {0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xFFAA00, 0xAAAAAA,
         0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF};
@@ -172,7 +172,7 @@ final class TitleKit {
         float u = ctx.scale(), w = 520 * u, h = 44 * u, x = (ctx.width() - w) / 2, y = 14 * u;
         dl.addRectFilled(x, y, x + w, y + h, c(0xE0141012), h / 2);
         dl.addRect(x, y, x + w, y + h, c(TitleScreenModule.widgetAccent(), 0.8f), h / 2, 0, Math.max(1, 1.2f * u));
-        ctx.text(dl, ctx.bodyFont(), x + 22 * u, y + (h - ctx.textHeight(ctx.bodyFont())) / 2, 0xFFFFFFFF, 0.9f, "Drag the widgets to move them");
+        ctx.text(dl, body(ctx), x + 22 * u, y + (h - ctx.textHeight(body(ctx))) / 2, 0xFFFFFFFF, 0.9f, "Drag the widgets to move them");
         float bw = 84 * u, bh = 30 * u, by = y + (h - bh) / 2;
         float doneX = x + w - bw - 8 * u, resetX = doneX - bw - 8 * u;
         if (barButton(ctx, dl, resetX, by, bw, bh, "Reset", 0x33FFFFFF)) {
@@ -188,7 +188,7 @@ final class TitleKit {
         boolean over = ctx.inside(x, y, w, h);
         dl.addRectFilled(x, y, x + w, y + h, c(fill, over ? 1.0f : 0.8f), h / 2);
         boolean dark = ((fill >>> 16 & 0xFF) + (fill >>> 8 & 0xFF) + (fill & 0xFF)) > 520 && (fill >>> 24) > 0xC0;
-        ImFont f = ctx.bodyFont();
+        ImFont f = body(ctx);
         ctx.text(dl, f, x + (w - ctx.textWidth(f, label)) / 2, y + (h - ctx.textHeight(f)) / 2, dark ? 0xFF1A1420 : 0xFFFFFFFF, 1.0f, label);
         return over && ctx.clicked() && dragKind == null;
     }
@@ -235,6 +235,19 @@ final class TitleKit {
         };
     }
 
+    /** Small letters of the widgets: Inter in the Liquid Glass style, the menu's Roman letters in all others. */
+    static ImFont tag(MenuContext ctx) {
+        return TitleScreenModule.LIQUID.equals(TitleScreenModule.style()) ? SoftUi.font(false, Math.round(ctx.textHeight(ctx.tagFont()) * 1.02f)) : ctx.tagFont();
+    }
+
+    static ImFont name(MenuContext ctx) {
+        return TitleScreenModule.LIQUID.equals(TitleScreenModule.style()) ? SoftUi.font(true, Math.round(ctx.textHeight(ctx.nameFont()) * 0.94f)) : ctx.nameFont();
+    }
+
+    static ImFont body(MenuContext ctx) {
+        return TitleScreenModule.LIQUID.equals(TitleScreenModule.style()) ? SoftUi.font(true, Math.round(ctx.textHeight(ctx.bodyFont()) * 0.96f)) : ctx.bodyFont();
+    }
+
     static float clock(MenuContext ctx, float x, float y, float w, float a) {
         ImDrawList dl = ctx.bg();
         float u = ctx.scale(), h = 92 * u;
@@ -247,7 +260,7 @@ final class TitleKit {
         float tw = ctx.textWidth(big, time);
         float blink = (now.getSecond() % 2 == 0) ? 1.0f : 0.35f;
         dl.addCircleFilled(x + 26 * u + tw, y + 16 * u + ctx.textHeight(big) * 0.55f, 3 * u, c(0xFFFFD27A, a * blink), 10);
-        ctx.text(dl, ctx.tagFont(), x + 18 * u, y + h - 18 * u - ctx.textHeight(ctx.tagFont()), 0xFFFFFFFF, 0.65f * a, date);
+        ctx.text(dl, tag(ctx), x + 18 * u, y + h - 18 * u - ctx.textHeight(tag(ctx)), 0xFFFFFFFF, 0.65f * a, date);
         return h;
     }
 
@@ -257,7 +270,7 @@ final class TitleKit {
         List<String[]> list = serverList();
         float h = head + list.size() * row + 8 * u;
         TitleScreens.glass(dl, x, y, w, h, 16 * u, a);
-        ctx.text(dl, ctx.tagFont(), x + 16 * u, y + 11 * u, 0xFFFFFFFF, 0.6f * a, "QUICK JOIN");
+        ctx.text(dl, tag(ctx), x + 16 * u, y + 11 * u, 0xFFFFFFFF, 0.6f * a, "QUICK JOIN");
         float ry = y + head;
         for (String[] s : list) {
             boolean over = a > 0.5f && ctx.inside(x + 6 * u, ry, w - 12 * u, row - 4 * u);
@@ -265,10 +278,10 @@ final class TitleKit {
                 dl.addRectFilled(x + 6 * u, ry, x + w - 6 * u, ry + row - 4 * u, c(0x26FFFFFF, a), 10 * u);
             }
             dl.addCircleFilled(x + 20 * u, ry + (row - 4 * u) / 2, 4 * u, c(0xFF55E07A, a), 10);
-            formatted(ctx, dl, ctx.bodyFont(), x + 32 * u, ry + 3 * u, 0xFFFFFFFF, a, s[0], w - 90 * u);
-            ctx.text(dl, ctx.tagFont(), x + 32 * u, ry + row - 8 * u - ctx.textHeight(ctx.tagFont()), 0xFFFFFFFF, 0.55f * a, fit(ctx, ctx.tagFont(), s[1], w - 90 * u));
+            formatted(ctx, dl, body(ctx), x + 32 * u, ry + 3 * u, 0xFFFFFFFF, a, s[0], w - 90 * u);
+            ctx.text(dl, tag(ctx), x + 32 * u, ry + row - 8 * u - ctx.textHeight(tag(ctx)), 0xFFFFFFFF, 0.55f * a, fit(ctx, tag(ctx), s[1], w - 90 * u));
             String go = "JOIN";
-            ctx.text(dl, ctx.tagFont(), x + w - 18 * u - ctx.textWidth(ctx.tagFont(), go), ry + (row - 4 * u - ctx.textHeight(ctx.tagFont())) / 2, 0xFFFFD27A, (over ? 1.0f : 0.5f) * a, go);
+            ctx.text(dl, tag(ctx), x + w - 18 * u - ctx.textWidth(tag(ctx), go), ry + (row - 4 * u - ctx.textHeight(tag(ctx))) / 2, 0xFFFFD27A, (over ? 1.0f : 0.5f) * a, go);
             if (over && ctx.clicked() && !TitleScreens.wasClicked && ctx.enabled(net.anubis.client.gui.mainmenu.MenuAction.MULTIPLAYER)) {
                 TitleScreens.join(s[0], s[1]);
             }
@@ -281,11 +294,11 @@ final class TitleKit {
         ImDrawList dl = ctx.bg();
         float u = ctx.scale(), line = 24 * u, h = 40 * u + NEWS.length * line;
         TitleScreens.glass(dl, x, y, w, h, 16 * u, a);
-        ctx.text(dl, ctx.tagFont(), x + 16 * u, y + 11 * u, 0xFFFFFFFF, 0.6f * a, "WHAT'S NEW  ·  2.2.4");
+        ctx.text(dl, tag(ctx), x + 16 * u, y + 11 * u, 0xFFFFFFFF, 0.6f * a, "WHAT'S NEW  ·  2.2.7");
         float ly = y + 34 * u;
         for (String n : NEWS) {
-            dl.addCircleFilled(x + 20 * u, ly + ctx.textHeight(ctx.bodyFont()) / 2, 2.5f * u, c(0xFFFFD27A, a), 8);
-            ctx.text(dl, ctx.bodyFont(), x + 30 * u, ly, 0xFFFFFFFF, 0.9f * a, fit(ctx, ctx.bodyFont(), n, w - 44 * u));
+            dl.addCircleFilled(x + 20 * u, ly + ctx.textHeight(body(ctx)) / 2, 2.5f * u, c(0xFFFFD27A, a), 8);
+            ctx.text(dl, body(ctx), x + 30 * u, ly, 0xFFFFFFFF, 0.9f * a, fit(ctx, body(ctx), n, w - 44 * u));
             ly += line;
         }
         return h;
@@ -304,8 +317,8 @@ final class TitleKit {
         } else {
             dl.addCircleFilled(cx, cy, r, c(0xFF5865F2, a), 32);
         }
-        ctx.text(dl, ctx.bodyFont(), cx + r + 12 * u, y + 11 * u, 0xFFFFFFFF, a, "Caesar Discord");
-        ctx.text(dl, ctx.tagFont(), cx + r + 12 * u, y + h - 12 * u - ctx.textHeight(ctx.tagFont()), 0xFFFFFFFF, 0.6f * a, "discord.gg/Yn2jKvVUc8");
+        ctx.text(dl, body(ctx), cx + r + 12 * u, y + 11 * u, 0xFFFFFFFF, a, "Caesar Discord");
+        ctx.text(dl, tag(ctx), cx + r + 12 * u, y + h - 12 * u - ctx.textHeight(tag(ctx)), 0xFFFFFFFF, 0.6f * a, "discord.gg/Yn2jKvVUc8");
         if (over && ctx.clicked() && !TitleScreens.wasClicked) {
             class_156.method_668().method_670(DISCORD);
         }

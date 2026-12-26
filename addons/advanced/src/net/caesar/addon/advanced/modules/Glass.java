@@ -39,7 +39,7 @@ public final class Glass {
     private static int count;
     private static boolean needsScene;
 
-    private static boolean hooked, broken, compiled, armed, active;
+    private static boolean hooked, broken, compiled, armed, active, aside;
     private static int program, down, up, vertexShader, fragmentShader, emptyVao, sampler, clear;
     private static int uiProgram, atPosition = -1, atUv = -1, atColor = -1;
     private static int uScreen, uMouse, uTime, uDownStep, uUpStep;
@@ -50,6 +50,7 @@ public final class Glass {
     private static final int[] KEEP_TEX = new int[3], KEEP_SAMPLER = new int[3];
     private static float light;
     private static final long START = System.nanoTime();
+    private static final GlKeep KEEP = new GlKeep();
 
     private Glass() {
     }
@@ -353,6 +354,9 @@ public final class Glass {
     /** Before the backend draws a frame: blurs the scene and hands the shapes to the graphics card. */
     public static void before(float screenW, float screenH) {
         hooked = true;
+        if (aside) {
+            return;
+        }
         active = armed = false;
         uiProgram = 0;
         int n = count;
@@ -431,8 +435,16 @@ public final class Glass {
         return true;
     }
 
+    /** True while the backend draws something else in the middle of a frame (TitleBackdrop); the glass waits. */
+    static void aside(boolean on) {
+        aside = on;
+    }
+
     /** After the backend's last draw call: the texture slots get back what Minecraft had there. */
     public static void after() {
+        if (aside) {
+            return;
+        }
         active = false;
         if (!armed) {
             return;
@@ -514,21 +526,8 @@ public final class Glass {
             throw new IllegalStateException("Minecraft does not draw with OpenGL");
         }
         int sw = class_310.method_1551().method_1522().field_1482, sh = class_310.method_1551().method_1522().field_1481;
-        int[] view = new int[4];
-        boolean[] on = new boolean[SWITCHES.length];
-        ByteBuffer mask = MemoryUtil.memAlloc(4);
-        GL11.glGetIntegerv(GL11.GL_VIEWPORT, view);
-        GL11.glGetBooleanv(GL11.GL_COLOR_WRITEMASK, mask);
-        for (int i = 0; i < on.length; i++) {
-            on[i] = GL11.glIsEnabled(SWITCHES[i]);
-            GL11.glDisable(SWITCHES[i]);
-        }
-        int draw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING), read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-        int vao = GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING);
-        GL13.glActiveTexture(GL13.GL_TEXTURE0);
-        int texture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D), old = GL11.glGetInteger(GL33.GL_SAMPLER_BINDING);
+        KEEP.save();
         try {
-            GL11.glColorMask(true, true, true, true);
             GL33.glBindSampler(0, sampler);
             resize(w, h);
             attach(gl.method_68427());
@@ -548,23 +547,9 @@ public final class Glass {
             }
             frost = from;
         } finally {
-            GL30.glBindVertexArray(vao);
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, draw);
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read);
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
-            GL33.glBindSampler(0, old);
-            GL11.glViewport(view[0], view[1], view[2], view[3]);
-            GL11.glColorMask(mask.get(0) != 0, mask.get(1) != 0, mask.get(2) != 0, mask.get(3) != 0);
-            MemoryUtil.memFree(mask);
-            for (int i = 0; i < on.length; i++) {
-                if (on[i]) {
-                    GL11.glEnable(SWITCHES[i]);
-                }
-            }
+            KEEP.restore();
         }
     }
-
-    private static final int[] SWITCHES = {GL11.GL_SCISSOR_TEST, GL11.GL_BLEND, GL11.GL_DEPTH_TEST, GL11.GL_CULL_FACE, GL11.GL_STENCIL_TEST};
 
     private static void pass(int step, int from, int fw, int fh, int to, int tw, int th) {
         GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, to);

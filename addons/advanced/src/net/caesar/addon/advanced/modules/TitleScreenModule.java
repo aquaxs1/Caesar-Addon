@@ -16,12 +16,15 @@ import net.anubis.client.module.setting.StringSetting;
 public final class TitleScreenModule extends ClientModule {
     public static final String SATURNALIA = "Saturnalia", IMPERIUM = "Imperium", VILLA = "Villa", MARE = "Mare Nostrum",
         CLASSIC = "Classic", PICTURE = "Forum (Picture)", SNOWY = "Snowy Forest", VANILLA_PLUS = "Vanilla Plus", SAKURA = "Sakura Home",
-        ISLAND = "Island", LARP = "Larp Nebula", ECLIPSE = "Eclipse", VALLEY = "Silver Valley";
+        ISLAND = "Island", LARP = "Larp Nebula", ECLIPSE = "Eclipse", VALLEY = "Silver Valley", LIQUID = "Liquid Glass";
     public static final String SCENE_NEBULA = "Nebula", SCENE_AURORA = "Aurora", SCENE_GRADIENT = "Gradient", SCENE_WAVES = "Waves", SCENE_NONE = "None";
     private static TitleScreenModule instance;
 
-    final ModeSetting style = this.addSetting("style", new ModeSetting("Style", SATURNALIA, SATURNALIA, IMPERIUM, VILLA, MARE, CLASSIC,
+    final ModeSetting style = this.addSetting("style", new ModeSetting("Style", LIQUID, LIQUID, SATURNALIA, IMPERIUM, VILLA, MARE, CLASSIC,
         SNOWY, VANILLA_PLUS, SAKURA, ISLAND, ECLIPSE, VALLEY, LARP, PICTURE));
+    final ModeSetting live = this.addSetting("live-background", new ModeSetting("Live Background", LiveScenes.OFF, LiveScenes.names()));
+    final ModeSetting liveQuality = this.addSetting("live-quality", new ModeSetting("Live Quality", LiveScenes.AUTO, LiveScenes.AUTO, LiveScenes.HIGH, LiveScenes.MEDIUM, LiveScenes.LOW));
+    final BooleanSetting glide = this.addSetting("camera-glide", new BooleanSetting("Camera Glide", true));
     final BooleanSetting larpGate = this.addSetting("larp-gate", new BooleanSetting("Press To Enter", true));
     final ModeSetting larpScene = this.addSetting("larp-scene", new ModeSetting("Larp Atmosphere", SCENE_NEBULA, SCENE_NEBULA, SCENE_AURORA, SCENE_GRADIENT, SCENE_WAVES, SCENE_NONE));
     final BooleanSetting widgets = this.addSetting("widgets", new BooleanSetting("Glass Widgets", true));
@@ -67,7 +70,10 @@ public final class TitleScreenModule extends ClientModule {
     public TitleScreenModule() {
         super("title-screen", "Title Screen", "How the title screen looks. Saturnalia, Imperium, Villa, Mare Nostrum and Classic are drawn by the client itself, Snowy Forest, Vanilla Plus, Sakura Home and Island come from SoberClient by Violet; Forum (Picture) is the old picture background. Palette recolours the backgrounds (Classic = Caesar red and orange), and the same background is shown behind the Caesar menu, Singleplayer and Multiplayer. Glass Widgets add a smooth clock, music player with visualizer, weather, system monitor and a rotating block.", ModuleCategory.CLIENT);
         this.weather.visibleWhen(() -> !this.style.is(PICTURE));
-        this.quickJoin.visibleWhen(() -> this.style.is(VILLA) || this.style.is(SAKURA));
+        this.quickJoin.visibleWhen(() -> this.style.is(VILLA) || this.style.is(SAKURA) || this.style.is(LIQUID));
+        this.live.visibleWhen(() -> !this.style.is(PICTURE));
+        this.liveQuality.visibleWhen(() -> !this.style.is(PICTURE) && !LiveScenes.OFF.equals(live()));
+        this.glide.visibleWhen(() -> !this.style.is(PICTURE) && this.menuBackdrop.get());
         this.widgets.visibleWhen(() -> !this.style.is(PICTURE) && !this.style.is(LARP));
         this.larpGate.visibleWhen(() -> this.style.is(LARP));
         this.larpScene.visibleWhen(() -> this.style.is(LARP));
@@ -88,6 +94,25 @@ public final class TitleScreenModule extends ClientModule {
             b.visibleWhen(() -> this.customButtons.get());
         }
         instance = this;
+    }
+
+    /** The animated background to show, "Off" for the style's own scene. Liquid Glass has none of its own and shows silk. */
+    static String live() {
+        TitleScreenModule m = instance;
+        if (m == null) {
+            return LiveScenes.OFF;
+        }
+        return m.live.is(LiveScenes.OFF) && m.style.is(LIQUID) ? LiveScenes.SILK : m.live.get();
+    }
+
+    static String liveQuality() {
+        TitleScreenModule m = instance;
+        return m == null ? LiveScenes.AUTO : m.liveQuality.get();
+    }
+
+    static boolean glide() {
+        TitleScreenModule m = instance;
+        return m == null || m.glide.get();
     }
 
     static boolean larpGate() {

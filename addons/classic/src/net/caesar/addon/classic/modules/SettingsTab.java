@@ -189,6 +189,7 @@ public final class SettingsTab {
                     float x = 6 * u, cw = colW;
                     column(g, page, col, x, cw, u);
                     ImGui.dummy(1, 18 * u);
+                    g.scroll("settings" + page + "_" + col);
                     MenuAnimationModule.endWindow();
                 }
                 ImGui.endChild();
@@ -245,7 +246,12 @@ public final class SettingsTab {
                     return;
                 }
                 if (col == 0) {
-                    group(g, "Title Screen", x, w, t.style, t.larpGate, t.larpScene, t.weather, t.palette, t.menuBackdrop, t.quickJoin);
+                    group(g, "Title Screen", x, w, t.style, t.larpGate, t.larpScene, t.weather, t.palette, t.menuBackdrop, t.glide, t.quickJoin);
+                    if (!t.style.is(TitleScreenModule.PICTURE)) {
+                        g.sectionLabel("Live Background", x);
+                        ScenePicker.draw(x, w, u);
+                        g.settingRows(x, w, t.liveQuality);
+                    }
                 } else {
                     group(g, "Own Background", x, w, t.customBackground, t.backgroundImage, t.chooseImage, t.openBackgrounds, t.reloadBackgrounds,
                         t.backgroundDim, t.backgroundMotion);

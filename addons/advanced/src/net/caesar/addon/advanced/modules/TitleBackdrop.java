@@ -10,6 +10,10 @@ import net.anubis.client.gui.mainmenu.MenuContext;
 import net.anubis.client.imgui.ImGuiManager;
 import net.minecraft.class_10868;
 import net.minecraft.class_310;
+import net.minecraft.class_437;
+import net.minecraft.class_442;
+import net.minecraft.class_500;
+import net.minecraft.class_526;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
 
@@ -22,6 +26,9 @@ import org.lwjgl.opengl.GL30;
  * ImGui context that shares the client's fonts records only the scene, and the client's own ImGui GL3 renderer draws
  * it straight into Minecraft's main render target. Minecraft then draws its widgets (and its blur) on top, exactly as
  * it does over the vanilla panorama. Any failure switches this off for the session and the picture comes back.
+ *
+ * The title screen itself uses the same way ({@link #show}): with the scene inside Minecraft's frame the glass on top can
+ * blur and bend it. A camera glides to another spot for every menu, so all of them seem to be in one place.
  */
 public final class TitleBackdrop {
     private static final long START = System.nanoTime();
@@ -31,13 +38,69 @@ public final class TitleBackdrop {
     private static boolean failed;
     private static int fbo, fboTexture = -1;
     private static long lastNanos;
+    private static final Spring RIGHT = new Spring(0), UP = new Spring(0), CLOSER = new Spring(0), ROLL = new Spring(0);
+    private static final float[] VIEW = new float[4];
 
     private TitleBackdrop() {
     }
 
-    /** True when the scene was drawn and the picture must be skipped. */
+    /** For the menus: true when the scene was drawn and the picture must be skipped. */
     public static boolean draw() {
-        if (failed || !TitleScreenModule.menuBackdrop() || TitleScreenModule.PICTURE.equals(TitleScreenModule.style())) {
+        if (!TitleScreenModule.menuBackdrop()) {
+            return false;
+        }
+        class_310 mc = class_310.method_1551();
+        float w = Math.max(1, mc.method_22683().method_4480()), h = Math.max(1, mc.method_22683().method_4507());
+        return paint((float) mc.field_1729.method_1603() / w, (float) mc.field_1729.method_1604() / h);
+    }
+
+    /** For the title screen: paints the scene and puts it behind everything in the menu's own frame. */
+    static boolean show(MenuContext ctx) {
+        float w = ctx.width(), h = ctx.height();
+        Glass.aside(true);
+        try {
+            if (!paint(ctx.mouseX() / w, ctx.mouseY() / h)) {
+                return false;
+            }
+        } finally {
+            Glass.aside(false);
+        }
+        ctx.bg().addImage(targetTexture(), 0, 0, w, h, 0, 1, 1, 0);
+        return true;
+    }
+
+    /** Where the camera stands for the open menu: right, up, closer, roll. */
+    private static void camera(class_437 screen, float dt) {
+        float x = 0, y = 0, z = 0, roll = 0;
+        if (screen != null && !(screen instanceof class_442) && TitleScreenModule.glide()) {
+            if (screen instanceof class_526) {
+                x = -0.20f;
+                y = 0.02f;
+                z = 0.12f;
+                roll = -0.014f;
+            } else if (screen instanceof class_500) {
+                x = 0.20f;
+                y = 0.02f;
+                z = 0.12f;
+                roll = 0.014f;
+            } else {
+                // every other menu has its own direction, always the same one
+                double turn = (screen.getClass().getName().hashCode() & 0xFFFF) / 65536.0 * Math.PI * 2;
+                x = 0.13f * (float) Math.cos(turn);
+                y = 0.05f * (float) Math.sin(turn);
+                z = 0.17f;
+                roll = 0.010f * (float) Math.sin(turn * 3);
+            }
+        }
+        VIEW[0] = RIGHT.step(x, 1.5f, 1, dt);
+        VIEW[1] = UP.step(y, 1.5f, 1, dt);
+        VIEW[2] = CLOSER.step(z, 1.7f, 1, dt);
+        VIEW[3] = ROLL.step(roll, 1.7f, 1, dt);
+    }
+
+    /** Mouse as a share of the screen. */
+    private static boolean paint(float mouseX, float mouseY) {
+        if (failed || TitleScreenModule.PICTURE.equals(TitleScreenModule.style())) {
             return false;
         }
         ImGuiContext main = ImGui.getCurrentContext();
@@ -69,6 +132,7 @@ public final class TitleBackdrop {
             lastNanos = now;
             float time = (now - START) / 1.0e9f + 30.0f;
             float scale = scale(dh);
+            camera(class_310.method_1551().field_1755, dt);
             boolean drawn;
             ImGui.setCurrentContext(context);
             try {
@@ -82,8 +146,8 @@ public final class TitleBackdrop {
                 if (frame == null) {
                     frame = new MenuContext(class_310.method_1551().field_1755, () -> { }, () -> { });
                 }
-                frame.begin(ImGui.getBackgroundDrawList(), ImGui.getForegroundDrawList(), dw, dh, scale, time, dt, -10000.0f, -10000.0f, false);
-                drawn = TitleScreens.backdrop(frame);
+                frame.begin(ImGui.getBackgroundDrawList(), ImGui.getForegroundDrawList(), dw, dh, scale, time, dt, mouseX * dw, mouseY * dh, false);
+                drawn = TitleScreens.backdrop(frame, VIEW);
                 ImGui.render();
                 if (drawn) {
                     renderInto(gl3, target);

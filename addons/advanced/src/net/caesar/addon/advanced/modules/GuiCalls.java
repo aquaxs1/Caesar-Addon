@@ -198,6 +198,23 @@ public final class GuiCalls {
         }
     }
 
+    private static final Map<String, float[]> SCROLL = new HashMap<>();
+
+    /** Lets the current child window scroll like the client's own pages, with its slim bar at the edge. */
+    public void scroll(String id) {
+        float[] state = SCROLL.computeIfAbsent(id, k -> new float[2]);
+        Method m = this.renderer == null ? null : find(this.renderer.getClass(), "smoothScroll", float[].class, float.class);
+        if (m != null) {
+            try {
+                m.invoke(null, state, ImGui.getIO().getDeltaTime());
+                return;
+            } catch (ReflectiveOperationException ignored) {
+                // fall through to our own
+            }
+        }
+        SoftUi.scroll(id, 56 * Math.max(0.75f, ImGui.getIO().getDisplaySizeY() / 720.0f), true);
+    }
+
     /** The menu's card title; plain text where the client has no title helper. */
     public void title(String text, float x, float y) {
         Method m = this.renderer == null ? null : find(this.renderer.getClass(), "drawCaesarTitle", String.class, float.class, float.class, boolean.class);

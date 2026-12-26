@@ -247,7 +247,7 @@ final class TitleWidgets {
         dl.addRectFilled(lx, lineY, lx + lw * sec, lineY + 3 * u, c(TitleScreenModule.widgetAccent(), 0.9f * a), 2 * u);
         dl.addCircleFilled(lx + lw * sec, lineY + 1.5f * u, 4 * u, c(0xFFFFE6B0, a), 12);
         String date = now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH));
-        ImFont tag = ctx.tagFont();
+        ImFont tag = TitleKit.tag(ctx);
         ctx.text(dl, tag, x + (w - ctx.textWidth(tag, date)) / 2, lineY + 10 * u, 0xFFFFFFFF, 0.75f * a, date);
         return h;
     }
@@ -442,8 +442,8 @@ final class TitleWidgets {
         float tx = cx + cs + 12 * u, tw = x + w - pad - tx;
         String title = Media.available ? Media.title : "Nothing playing";
         String artist = Media.available ? (Media.artist == null ? "" : Media.artist) : "Play a song to see it here";
-        ctx.text(dl, ctx.bodyFont(), tx, cy, 0xFFFFFFFF, a, fit(ctx, ctx.bodyFont(), title, tw));
-        ctx.text(dl, ctx.tagFont(), tx, cy + ctx.textHeight(ctx.bodyFont()) + 2 * u, 0xFFFFE6D2, 0.7f * a, fit(ctx, ctx.tagFont(), artist, tw));
+        ctx.text(dl, TitleKit.body(ctx), tx, cy, 0xFFFFFFFF, a, fit(ctx, TitleKit.body(ctx), title, tw));
+        ctx.text(dl, TitleKit.tag(ctx), tx, cy + ctx.textHeight(TitleKit.body(ctx)) + 2 * u, 0xFFFFE6D2, 0.7f * a, fit(ctx, TitleKit.tag(ctx), artist, tw));
         // progress bar along the bottom, buttons centred above it with the times on both sides
         float barY = y + h - pad - 4 * u, barX = tx, barW = x + w - pad - tx;
         float br = 12 * u, by = barY - 8 * u - br, mid = barX + barW / 2;
@@ -456,7 +456,7 @@ final class TitleWidgets {
         dl.addRectFilled(barX, barY, barX + barW * p, barY + 4 * u, c(TitleScreenModule.widgetAccent(), 0.95f * a), 2 * u);
         if (dur > 0) {
             dl.addCircleFilled(barX + barW * p, barY + 2 * u, 4 * u, c(0xFFFFE6B0, a), 12);
-            ImFont tag = ctx.tagFont();
+            ImFont tag = TitleKit.tag(ctx);
             String left = mmss(pos), right = mmss(dur);
             float ly = by - ctx.textHeight(tag) / 2;
             ctx.text(dl, tag, barX, ly, 0xFFFFFFFF, 0.6f * a, left);
@@ -620,7 +620,7 @@ final class TitleWidgets {
             dl.addRectFilled(bx, base - bh - 2 * u, bx + bw, base - bh, c(0xFFFFE6B0, 0.8f * a));
         }
         String label = AudioMeter.available || Media.playing ? "NOW PLAYING" : "SILENCE";
-        ctx.text(dl, ctx.tagFont(), x + 14 * u, y + 7 * u, 0xFFFFFFFF, 0.5f * a, label);
+        ctx.text(dl, TitleKit.tag(ctx), x + 14 * u, y + 7 * u, 0xFFFFFFFF, 0.5f * a, label);
         return h;
     }
 
@@ -753,13 +753,13 @@ final class TitleWidgets {
         }
         // text
         float tx = x + 100 * u;
-        ImFont big = ctx.nameFont();
+        ImFont big = TitleKit.name(ctx);
         String temp = Weather.temp == null ? (Weather.failed ? "--" : "...") : Weather.temp + "\u00b0C";
         ctx.text(dl, big, tx, y + 14 * u, 0xFFFFFFFF, a, temp);
         String desc = Weather.temp == null ? (Weather.failed ? "Weather not available" : "Loading weather") : Weather.desc;
-        ctx.text(dl, ctx.bodyFont(), tx, y + 18 * u + ctx.textHeight(big), 0xFFFFFFFF, 0.85f * a, fit(ctx, ctx.bodyFont(), desc, x + w - tx - 12 * u));
+        ctx.text(dl, TitleKit.body(ctx), tx, y + 18 * u + ctx.textHeight(big), 0xFFFFFFFF, 0.85f * a, fit(ctx, TitleKit.body(ctx), desc, x + w - tx - 12 * u));
         if (!Weather.place.isBlank()) {
-            ctx.text(dl, ctx.tagFont(), tx, y + h - 14 * u - ctx.textHeight(ctx.tagFont()), 0xFFFFE6D2, 0.6f * a, fit(ctx, ctx.tagFont(), Weather.place, x + w - tx - 12 * u));
+            ctx.text(dl, TitleKit.tag(ctx), tx, y + h - 14 * u - ctx.textHeight(TitleKit.tag(ctx)), 0xFFFFE6D2, 0.6f * a, fit(ctx, TitleKit.tag(ctx), Weather.place, x + w - tx - 12 * u));
         }
         return h;
     }
@@ -889,12 +889,12 @@ final class TitleWidgets {
         float dt = lastSysTime < 0 ? 0.016f : Math.min(0.1f, Math.max(0, t - lastSysTime));
         lastSysTime = t;
         TitleScreens.glass(dl, x, y, w, h, 16 * u, a);
-        ctx.text(dl, ctx.tagFont(), x + 16 * u, y + 11 * u, 0xFFFFFFFF, 0.6f * a, "SYSTEM");
+        ctx.text(dl, TitleKit.tag(ctx), x + 16 * u, y + 11 * u, 0xFFFFFFFF, 0.6f * a, "SYSTEM");
         String[] names = {"CPU", "GPU", "RAM"};
         float[] values = {SystemStats.cpu, SystemStats.gpu, SystemStats.ram};
         float[] temps = {SystemStats.cpuTemp, SystemStats.gpuTemp, -1};
         float ry = y + 34 * u, row = 30 * u;
-        ImFont body = ctx.bodyFont(), tag = ctx.tagFont();
+        ImFont body = TitleKit.body(ctx), tag = TitleKit.tag(ctx);
         for (int i = 0; i < 3; i++) {
             float v = values[i];
             SHOWN_BARS[i] = approach(SHOWN_BARS[i], Math.max(0, v), dt, 4);

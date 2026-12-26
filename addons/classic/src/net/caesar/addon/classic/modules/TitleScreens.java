@@ -31,6 +31,9 @@ public final class TitleScreens {
     static boolean wasClicked;
     /** Backdrop mode (TitleBackdrop): only the scene, no menu, logos or widgets. */
     static boolean sceneOnly;
+    /** The scene is already on the screen (TitleBackdrop.show); what the style draws of it is cut away. */
+    static boolean behind;
+    private static boolean cut;
     static MenuContext current;
     /** True while a scene is drawn: c() then maps colours onto the chosen palette. */
     static boolean tinting;
@@ -58,12 +61,18 @@ public final class TitleScreens {
         if (TitleScreenModule.PICTURE.equals(style)) {
             return false;
         }
+        behind = TitleBackdrop.show(ctx);
         current = ctx;
+        if (behind) {
+            cut = true;
+            ctx.bg().pushClipRect(0, 0, 0, 0, false);
+        }
         beginScene();
         try {
             style(ctx, style);
         } finally {
             tinting = false;
+            uncut();
         }
         try {
             edgeDock(ctx);
@@ -80,21 +89,42 @@ public final class TitleScreens {
     }
 
     /** Only the scene of the chosen style (no menu, logos or widgets), for the menus' background. False for the picture style. */
-    static boolean backdrop(MenuContext ctx) {
+    static boolean backdrop(MenuContext ctx, float[] view) {
         String style = TitleScreenModule.style();
         if (TitleScreenModule.PICTURE.equals(style)) {
             return false;
         }
+        boolean own = TitleBackgrounds.texture(TitleScreenModule.backgroundImage()) != null;
+        if (!own && LiveScenes.draw(ctx.bg(), TitleScreenModule.live(), ctx.width(), ctx.height(), ctx.dt(), ctx.lookX(), ctx.lookY(), view, TitleScreenModule.palette())) {
+            return true;
+        }
         sceneOnly = true;
         current = ctx;
-        beginScene();
         try {
-            style(ctx, style);
+            if (own) {
+                ownBackground(ctx);
+            } else {
+                beginScene();
+                style(ctx, style);
+            }
         } finally {
             sceneOnly = false;
             tinting = false;
         }
+        // the drawn scenes end at the edge of the screen: move closer first, then only as far aside as that leaves room
+        float w = ctx.width(), h = ctx.height(), closer = 1 + view[2] * 0.6f + (Math.abs(view[0]) + Math.abs(view[1])) * 0.25f;
+        if (closer > 1.0005f) {
+            float room = (closer - 1) / 2, dx = Math.max(-room * w, Math.min(room * w, -view[0] * 0.2f * h)), dy = Math.max(-room * h, Math.min(room * h, view[1] * 0.2f * h));
+            SoftUi.zoom(ctx.bg(), 0, w / 2 + dx / (1 - closer), h / 2 + dy / (1 - closer), closer);
+        }
         return true;
+    }
+
+    private static void uncut() {
+        if (cut) {
+            cut = false;
+            current.bg().popClipRect();
+        }
     }
 
     private static void style(MenuContext ctx, String style) {
@@ -109,6 +139,7 @@ public final class TitleScreens {
             case TitleScreenModule.ISLAND -> TitleSober.island(ctx);
             case TitleScreenModule.ECLIPSE -> TitleSober.eclipse(ctx);
             case TitleScreenModule.VALLEY -> TitleSober.valley(ctx);
+            case TitleScreenModule.LIQUID -> TitleLiquid.render(ctx);
             case TitleScreenModule.LARP -> {
                 if (sceneOnly) {
                     TitleLarp.backdrop(ctx);
@@ -128,7 +159,12 @@ public final class TitleScreens {
     /** Every style calls this where its menu starts: ends the palette tint; true in backdrop mode (stop drawing). */
     static boolean sceneDone() {
         tinting = false;
-        ownBackground(current);
+        if (!sceneOnly) {
+            uncut();
+        }
+        if (!behind || sceneOnly) {
+            ownBackground(current);
+        }
         if (!sceneOnly && !moving && current != null) {
             // Menu Animations: everything after the scene (menu, logo, widgets) flies in when the title screen opens
             moving = true;
@@ -588,10 +624,30 @@ public final class TitleScreens {
     static void glass(ImDrawList dl, float x, float y, float w, float h, float r, float alpha) {
         // colour and opacity come from the Widgets settings (default: white at 18 %, border 33 %)
         int fill = TitleScreenModule.glassFill(), border = TitleScreenModule.glassBorder();
+        if (behind && !sceneOnly && Glass.ready()) {
+            float u = Glass.unit();
+            int top = over(0x4A12141C, SoftUi.fade(fill, Math.min(1.6f, alpha))), low = over(0x5C0A0B12, SoftUi.fade(fill, Math.min(1.6f, alpha) * 0.55f));
+            Glass.pane(dl, x, y, w, h, r).tint(top, low).lens(Math.min(26 * u, Math.min(w, h) * 0.4f), 46 * u).shadow(26 * u, 0.34f, 8 * u)
+                .edge(border).shine(Math.min(1.4f, (border >>> 24) / 60.0f)).alpha(Math.min(1, alpha)).draw();
+            return;
+        }
         dl.addRectFilled(x, y, x + w, y + h, c(fill, alpha), r);
         if ((border >>> 24) != 0) {
             dl.addRect(x, y, x + w, y + h, c(border, alpha), r, 0, 1.0f);
         }
+    }
+
+    /** One see-through colour on top of another (ARGB). */
+    static int over(int below, int above) {
+        float a = (above >>> 24) / 255.0f, b = (below >>> 24) / 255.0f * (1 - a), sum = a + b;
+        if (sum < 0.004f) {
+            return 0;
+        }
+        int out = Math.round(sum * 255) << 24;
+        for (int s = 0; s <= 16; s += 8) {
+            out |= Math.round(((above >> s & 0xFF) * a + (below >> s & 0xFF) * b) / sum) << s;
+        }
+        return out;
     }
 
     static void glassButton(MenuContext ctx, float x, float y, float w, float h, float k, float alpha, String label, boolean on) {
@@ -647,10 +703,11 @@ public final class TitleScreens {
 
     static void footer(MenuContext ctx, int col, float alpha) {
         ImDrawList dl = ctx.bg();
-        float u = ctx.scale(), y = ctx.height() - 14 * u - ctx.textHeight(ctx.tagFont());
-        ctx.text(dl, ctx.tagFont(), 16 * u, y, col, alpha, "Caesar Client  ·  Minecraft 1.21.11");
+        ImFont f = TitleKit.tag(ctx);
+        float u = ctx.scale(), y = ctx.height() - 14 * u - ctx.textHeight(f);
+        ctx.text(dl, f, 16 * u, y, col, alpha, "Caesar Client  ·  Minecraft 1.21.11");
         String r = "Copyright Mojang AB. Do not distribute!";
-        ctx.text(dl, ctx.tagFont(), ctx.width() - 16 * u - ctx.textWidth(ctx.tagFont(), r), y, col, alpha, r);
+        ctx.text(dl, f, ctx.width() - 16 * u - ctx.textWidth(f, r), y, col, alpha, r);
     }
 
     static void edgeDock(MenuContext ctx) {
