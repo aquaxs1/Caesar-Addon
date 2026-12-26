@@ -21,7 +21,8 @@ final class ScenePicker {
         String[] names = LiveScenes.names();
         int cols = w > 460 * u ? 3 : 2;
         float gap = 8 * u, cw = (w - gap * (cols - 1)) / cols, ch = cw * 9 / 16, top = ImGui.getCursorPosY() + 2 * u;
-        int[] palette = TitleScreenModule.palette();
+        int[] palette = TitleScreenModule.palette(); // null = every scene in its own colours
+        int[] plain = palette == null ? TitlePalette.stops(TitlePalette.MONO) : palette;
         ImDrawList dl = ImGui.getWindowDrawList();
         float s = ImGui.getIO().getDisplayFramebufferScaleX();
         int pw = Math.round(Math.min(480, cw * 1.25f * s)), ph = Math.round(pw * 9 / 16.0f);
@@ -49,7 +50,7 @@ final class ScenePicker {
                 dl.addImageRounded(picture, px, py, px + cw, py + ch, in, 1 - in, 1 - in, in, 0xFFFFFFFF, r);
             } else {
                 // the style's own picture: just its colours and a small sign
-                Glass.gel(dl, px, py, cw, ch, r, 0xFF000000 | palette[palette.length / 2] & 0xFFFFFF, 0xFF000000 | palette[0] & 0xFFFFFF).draw();
+                Glass.gel(dl, px, py, cw, ch, r, 0xFF000000 | plain[2] & 0xFFFFFF, 0xFF000000 | plain[0] & 0xFFFFFF).draw();
                 ModuleIcons.draw(dl, "image", px + cw / 2, py + ch * 0.4f, ch * (0.17f + 0.02f * k), 0xB0FFFFFF, Math.max(1, 1.3f * u));
             }
             String label = i == 0 ? "Style's Own" : names[i];
