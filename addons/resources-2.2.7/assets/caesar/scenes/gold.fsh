@@ -31,7 +31,7 @@ void main() {
     c += smoke * vec3(0.20, 0.090, 0.030) * exp(-length(p - vec2(0.28, 0.10)) * 1.5);
     // broad band of light from the upper right
     vec2 b = rotate(0.62) * (p - vec2(0.1, 0.0));
-    float beam = exp(-pow(b.y * 3.2 + 0.25 * noise(b.x * 1.2 + t * 2.0), 2.0)) * ease(-1.1, 0.9, b.x);
+    float beam = exp(-square(b.y * 3.2 + 0.25 * noise(b.x * 1.2 + t * 2.0))) * ease(-1.1, 0.9, b.x);
     c += vec3(0.62, 0.32, 0.11) * beam * (0.36 + 0.14 * noise(b.x * 3.0 - t * 3.0));
     float lit = 0.42 + 1.10 * beam + 0.25 * smoke;
     c += dust(p, 0.026, 0.0012, 0.6, 0.62, 0.004, 10) * lit * 1.3;

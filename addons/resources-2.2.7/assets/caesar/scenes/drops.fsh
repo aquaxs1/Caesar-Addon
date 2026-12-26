@@ -34,7 +34,7 @@ void main() {
     vec3 c = behind(far, t * 0.35);
     float d = melted(p, t);
     float shade = melted(p + vec2(-0.012, 0.030), t);
-    c *= 1.0 - 0.42 * ease(0.075, -0.02, shade) * ease(-0.01, 0.02, d);
+    c *= 1.0 - 0.42 * (1.0 - ease(-0.02, 0.075, shade)) * ease(-0.01, 0.02, d);
     if (d < 0.004) {
         vec2 g = vec2(melted(p + vec2(e, 0), t) - d, melted(p + vec2(0, e), t) - d) / e;
         float depth = clamp(-d / 0.072, 0.0, 1.0), high = sqrt(depth * (2.0 - depth)), edge = 1.0 - depth;

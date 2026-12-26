@@ -6,11 +6,13 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
+import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL33;
+import org.lwjgl.opengl.GLCapabilities;
 
 /**
  * Animated backgrounds for the title screen and the menus outside a world. Each one is a shader in assets/caesar/scenes
@@ -260,11 +262,25 @@ final class LiveScenes {
     /** Asks the graphics card how long the picture took and changes its size for "Auto". */
     private static final class Clock {
         private static final int[] MARKS = new int[2];
+        private static final boolean THERE = there();
         private static boolean waiting;
         private static float sum;
         private static int count;
 
+        /** Phones run the game through a translator that may lack these functions, and calling a missing one ends the game. */
+        private static boolean there() {
+            GLCapabilities c = GL.getCapabilities();
+            boolean all = c.glQueryCounter != 0 && c.glGetQueryObjecti64v != 0 && c.glGetQueryObjectiv != 0 && c.glGenQueries != 0;
+            if (!all) {
+                step = SIZES.length - 2;
+            }
+            return all;
+        }
+
         private static boolean start() {
+            if (!THERE) {
+                return false;
+            }
             if (MARKS[0] == 0) {
                 MARKS[0] = GL15.glGenQueries();
                 MARKS[1] = GL15.glGenQueries();
@@ -286,7 +302,7 @@ final class LiveScenes {
         }
 
         private static void add(float ms) {
-            if (ms < 0 || ms > 1000) {
+            if (ms <= 0 || ms > 1000) {
                 return;
             }
             sum += ms;

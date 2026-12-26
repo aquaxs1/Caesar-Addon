@@ -18,7 +18,7 @@ const vec2 LIGHT = vec2(-0.55, -0.835);
 
 // signed distance to a box with soft corners and the direction to the edge
 float shape(vec2 p, vec2 b, float r, out vec2 n) {
-    float m = min(b.x, b.y);
+    float m = max(min(b.x, b.y), 0.01);
     r = min(r, m);
     float e = mix(2.6, 2.0, smoothstep(0.55, 1.0, r / m));
     vec2 q = abs(p) - b + r;
@@ -46,7 +46,7 @@ float hash(vec2 p) {
 
 vec3 scene(sampler2D t, vec2 px) {
     vec2 uv = clamp(px / uScreen, 0.001, 0.999);
-    return texture(t, vec2(uv.x, 1.0 - uv.y)).rgb;
+    return textureLod(t, vec2(uv.x, 1.0 - uv.y), 0.0).rgb;
 }
 
 vec4 over(vec4 a, vec4 b) { // b over a, both straight alpha
@@ -81,7 +81,7 @@ void main() {
         if (s5.y > 0.0 && d > -1.0) {
             vec2 sn;
             float sd = shape(p - vec2(0.0, s5.z), half_, s0.w, sn);
-            float sh = s5.y / (1.0 + exp(clamp(sd / (s5.x * 0.33), -20.0, 20.0)));
+            float sh = s5.y / (1.0 + exp(clamp(sd / (max(1.0, s5.x) * 0.33), -20.0, 20.0)));
             o = vec4(0.0, 0.0, 0.0, sh);
         }
         if (cover > 0.0) {
@@ -125,7 +125,8 @@ void main() {
             vec2 q = p + half_ - s6.xy;
             float rd = length(q);
             if (s6.w > 0.0) {
-                float ring = exp(-pow((rd - s6.z) / 9.0, 2.0)) * 0.55 + smoothstep(s6.z, s6.z - 26.0, rd) * 0.30;
+                float far = (rd - s6.z) / 9.0;
+                float ring = exp(-far * far) * 0.55 + (1.0 - smoothstep(s6.z - 26.0, s6.z, rd)) * 0.30;
                 o = over(o, vec4(s7.rgb, clamp(ring * s6.w, 0.0, 1.0)));
             }
             float glow = mouse * (0.055 + 0.10 * exp(-in_ / 9.0));
@@ -142,7 +143,7 @@ void main() {
             float line = exp(-in_ * zoom / 1.3);
             float inner = exp(-in_ / max(2.0, s0.y * 0.16));
             o.rgb += s1.z * (line * (0.10 + 0.55 * pow(max(side, 0.0), 1.5) + 0.22 * pow(max(-side, 0.0), 2.0)) + inner * 0.05);
-            o.rgb += s1.z * 0.05 * smoothstep(0.55, 0.0, v);
+            o.rgb += s1.z * 0.05 * (1.0 - smoothstep(0.0, 0.55, v));
             o.rgb += mouse * (0.05 + line * 0.5);
             o.rgb = clamp(o.rgb, 0.0, 1.0);
             o.a *= cover;

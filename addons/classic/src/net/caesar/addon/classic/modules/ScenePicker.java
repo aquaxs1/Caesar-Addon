@@ -25,7 +25,8 @@ final class ScenePicker {
         ImDrawList dl = ImGui.getWindowDrawList();
         float s = ImGui.getIO().getDisplayFramebufferScaleX();
         int pw = Math.round(Math.min(480, cw * 1.25f * s)), ph = Math.round(pw * 9 / 16.0f);
-        // one card per frame gets a new picture, and the one under the mouse gets it every frame
+        // one card per frame gets a new picture, and the one under the mouse gets it every frame; so the shaders are not all
+        // compiled in the same frame either
         turn = (turn + 1) % names.length;
         for (int i = 0; i < names.length; i++) {
             float cx = x + (i % cols) * (cw + gap), cy = top + (i / cols) * (ch + gap);
@@ -42,7 +43,7 @@ final class ScenePicker {
             float px = ImGui.getItemRectMinX(), py = ImGui.getItemRectMinY(), r = 9 * u;
             float k = Spring.to("scene.h" + i, over, 0.35f, 0.7f), on = Spring.to("scene.s" + i, sel, 0.35f, 0.8f);
             int first = dl.getVtxCurrentIdx();
-            int picture = i == 0 ? 0 : over || i == turn || LiveScenes.lastPreview(names[i]) == 0 ? LiveScenes.preview(names[i], pw, ph, palette) : LiveScenes.lastPreview(names[i]);
+            int picture = i == 0 ? 0 : over || i == turn ? LiveScenes.preview(names[i], pw, ph, palette) : LiveScenes.lastPreview(names[i]);
             if (picture != 0) {
                 float in = 0.03f * (1 - k);
                 dl.addImageRounded(picture, px, py, px + cw, py + ch, in, 1 - in, 1 - in, in, 0xFFFFFFFF, r);

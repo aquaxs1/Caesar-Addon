@@ -58,10 +58,10 @@ void main() {
     vec2 s = p - vec2(-0.18 + 0.05 * sin(t * 0.05), 0.92);
     float ang = atan(s.x, -s.y), len = length(s);
     float shaft = noise(vec2(ang * 7.0 + t * 0.05, t * 0.06)) + 0.65 * noise(vec2(ang * 17.0 - t * 0.07, 7.0 + t * 0.09)) + 0.35 * noise(vec2(ang * 41.0 + t * 0.05, 3.0 - t * 0.13));
-    shaft = ease(-0.12, 0.75, shaft) * exp(-len * 0.75) * ease(1.05, 0.25, abs(ang));
+    shaft = ease(-0.12, 0.75, shaft) * exp(-len * 0.75) * (1.0 - ease(0.25, 1.05, abs(ang)));
     vec3 beam = vec3(0.45, 0.95, 0.95) * shaft;
     vec3 c = water + beam * 0.75;
-    c += vec3(0.65, 1.0, 1.0) * net(vec2(p.x * 7.0, 2.6 / (0.62 - p.y * 0.9)), t * 0.16) * ease(0.24, 0.54, p.y) * 0.36;
+    c += vec3(0.65, 1.0, 1.0) * net(vec2(p.x * 7.0, 2.6 / max(0.62 - p.y * 0.9, 0.05)), t * 0.16) * ease(0.24, 0.54, p.y) * 0.36;
 
     float floor1 = -0.215 + 0.018 * noise(a.x * 3.0 + 4.0), floor2 = -0.330 + 0.030 * noise(b.x * 2.1 + 9.0), floor3 = -0.455 + 0.035 * noise(g.x * 1.7 + 2.0);
     float sway = 0.0012 * sin(t * 0.8 + p.y * 30.0);
@@ -69,16 +69,16 @@ void main() {
     vec3 tone = mix(water, vec3(0.012, 0.13, 0.225), 0.60) + beam * 0.30;
     c = mix(c, tone, (1.0 - ease(-px, px, d)) * 0.92);
     vec3 sand = mix(water, vec3(0.03, 0.22, 0.30), 0.6) + beam * 0.35;
-    sand += vec3(0.4, 0.9, 0.9) * net(vec2(a.x * 9.0, 1.3 / (0.07 + floor1 - a.y)), t * 0.2) * 0.12 * ease(0.0, 0.07, floor1 - a.y);
+    sand += vec3(0.4, 0.9, 0.9) * net(vec2(a.x * 9.0, 1.3 / max(0.07 + floor1 - a.y, 0.02)), t * 0.2) * 0.12 * ease(0.0, 0.07, floor1 - a.y);
     c = mix(c, sand, 1.0 - ease(floor1 - px * 2.0, floor1 + px * 2.0, a.y));
 
     d = hall(vec2(b.x + 0.21 + sway, b.y - floor2), 0.270, 0.46, 3.0);
-    float edge = ease(0.010, 0.0, abs(d + 0.004));
+    float edge = 1.0 - ease(0.0, 0.010, abs(d + 0.004));
     float flute = 0.5 + 0.5 * cos(fract(b.x / 0.27 + 0.5 + 0.21 / 0.27) * 270.0);
     tone = mix(vec3(0.006, 0.070, 0.140), water, 0.20) + beam * 0.20 + edge * vec3(0.05, 0.22, 0.25) * ease(-0.3, 0.3, b.y) + flute * vec3(0.004, 0.025, 0.035);
     c = mix(c, tone, 1.0 - ease(-px, px, d));
     sand = mix(water, vec3(0.012, 0.12, 0.19), 0.72) + beam * 0.24;
-    sand += vec3(0.35, 0.85, 0.88) * net(vec2(b.x * 5.5, 0.9 / (0.10 + floor2 - b.y)), t * 0.2 + 3.0) * 0.20 * ease(0.0, 0.05, floor2 - b.y);
+    sand += vec3(0.35, 0.85, 0.88) * net(vec2(b.x * 5.5, 0.9 / max(0.10 + floor2 - b.y, 0.02)), t * 0.2 + 3.0) * 0.20 * ease(0.0, 0.05, floor2 - b.y);
     c = mix(c, sand, 1.0 - ease(floor2 - px * 2.0, floor2 + px * 2.0, b.y));
 
     // near rocks and swaying weed

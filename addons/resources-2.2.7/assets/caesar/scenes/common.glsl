@@ -63,8 +63,13 @@ float layers(vec2 p, int count) {
     return sum;
 }
 
+// a must be smaller than b, and pow() must not get a negative number: graphics cards differ there
 float ease(float a, float b, float x) {
     return smoothstep(a, b, x);
+}
+
+float square(float x) {
+    return x * x;
 }
 
 mat2 rotate(float a) {

@@ -72,7 +72,7 @@ void main() {
         c += open * far;
     }
     // thin ring of light that circled the hole, and the glow around everything
-    c += vec3(1.0, 0.62, 0.34) * 0.55 * exp(-pow((near - 1.52) * 9.0, 2.0)) * open;
+    c += vec3(1.0, 0.62, 0.34) * 0.55 * exp(-square((near - 1.52) * 9.0)) * open;
     float d = length(s * vec2(0.8, 1.9));
     c += vec3(1.0, 0.36, 0.12) * 0.085 * exp(-d * 4.2);
     show(c * 1.12, 0.35);
