@@ -17,6 +17,7 @@
   - Light Finder: the first change after turning the module on is no longer missed, changes from 3 levels on count (before 4), chunks are watched 1.5 seconds after they load (before 3), and several lights in one chunk are judged one by one instead of only the brightest.
   - Light Finder: "Ignore Structures" also works for changes. With "Ignore Lava & Nature" off every change counts, however small, except near amethyst and redstone ore.
   - Limit: where the server hides blocks, a growing glow berry (14) cannot be told from a torch (14).
+- Updated on 2026-12-27 (Classic jar replaced, same version number): Caesar Addon Classic no longer crashes the game at the start. It calls methods that Anubis keeps protected; the addon's plugin now opens them first (OpenMixin, SwapPlugin)
 
 ## Caesar Addon 2.2.4 / Caesar Client 2.2.4 (+ Mobile)
 - GUI Style "Smooth Sober": port of the SoberClient menu (Violet, GPL-3.0): frosted panel over the blurred game, drifting mist, stars and comets, Saturn next to the logo, Inter font, sidebar with categories, module cards that open a settings drawer, spring animations and click, hover, open and close sounds. The dock's tabs sit in the panel. New settings: opacity, Frosted Background, Panel Background Animation, Menu Sounds and volume (SoberPanel, SoftUi, SoftRows, SoftFonts, FrostGlass)

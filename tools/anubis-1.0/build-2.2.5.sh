@@ -118,10 +118,14 @@ for a in advanced classic; do
   mkdir -p $a/jar $a/cp $a/cls; (cd $a/jar && unzip -q "$PREV" && unzip -oq "$SEEDJ" "net/caesar/addon/$a/seed/*")
   cp -r $a/jar/net $a/cp/; swap net/anubis/client net/caesar/client $a/cp
   sources $a $a/src
-  javac --release 21 -nowarn -proc:none -encoding UTF-8 -cp "$a/cp:cc/full:$CP" -d $a/cls $(find $a/src -name '*.java')
+  if [ $a = classic ]; then # Classic keeps the client's own ClientModule, whose methods the plugin has to open
+    mkdir -p $a/src/swap; cp $REPO/addons/$a/src/net/caesar/addon/$a/swap/SwapPlugin.java $a/src/swap/
+    sed 's/net\.anubis\.client\./net.caesar.client./g' $REPO/addons/$a/src/net/caesar/addon/$a/mixin/OpenMixin.java > $a/src/mixin/OpenMixin.java
+  fi
+  javac --release 21 -nowarn -proc:none -encoding UTF-8 -cp "$a/cp:cc/full:$CP:$ASM" -d $a/cls $(find $a/src -name '*.java')
   swap net/caesar/client net/anubis/client $a/cls
   stale $a/jar; cp -r $a/cls/. $a/jar/; mkdir -p $a/jar/assets; resources $a/jar
-  mixjson $a/jar/caesar-$a.mixins.json $MIXINS
+  mixjson $a/jar/caesar-$a.mixins.json $MIXINS $([ $a = classic ] && echo OpenMixin)
   credits $(find $a/jar -name 'CreditsPopup.bin' -o -name 'CreditsPopup.class')
   sed -i -E "s/\"version\": \"[0-9.]+\"/\"version\": \"$V\"/" $a/jar/fabric.mod.json
   jarup $a/jar "$OUT/Caesar-Addon-${a^}-$V.jar"
