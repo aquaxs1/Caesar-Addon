@@ -1,5 +1,6 @@
 package net.caesar.addon.classic.modules;
 
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -47,6 +48,8 @@ public final class AutoTunnelModule extends ClientModule {
     private static final int AHEAD = 24, LOW_AHEAD = 10, STRIP_STEP = 12;
     /** Put somewhere else by less than this: the server did not accept a move. By more: a teleport. */
     private static final double TELEPORT = 16.0;
+    /** No way to a tunnel from further off than this says little, there may be one from closer. */
+    private static final double FAR = 16.0;
     /** So many times put back within a minute, and it is no use trying. */
     private static final int MAX_RESETS = 9;
     /** Where most tunnels of DonutSMP are: from here down to Y -59 the server shows them, and lava lakes start below Y -54. */
@@ -86,6 +89,8 @@ public final class AutoTunnelModule extends ClientModule {
     /** Cells already walked, and those of tunnels that cannot be reached. */
     private final LongOpenHashSet visited = new LongOpenHashSet();
     private final LongOpenHashSet blocked = new LongOpenHashSet();
+    /** Cells of tunnels no way was found to from far off, and how close the player has to be for another try. */
+    private final Long2IntOpenHashMap farOff = new Long2IntOpenHashMap();
     private final LongOpenHashSet known = new LongOpenHashSet();
     private final Set<Long> knownLoot = new HashSet<>();
 
@@ -156,6 +161,7 @@ public final class AutoTunnelModule extends ClientModule {
         this.walk.reset();
         this.visited.clear();
         this.blocked.clear();
+        this.farOff.clear();
         this.crossed.clear();
         this.known.clear();
         this.knownLoot.clear();
@@ -253,6 +259,7 @@ public final class AutoTunnelModule extends ClientModule {
             this.walk.reset();
             this.map.reset();
             this.blocked.clear();
+            this.farOff.clear();
             this.crossed.clear();
             this.stripped = 0;
             this.stripTurns = 0;
@@ -401,13 +408,22 @@ public final class AutoTunnelModule extends ClientModule {
                 continue;
             }
             double d = this.distanceTo(me, t);
-            if (d >= closest || this.fresh(t, 0, t.length()) < this.minLength.getInt()) {
+            if (d >= closest || d > this.reach(t) || this.fresh(t, 0, t.length()) < this.minLength.getInt()) {
                 continue;
             }
             closest = d;
             best = t;
         }
         return best;
+    }
+
+    /** From how close it is worth looking for a way to a tunnel. */
+    private int reach(TunnelMap.Tunnel t) {
+        int least = Integer.MAX_VALUE;
+        for (int i = 0; i < t.length(); i++) {
+            least = Math.min(least, this.farOff.getOrDefault(t.cell(i), Integer.MAX_VALUE));
+        }
+        return least;
     }
 
     private boolean fresh(TunnelMap.Tunnel t, int i) {
@@ -468,10 +484,10 @@ public final class AutoTunnelModule extends ClientModule {
                     return best + Math.abs(y - t.y());
                 }
             };
-            this.plan(mc, me, level, goal, this.dig.get(), () -> this.block(t));
+            this.plan(mc, me, level, goal, this.dig.get(), () -> this.block(me, t));
             return;
         }
-        this.advance(mc, me, level, 6, () -> this.block(t));
+        this.advance(mc, me, level, 6, () -> this.block(me, t));
     }
 
     /** Close enough to its middle, on its floor. */
@@ -479,10 +495,15 @@ public final class AutoTunnelModule extends ClientModule {
         return TunnelWalk.feetY(me) == t.y() && t.away(t.nearest(me.method_23317(), me.method_23321()), me.method_23317(), me.method_23321()) <= Math.max(0.6, t.width() * 0.5);
     }
 
-    /** This tunnel is out of reach: its cells do not count any more. */
-    private void block(TunnelMap.Tunnel t) {
+    /** This tunnel is out of reach: its cells do not count any more, or not before the player is closer. */
+    private void block(class_746 me, TunnelMap.Tunnel t) {
+        double away = this.distanceTo(me, t);
         for (int i = 0; i < t.length(); i++) {
-            this.blocked.add(t.cell(i));
+            if (away > FAR) {
+                this.farOff.put(t.cell(i), (int) (away * 0.6));
+            } else {
+                this.blocked.add(t.cell(i));
+            }
         }
         this.replans = 0;
         this.enter(Phase.SEARCH);
