@@ -795,8 +795,8 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         }
     }
 
-    /** Seen in a recording from such a server: from above it uncovers one to three chunks around you, from below Y 0 six to eight. */
-    private static final String DIG = "Dig below Y 0 to see more of the ground around you";
+    /** Seen in a recording from such a server: inside rock it uncovers only 16 blocks around you, in caves, long tunnels and rooms below Y 0 up to eight chunks. */
+    private static final String CAVES = "Walk through caves and tunnels below Y 0, there this server shows you the most";
 
     /** Which of the senses work on this server. */
     private void check() {
@@ -814,7 +814,7 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         ModuleChat.send(this, "Plants: " + (s.plants() == 0 ? "nothing that grows here" : (tricks.ages() ? "their age is made up by the server, only their height is used, " : "works, ") + s.plants() + " chunks tell the time, " + s.grown() + " of them were used for long"));
         int all = this.litChunks + this.darkChunks;
         ModuleChat.send(this, "Light below Y 0: " + (all < 40 ? "still looking" : this.litChunks == 0 ? "hidden by the server" : this.litChunks + " of " + all + " chunks have some"));
-        ModuleChat.send(this, "Machines and storage in sight: " + (s.built() == 0 ? "none so far" : s.built() + (s.built() == 1 ? " place" : " places")) + (tricks.covers() ? ". " + DIG : ""));
+        ModuleChat.send(this, "Machines and storage in sight: " + (s.built() == 0 ? "none so far" : s.built() + (s.built() == 1 ? " place" : " places")) + (tricks.covers() ? ". " + CAVES : ""));
         if (s.fresh() > 0) {
             ModuleChat.send(this, s.fresh() + " chunks were made just now, nobody has ever been there.");
         }
@@ -970,7 +970,7 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             text(dl, tx, y + 29.0f * u, 9.5f * u, 0xB4B4BE, !enough ? "Listening..." : s.fresh() * 2 > s.chunks() ? "New land, nobody was here before" : "No base around here");
             text(dl, tx, y + 42.0f * u, 8.5f * u, 0x84848E, s.chunks() + " chunks read, " + (s.changed() + s.old() + s.built()) + " signs");
             if (enough && s.tricks().covers() && eye.field_1351 >= 0.0) {
-                text(dl, tx, y + 54.0f * u, 7.5f * u, 0x84848E, "Hidden ground, dig below Y 0");
+                text(dl, tx, y + 54.0f * u, 7.5f * u, 0x84848E, "Hidden ground, try caves below Y 0");
             }
             this.senses(dl, tx, y + h - 17.0f * u, u, s, null);
             return;

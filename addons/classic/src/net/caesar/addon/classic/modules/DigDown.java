@@ -3,6 +3,7 @@ package net.caesar.addon.classic.modules;
 import net.minecraft.class_1661;
 import net.minecraft.class_1799;
 import net.minecraft.class_2338;
+import net.minecraft.class_2350;
 import net.minecraft.class_2680;
 import net.minecraft.class_310;
 import net.minecraft.class_3486;
@@ -80,7 +81,7 @@ final class DigDown {
             me.method_36456((float) Math.toDegrees(Math.atan2(-dx, dz)));
         }
         me.method_36457((float) Math.min(90.0, Math.toDegrees(Math.atan2(down, flat))));
-        AttackHold.on(block.method_10063());
+        AttackHold.mine(mc, me, block, class_2350.field_11036);
         return State.DIGGING;
     }
 

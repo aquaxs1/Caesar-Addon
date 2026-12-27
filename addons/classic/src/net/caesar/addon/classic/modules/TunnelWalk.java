@@ -83,8 +83,8 @@ final class TunnelWalk {
     private boolean keys, toolMissing;
 
     // small irregularities
-    private double lane, laneTo, gait;
-    private int laneTicks, restIn, resting, glance, peek, peekIn, coast, walkFor;
+    private double weave, weaveTo, weaveRate, gait;
+    private int weaveTicks, aside, asideWay, asideIn, restIn, resting, glance, peek, peekIn, coast, walkFor;
     private double lookYaw, lookPitch, peekYaw, peekPitch, pitchBase = 8.0;
 
     // mining
@@ -101,6 +101,7 @@ final class TunnelWalk {
     private final LongOpenHashSet avoid = new LongOpenHashSet();
     private double resetX, resetZ;
     private int sameSpot, waiting, gentleUntil;
+    private boolean blockBack;
 
     // the view turns between two ticks, frame by frame
     private double turnYaw, turnPitch, turned;
@@ -120,7 +121,10 @@ final class TunnelWalk {
         this.gone.clear();
         this.returned.clear();
         this.avoid.clear();
-        this.lane = 0.0;
+        this.weave = 0.0;
+        this.weaveTicks = 0;
+        this.aside = 0;
+        this.asideIn = 60 + this.random.nextInt(200);
         this.resting = 0;
         this.glance = 0;
         this.restIn = 300 + this.random.nextInt(600);
@@ -195,6 +199,11 @@ final class TunnelWalk {
 
     /** The server put the player somewhere else: stop, wait a moment, go on slowly. Times in the last minute: {@link #resets}. */
     void setBack(class_746 me) {
+        if (this.waiting > 0) {
+            // some servers do it for several ticks in a row, that is one time
+            this.waiting = Math.max(this.waiting, 4 + this.random.nextInt(8));
+            return;
+        }
         if (!this.path.isEmpty() && this.sameSpot >= 2) {
             // the third time at this place: not through here
             for (int i = this.step + 1; i <= Math.min(this.path.size() - 1, this.step + 2); i++) {
@@ -206,14 +215,15 @@ final class TunnelWalk {
         this.sameSpot = here ? this.sameSpot + 1 : 1;
         this.resetX = me.method_23317();
         this.resetZ = me.method_23321();
-        this.pause(0.25);
+        this.resets.add(this.now);
+        this.blockBack = false;
+        this.pause(0.25, this.sameSpot);
         this.drop();
     }
 
-    private void pause(double least) {
-        this.resets.add(this.now);
-        // longer when it keeps happening
-        double most = this.longestWait * (1.0 + 0.5 * Math.min(4, this.sameSpot - 1));
+    /** Stands still for a while. time: 1 for the first time, longer when it keeps happening. */
+    private void pause(double least, int time) {
+        double most = this.longestWait * (1.0 + 0.5 * Math.min(4, time - 1));
         this.waiting = Math.max(4, (int) Math.round(20.0 * (least + this.random.nextDouble() * Math.max(0.0, most - least))));
         this.gentleUntil = this.now + this.waiting + 60 + this.random.nextInt(90);
     }
@@ -233,6 +243,11 @@ final class TunnelWalk {
 
     boolean waiting() {
         return this.waiting > 0;
+    }
+
+    /** It waits because a mined block came back, not because the player was put back. */
+    boolean blockBack() {
+        return this.blockBack;
     }
 
     // ---- one tick -----------------------------------------------------------------------------------------------
@@ -385,18 +400,11 @@ final class TunnelWalk {
             this.turn(me, this.view(me), this.pitchBase, 1.0);
             return this.gettingOn(me) ? State.GOING : State.LOST;
         }
-        double tx = goal.x(), tz = goal.z(), yaw = direction(me, tx, tz), open = off;
-        // a little to the side of the middle where there is room
-        this.sway(px, pz, y, yaw);
-        if (this.natural && off > 2.5 && Math.abs(this.lane) > 0.03) {
-            double rad = Math.toRadians(yaw), sx = goal.x() - Math.cos(rad) * this.lane, sz = goal.z() - Math.sin(rad) * this.lane;
-            if (this.clear(px, pz, sx, sz, y)) {
-                tx = sx;
-                tz = sz;
-                yaw = direction(me, tx, tz);
-            } else {
-                this.laneTo *= 0.5;
-            }
+        double yaw = direction(me, goal.x(), goal.z()), by = this.weave(px, pz, y, yaw, off), tx = goal.x(), tz = goal.z();
+        if (by != 0.0) {
+            yaw += by;
+            tx = px - Math.sin(Math.toRadians(yaw)) * off;
+            tz = pz + Math.cos(Math.toRadians(yaw)) * off;
         }
         // the eyes are already on the way behind the bend
         double look = yaw, bend = 0.0;
@@ -406,19 +414,10 @@ final class TunnelWalk {
             look += bend * 0.55 * Math.max(0.0, Math.min(1.0, (2.4 - off) / 2.4));
         }
         double pitch = this.pitchBase;
-        if (this.natural && this.gentleUntil < this.now && to == e && open > 4.0) {
-            if (--this.restIn <= 0) {
-                this.startRest(me, yaw);
-            } else if (--this.peekIn <= 0) {
-                this.peekIn = 90 + this.random.nextInt(260);
-                if (this.width(px, pz, y, yaw) > 1.4) {
-                    this.peek = 9 + this.random.nextInt(16);
-                    this.peekYaw = (this.random.nextBoolean() ? 1.0 : -1.0) * this.aim.about(37.0, 53.0);
-                    this.peekPitch = this.aim.about(-6.0, 20.0);
-                }
-            }
+        if (this.natural && this.gentleUntil < this.now && to == e && off > 4.0) {
+            this.pastime(me, px, pz, y, yaw);
         }
-        if (this.peek > 0 && open > 3.0) {
+        if (this.peek > 0 && off > 3.0) {
             // a look to the side while walking on
             this.peek--;
             look = yaw + this.peekYaw;
@@ -427,7 +426,7 @@ final class TunnelWalk {
             this.peek = 0;
         }
         boolean corner = Math.abs(bend) > 35.0 && off < 1.5 && me.method_5624();
-        boolean run = this.sprint && this.gentleUntil < this.now && open > 3.0 && this.peek == 0;
+        boolean run = this.sprint && this.gentleUntil < this.now && off > 3.0 && this.peek == 0;
         this.steer(mc, me, tx, tz, look, pitch, 2.4, run, corner);
         this.press(mc.field_1690.field_1903, me.method_5799());
         return this.gettingOn(me) ? State.GOING : State.LOST;
@@ -459,6 +458,10 @@ final class TunnelWalk {
                 ahead = off > 113.0 ? -1 : 0;
             }
         }
+        if (this.aside > 0) {
+            this.aside--;
+            across = ahead > 0 && across == 0 ? this.asideWay : across;
+        }
         if (this.nudge > 0) {
             // caught at an edge
             this.nudge--;
@@ -486,32 +489,76 @@ final class TunnelWalk {
         return this.walkFor <= 0;
     }
 
-    /** Where in the tunnel the player walks changes slowly. */
-    private void sway(double px, double pz, int y, double yaw) {
+    /** How far off the straight line the player walks right now (degrees): it swings to one side and back, never the same way twice, and away from walls. */
+    private double weave(double px, double pz, int y, double yaw, double left) {
         if (!this.natural) {
-            this.lane = 0.0;
-            return;
+            return 0.0;
         }
-        if (--this.laneTicks <= 0) {
-            this.laneTicks = 30 + this.random.nextInt(130);
-            double free = Math.max(0.0, this.width(px, pz, y, yaw) - 0.7) * 0.5;
-            this.laneTo = NaturalAim.limit(this.random.nextGaussian() * 0.45, 1.0) * Math.min(1.1, free) * Math.min(1.5, this.wobble);
-            this.pitchBase = this.aim.about(1.0, 17.0);
+        if (--this.weaveTicks <= 0) {
+            this.weaveTicks = 8 + this.random.nextInt(40);
+            // often hardly at all, now and then a lot
+            this.weaveTo = NaturalAim.limit(this.random.nextGaussian(), 2.2) * 6.5 * this.random.nextDouble() * this.wobble;
+            this.weaveRate = this.aim.about(0.06, 0.26);
+            if (this.random.nextInt(4) == 0) {
+                this.pitchBase = this.aim.about(1.0, 17.0);
+            }
         }
-        this.lane += NaturalAim.limit(this.laneTo - this.lane, 0.03);
+        this.weave += (this.weaveTo - this.weave) * this.weaveRate;
+        // straight on when the goal is close
+        double by = this.weave * Math.max(0.0, Math.min(1.0, (left - 1.2) / 3.0));
+        if (Math.abs(by) < 0.4) {
+            return by;
+        }
+        double rad = Math.toRadians(yaw + by), far = Math.min(left, 2.6);
+        if (this.clear(px, pz, px - Math.sin(rad) * far, pz + Math.cos(rad) * far, y)) {
+            return by;
+        }
+        if (this.weaveTo * by > 0.0) {
+            this.weaveTo *= -this.aim.about(0.0, 0.7);
+        }
+        return 0.0;
     }
 
-    /** Free width across the way, up to 5 blocks. */
-    private double width(double px, double pz, int y, double yaw) {
-        double rad = Math.toRadians(yaw), cos = Math.cos(rad), sin = Math.sin(rad), wide = 0.0;
-        for (int side = -1; side <= 1; side += 2) {
-            double k = 0.25;
-            while (k <= 2.5 && this.open((int) Math.floor(px + cos * side * k), y, (int) Math.floor(pz + sin * side * k))) {
-                k += 0.25;
-            }
-            wide += k - 0.25;
+    /** What people do on a long way: a rest, a look to the side, a step to the side. */
+    private void pastime(class_746 me, double px, double pz, int y, double yaw) {
+        if (--this.restIn <= 0) {
+            this.startRest(me, yaw);
+            return;
         }
-        return wide;
+        this.peekIn--;
+        this.asideIn--;
+        if (this.peekIn > 0 && this.asideIn > 0) {
+            return;
+        }
+        double left = this.room(px, pz, y, yaw, 1), right = this.room(px, pz, y, yaw, -1);
+        if (this.peekIn <= 0) {
+            this.peekIn = 90 + this.random.nextInt(260);
+            if (left + right > 1.4) {
+                this.peek = 9 + this.random.nextInt(16);
+                this.peekYaw = (this.random.nextBoolean() ? 1.0 : -1.0) * this.aim.about(37.0, 53.0);
+                this.peekPitch = this.aim.about(-6.0, 20.0);
+            }
+        }
+        if (this.asideIn <= 0) {
+            this.asideIn = 70 + this.random.nextInt(360);
+            if (Math.max(left, right) > 1.2) {
+                this.aside = 2 + this.random.nextInt(3);
+                this.asideWay = left > right ? -1 : 1;
+            }
+        }
+    }
+
+    /** Free width with ground on one side of the way, up to 2.5 blocks. side: 1 = left, -1 = right. */
+    private double room(double px, double pz, int y, double yaw, int side) {
+        double rad = Math.toRadians(yaw), cos = Math.cos(rad) * side, sin = Math.sin(rad) * side, k = 0.25;
+        while (k <= 2.5) {
+            int x = (int) Math.floor(px + cos * k), z = (int) Math.floor(pz + sin * k);
+            if (!this.open(x, y, z) || !this.ground(x, y - 1, z)) {
+                break;
+            }
+            k += 0.25;
+        }
+        return k - 0.25;
     }
 
     // ---- standing and looking -----------------------------------------------------------------------------------
@@ -642,11 +689,13 @@ final class TunnelWalk {
             if (this.now - this.gone.get(key) < 200 && !(this.level.method_8320(block).method_26204() instanceof class_2346)) {
                 // it was mined and is back
                 this.gone.remove(key);
-                if (this.returned.addTo(key, 1) >= 2) {
+                int before = this.returned.addTo(key, 1);
+                if (before >= 2) {
                     this.avoid.add(key);
                     return Dig.FAILED;
                 }
-                this.pause(0.15);
+                this.blockBack = true;
+                this.pause(0.15, before + 1);
                 return Dig.WORKING;
             }
             this.mining = block;
