@@ -2,7 +2,9 @@ package net.caesar.addon.classic.modules;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The arithmetic behind {@link BaseRadarModule}: where, in all the chunks seen so far, does somebody live?
@@ -12,6 +14,9 @@ import java.util.List;
  * chunks fit somebody being there than nobody being there: many changed chunks inside and none outside, mobs older than your visit inside and new ones outside,
  * plants that had time to grow inside and wild ones outside. How often each sign shows up without any reason is not assumed but taken from the chunks
  * around, so a server where a sign means nothing takes away its weight by itself. The result is an honest chance: all places compete with each other and with "nobody here".
+ *
+ * Plants need more care than that. Chunks next to each other were always used together, so on a server where everybody passed by everywhere a whole square of well grown
+ * plants is as common as a single one. So every such square is weighed against other players who left it without a base, as many as the used land around here takes, see {@link #common}.
  */
 final class RadarField {
     /** What is known about one chunk. */
@@ -34,11 +39,40 @@ final class RadarField {
             this.cx = cx;
             this.cz = cz;
         }
+
+        /** The same chunk without what a place that was found already explains. */
+        private Cell without(boolean near, boolean mobs) {
+            Cell c = new Cell(this.cx, this.cz);
+            c.changed = near ? -1 : this.changed;
+            c.clock = near ? null : this.clock;
+            c.trace = near ? 0.0 : this.trace;
+            c.hint = near ? 0.0 : this.hint;
+            c.old = mobs ? -1 : this.old;
+            c.minutes = this.minutes;
+            return c;
+        }
+
+        /** 1: its plants had company for long, -1: they had not, 0: they do not say. */
+        int used() {
+            if (this.clock == null) {
+                return 0;
+            }
+            double lived = Double.NEGATIVE_INFINITY, passed = Double.NEGATIVE_INFINITY;
+            for (int t = 0; t < T; t++) {
+                if (t < LIVED) {
+                    passed = Math.max(passed, this.clock[t]);
+                } else {
+                    lived = Math.max(lived, this.clock[t]);
+                }
+            }
+            return lived - passed > CLEAR ? 1 : passed - lived > CLEAR ? -1 : 0;
+        }
     }
 
     /**
      * A place where somebody probably lives. x, z: the middle in blocks, off: how far the real middle may be away, chance: 0 to 1,
      * online: somebody is there now, minutes: how long at least, grown: how long the plants around had company, 0 when they do not say.
+     * changed and old are 0 as well when there are no more of them than anywhere else.
      */
     record Area(double x, double z, double off, double chance, boolean online, double minutes, int changed, int seen, int old, int mobs, double grown, int plants, double trace) {
     }
@@ -57,28 +91,44 @@ final class RadarField {
     private static final double MAX_TRACE = 12.0, MAX_HINT = 3.0;
     /** Share of chunks whose plants do not follow the time of the place. */
     private static final double STRAY = 0.04;
+    /** From this difference on the plants of a chunk say clearly whether it was in use for long. */
+    private static final double CLEAR = 1.5;
+    /** Where more land than this was used by others, grown plants are no reason of their own for a place. */
+    private static final double COMMON = 0.1;
+    /** Chance that players were all over the land around, before anything of a server was seen. */
+    static final double BUSY = 0.3;
+    /** Evidence this many chunks around a find belongs to it, also where the simulation distance is smaller. */
+    private static final int TAKEN = 6;
+    /** The middle of a place is not known better than this, in chunks: its plants reach that much further than the simulation distance. */
+    private static final int BLUR = 2;
 
     private static final int MAX = 8192;
     private static final Beta CHANGED_IN = new Beta(0.7, 1.2), CHANGED_OUT = new Beta(0.4, 60.0), OLD_IN = new Beta(12.0, 1.0), OLD_OUT = new Beta(0.5, 12.0);
+    /** Share of used chunks in land nobody lives in (a few odd plants) and in land where players were all over the place. */
+    private static final Beta QUIET_LAND = new Beta(0.5, 60.0), BUSY_LAND = new Beta(2.0, 3.0);
 
     private final int sim, load;
     private int x0, z0, w, h;
     private int[] changedSum, seenSum, oldSum, mobSum, plantSum;
     private double[][] clockSum;
+    /** Traces and hints with their reach, for every place that can be the middle. */
     private double[] traceMap, hintMap;
     private int allChanged, allSeen, allOld, allMobs;
 
     /** sim, view: simulation and view distance of the server, in chunks. */
     RadarField(int sim, int view) {
         this.sim = Math.max(2, sim);
-        this.load = Math.max(this.sim + 1, view + 2);
+        this.load = Math.max(Math.max(this.sim + 1, view + 2), REACH.length - 1);
     }
 
     /** Chance of k out of n when the rate itself is unknown and follows a beta distribution, as a logarithm. */
     private static final class Beta {
         private final double[] a = new double[MAX], b = new double[MAX], ab = new double[MAX];
+        private final double alpha, beta;
 
         Beta(double alpha, double beta) {
+            this.alpha = alpha;
+            this.beta = beta;
             // log of rising factorials: a(a+1)...(a+k-1)
             for (int i = 1; i < MAX; i++) {
                 this.a[i] = this.a[i - 1] + Math.log(alpha + i - 1);
@@ -92,29 +142,124 @@ final class RadarField {
         }
     }
 
-    /** The best places, the likeliest first. Each one is taken out before the next is looked for, so one base shows up once. */
-    List<Area> find(Collection<Cell> cells, double least, int most) {
+    /**
+     * The best places, the likeliest first. What speaks for one is taken out before the next is looked for, so one base shows up once. busy: chance that players
+     * without a base were all over the land around, from what is known of this server.
+     */
+    List<Area> find(Collection<Cell> cells, double least, int most, double busy) {
         List<Area> out = new ArrayList<>();
         List<Cell> left = new ArrayList<>(cells);
-        while (out.size() < most && !left.isEmpty()) {
-            double[] wild = wild(left, null, 0);
-            Area best = this.best(left, wild);
-            if (best != null) {
-                // the first round took the plants of the base itself for wild ones; now that it is known, leave them out
-                best = this.best(left, wild(left, best, this.sim));
+        while (out.size() < most) {
+            // the first round takes the plants of the base itself for wild ones; once it is known where it is, they are left out
+            Area best = this.best(left, this.wild(cells, out, null), 0.0);
+            for (int round = 0; round < 2 && best != null; round++) {
+                Area was = best;
+                best = this.best(left, this.wild(cells, out, was), this.common(cells, out, was, busy));
+                if (best == null || distance(best, was) <= 32.0) {
+                    break;
+                }
             }
             if (best == null || best.chance < least) {
                 break;
             }
             out.add(best);
-            int cx = (int) Math.floor(best.x / 16.0), cz = (int) Math.floor(best.z / 16.0);
-            left.removeIf(c -> Math.max(Math.abs(c.cx - cx), Math.abs(c.cz - cz)) <= this.load + 1);
+            this.take(left, best);
+        }
+        if (out.size() > 1) {
+            // while they were looked for, the ones still to come took chance away from each of them, but one base does not rule out the next
+            double[] wild = this.wild(cells, out, null);
+            double common = this.common(cells, out, null, busy);
+            for (int i = 0; i < out.size() - 1; i++) {
+                left = new ArrayList<>(cells);
+                for (int k = 0; k < out.size(); k++) {
+                    if (k != i) {
+                        this.take(left, out.get(k));
+                    }
+                }
+                Area again = this.best(left, wild, common), was = out.get(i);
+                if (again != null && again.chance > was.chance && distance(again, was) <= 16.0 * TAKEN) {
+                    out.set(i, again);
+                }
+            }
+            out.sort((p, q) -> Double.compare(q.chance, p.chance));
         }
         return out;
     }
 
+    /** Takes out what a place that was found explains. */
+    private void take(List<Cell> cells, Area found) {
+        int near = Math.max(this.sim + 1, TAKEN), far = this.load + 1;
+        for (int i = 0; i < cells.size(); i++) {
+            Cell c = cells.get(i);
+            int d = away(c, found);
+            if (d <= near || found.online && d <= far) {
+                cells.set(i, c.without(d <= near, found.online || c.old < 0));
+            }
+        }
+    }
+
+    /** Chunks between this one and the middle of a place. */
+    private static int away(Cell c, Area a) {
+        return Math.max(Math.abs(c.cx - (int) Math.floor(a.x / 16.0)), Math.abs(c.cz - (int) Math.floor(a.z / 16.0)));
+    }
+
+    private static double distance(Area a, Area b) {
+        return Math.hypot(a.x - b.x, a.z - b.z);
+    }
+
+    /** Close enough to one of these places that somebody there made its plants grow. */
+    private boolean belongs(Cell c, List<Area> found, Area candidate) {
+        if (candidate != null && away(c, candidate) <= this.sim + BLUR) {
+            return true;
+        }
+        for (Area a : found) {
+            if (away(c, a) <= this.sim + BLUR) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Chance that a place without a base had company for long all the same. Where the plants tell of nobody all around, a used square is a rare thing; where most
+     * chunks are used it is nothing special. Between the two stands the chance that this is land where players were all over the place.
+     */
+    private double common(Collection<Cell> cells, List<Area> found, Area candidate, double busy) {
+        int[] n = this.used(cells, found, candidate);
+        double odds = Math.log(busy / (1.0 - busy)) + BUSY_LAND.log(n[0], n[1]) - QUIET_LAND.log(n[0], n[1]);
+        return 1.0 / (1.0 + Math.exp(-odds)) * (n[0] + BUSY_LAND.alpha) / (n[1] + BUSY_LAND.alpha + BUSY_LAND.beta);
+    }
+
+    /** How many chunks away from these places had company for long, and how many tell. A single one among others that had none is only an odd plant: a player leaves a whole square. */
+    private int[] used(Collection<Cell> cells, List<Area> found, Area candidate) {
+        Map<Long, Integer> tell = new HashMap<>();
+        for (Cell c : cells) {
+            int u = c.used();
+            if (u != 0 && !this.belongs(c, found, candidate)) {
+                tell.put(RadarCore.key(c.cx, c.cz), u);
+            }
+        }
+        int used = 0;
+        for (Map.Entry<Long, Integer> e : tell.entrySet()) {
+            int cx = RadarCore.keyX(e.getKey()), cz = RadarCore.keyZ(e.getKey()), sum = 0;
+            for (int dx = -2; dx <= 2; dx++) {
+                for (int dz = -2; dz <= 2; dz++) {
+                    sum += tell.getOrDefault(RadarCore.key(cx + dx, cz + dz), 0);
+                }
+            }
+            used += sum > 0 || sum == 0 && e.getValue() > 0 ? 1 : 0;
+        }
+        return new int[]{used, tell.size()};
+    }
+
+    /** 1: players without a base were all over this land, -1: they were not, 0: there are too few plants to tell. */
+    int busy(Collection<Cell> cells, List<Area> found) {
+        int[] n = this.used(cells, found, null);
+        return n[1] < 20 ? 0 : n[0] * 10 >= n[1] ? 1 : -1;
+    }
+
     /** How long the chunks out there were in use, learned from their own plants (expectation maximisation). */
-    private static double[] wild(List<Cell> cells, Area without, int radius) {
+    private double[] wild(Collection<Cell> cells, List<Area> found, Area candidate) {
         double[] share = new double[T], next = new double[T];
         double total = 0.0;
         for (double v : WILD) {
@@ -123,15 +268,17 @@ final class RadarField {
         for (int t = 0; t < T; t++) {
             share[t] = WILD[t] / total;
         }
-        int cx = without == null ? 0 : (int) Math.floor(without.x / 16.0), cz = without == null ? 0 : (int) Math.floor(without.z / 16.0);
+        List<Cell> telling = new ArrayList<>();
+        for (Cell c : cells) {
+            if (c.clock != null && !this.belongs(c, found, candidate)) {
+                telling.add(c);
+            }
+        }
         double[] p = new double[T];
         for (int round = 0; round < 8; round++) {
             System.arraycopy(WILD, 0, next, 0, T);
             double sum = total;
-            for (Cell c : cells) {
-                if (c.clock == null || without != null && Math.max(Math.abs(c.cx - cx), Math.abs(c.cz - cz)) <= radius) {
-                    continue;
-                }
+            for (Cell c : telling) {
                 double all = 0.0;
                 for (int t = 0; t < T; t++) {
                     all += p[t] = share[t] * Math.exp(c.clock[t]);
@@ -167,8 +314,9 @@ final class RadarField {
         this.mobSum = new int[size];
         this.plantSum = new int[size];
         this.clockSum = new double[T][size];
-        this.traceMap = new double[size];
-        this.hintMap = new double[size];
+        int wide = this.w + 2 * this.load, places = wide * (this.h + 2 * this.load);
+        this.traceMap = new double[places];
+        this.hintMap = new double[places];
         for (Cell c : cells) {
             int i = this.index(c.cx - minX + 1, c.cz - minZ + 1);
             if (c.changed >= 0) {
@@ -189,8 +337,17 @@ final class RadarField {
                     this.clockSum[t][i] += Math.log((1.0 - STRAY) * Math.exp(c.clock[t]) / all + STRAY);
                 }
             }
-            this.traceMap[i] += c.trace;
-            this.hintMap[i] += c.hint;
+            if (c.trace > 0.0 || c.hint > 0.0) {
+                for (int dz = 1 - REACH.length; dz < REACH.length; dz++) {
+                    for (int dx = 1 - REACH.length; dx < REACH.length; dx++) {
+                        // never beyond the edge: there is more room around the chunks than a trace reaches
+                        int at = (c.cz - minZ + this.load + dz) * wide + c.cx - minX + this.load + dx;
+                        double reach = REACH[Math.max(Math.abs(dx), Math.abs(dz))];
+                        this.traceMap[at] += c.trace * reach;
+                        this.hintMap[at] += c.hint * reach;
+                    }
+                }
+            }
         }
         accumulate(this.changedSum);
         accumulate(this.seenSum);
@@ -245,36 +402,63 @@ final class RadarField {
         return n == 0 ? 0.0 : inside.log(k, n) + outside.log(all - k, allN - n) - outside.log(all, allN);
     }
 
-    private double traces(int cx, int cz) {
-        double sum = 0.0, hints = 0.0;
-        for (int dx = 1 - REACH.length; dx < REACH.length; dx++) {
-            for (int dz = 1 - REACH.length; dz < REACH.length; dz++) {
-                int x = cx + dx, z = cz + dz;
-                if (x >= 0 && z >= 0 && x < this.w && z < this.h) {
-                    double reach = REACH[Math.max(Math.abs(dx), Math.abs(dz))];
-                    sum += this.traceMap[this.index(x + 1, z + 1)] * reach;
-                    hints += this.hintMap[this.index(x + 1, z + 1)] * reach;
+    /** Traces around a place, by its number in the grid of {@link #best}. */
+    private double traces(int place) {
+        return Math.min(MAX_TRACE, this.traceMap[place]) + Math.min(MAX_HINT, this.hintMap[place]);
+    }
+
+    /** How much better a square of plants fits a stay than wild land does. */
+    private static double fit(double sum) {
+        return Math.exp(Math.min(300.0, TRUST * sum));
+    }
+
+    /** For each place the sum over all places within reach of it, in both directions. */
+    private static double[] around(double[] values, int wide, int high, int reach) {
+        double[] rows = new double[values.length], out = new double[values.length];
+        for (int z = 0; z < high; z++) {
+            for (int x = 0; x < wide; x++) {
+                for (int i = Math.max(0, x - reach); i <= Math.min(wide - 1, x + reach); i++) {
+                    rows[z * wide + x] += values[z * wide + i];
                 }
             }
         }
-        return Math.min(MAX_TRACE, sum) + Math.min(MAX_HINT, hints);
+        for (int z = 0; z < high; z++) {
+            for (int i = Math.max(0, z - reach); i <= Math.min(high - 1, z + reach); i++) {
+                for (int x = 0; x < wide; x++) {
+                    out[z * wide + x] += rows[i * wide + x];
+                }
+            }
+        }
+        return out;
     }
 
-    private Area best(List<Cell> cells, double[] wild) {
+    private Area best(List<Cell> cells, double[] wild, double common) {
+        if (cells.isEmpty()) {
+            return null;
+        }
         this.lay(cells, wild);
         int r = this.load, wide = this.w + 2 * r, high = this.h + 2 * r;
-        double[] online = new double[wide * high], lived = new double[wide * high];
+        double[] online = new double[wide * high], lived = new double[wide * high], used = new double[wide * high];
+        for (int i = 0; i < used.length; i++) {
+            int[] near = this.square(i % wide - r, i / wide - r, this.sim);
+            for (int t = LIVED; t < T; t++) {
+                used[i] += LIVED_TIMES[t] * fit(in(this.clockSum[t], near));
+            }
+        }
+        // players without a base leave the same squares of grown plants: so many that together they make up the share of used land
+        double[] others = around(used, wide, high, this.sim);
+        double each = common / ((2 * this.sim + 1) * (2 * this.sim + 1));
         double total = 1.0, top = 0.0;
         int at = -1;
         for (int z = 0; z < high; z++) {
             for (int x = 0; x < wide; x++) {
                 int cx = x - r, cz = z - r, i = z * wide + x;
-                double trace = this.traces(cx, cz);
+                double trace = this.traces(i);
                 int[] near = this.square(cx, cz, this.sim), far = this.square(cx, cz, this.load);
-                double now = 0.0, before = 0.0;
+                double now = 0.0, before = 0.0, wildOrOthers = 1.0 - common + each * others[i];
                 for (int t = 0; t < T; t++) {
                     // a few minutes of growth only mean that somebody passed by some day: that may speak against a longer stay, but not for anybody being here now
-                    double sum = in(this.clockSum[t], near), fit = Math.exp(TRUST * (t < LIVED ? Math.min(0.0, sum) : sum));
+                    double sum = in(this.clockSum[t], near), fit = t < LIVED ? fit(Math.min(0.0, sum)) : fit(sum) / wildOrOthers;
                     now += ONLINE_TIMES[t] * fit;
                     before += LIVED_TIMES[t] * fit;
                 }
@@ -324,16 +508,18 @@ final class RadarField {
             }
         }
         // the shortest stay that fits the plants about as well as the best one: many of them stop growing after an hour
-        double grown = 0.0, most = 0.5;
+        double grown = 0.0, most = 0.0;
         for (int t = LIVED; t < T; t++) {
             most = Math.max(most, in(this.clockSum[t], near));
         }
-        for (int t = LIVED; t < T && grown == 0.0 && most > 0.5; t++) {
+        for (int t = LIVED; t < T && grown == 0.0 && most > 0.5 && common < COMMON; t++) {
             if (in(this.clockSum[t], near) >= most - Math.max(2.0, 0.1 * most)) {
                 grown = GrowthClock.MINUTES[t];
             }
         }
+        int changed = in(this.changedSum, near), seen = in(this.seenSum, near), old = in(this.oldSum, far), mobs = in(this.mobSum, far);
         return new Area((this.x0 + sx - r) * 16.0 + 8.0, (this.z0 + sz - r) * 16.0 + 8.0, Math.max(8.0, Math.sqrt(sq / mass) * 16.0), mass / total, here * 2.0 > mass, minutes,
-            in(this.changedSum, near), in(this.seenSum, near), in(this.oldSum, far), in(this.mobSum, far), grown, in(this.plantSum, near), this.traces(cx, cz));
+            excess(changed, seen, this.allChanged, this.allSeen, CHANGED_IN, CHANGED_OUT) > 0.0 ? changed : 0, seen,
+            excess(old, mobs, this.allOld, this.allMobs, OLD_IN, OLD_OUT) > 0.0 ? old : 0, mobs, grown, in(this.plantSum, near), this.traces((cz + r) * wide + cx + r));
     }
 }

@@ -1,11 +1,15 @@
 package net.caesar.addon.classic.modules;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
  * Tells when a mob was loaded, from its entity number. The server counts all entities of all worlds with one counter and gives out the next
  * number whenever one is spawned or a chunk with it is loaded. The highest number seen at each moment is where the counter stood then, so a lower one is older.
+ *
+ * Some servers hand out made up numbers instead. With a counter the animals of a herd or a chunk follow each other closely, made up numbers are spread
+ * over the whole range and never do. Until some came close together this clock tells nothing.
  */
 final class IdClock {
     private static final int MAX_POINTS = 720;
@@ -14,6 +18,10 @@ final class IdClock {
     private static final double MIN_SECONDS = 4.0;
     /** The least age of what is older than your visit to this server. */
     private static final double BEFORE_SECONDS = 60.0;
+    /** Numbers looked at to tell a counter from made up ones, and how close two of them are when a counter gave them out one after the other. */
+    private static final int SAMPLE = 64, CLOSE = 2000;
+    /** From so many close ones on it is a counter, after so many without that it is none. */
+    private static final int COUNTER = 3, MADE_UP = 8;
 
     private record Point(long at, int id) {
     }
@@ -22,14 +30,25 @@ final class IdClock {
     private final List<Point> points = new ArrayList<>();
     /** A number far above the rest waits for others next to it. */
     private int oddId, oddCount;
+    /** The first numbers seen on this server, sorted. */
+    private final int[] sample = new int[SAMPLE];
+    private int sampled;
+    /** How many of them have another one close by. */
+    private int close;
 
     void reset() {
         this.points.clear();
         this.oddCount = 0;
+        this.sampled = 0;
+        this.close = 0;
     }
 
     void seen(int id, long now, boolean counted) {
-        if (!counted || id <= 0 || id > HIGHEST) {
+        if (!counted || id <= 0) {
+            return;
+        }
+        this.sample(id);
+        if (id > HIGHEST) {
             return;
         }
         if (this.points.isEmpty()) {
@@ -64,6 +83,36 @@ final class IdClock {
         }
     }
 
+    private void sample(int id) {
+        if (this.sampled == SAMPLE || this.close >= COUNTER) {
+            return;
+        }
+        int at = Arrays.binarySearch(this.sample, 0, this.sampled, id);
+        if (at >= 0) {
+            return; // the same mob again
+        }
+        at = -at - 1;
+        System.arraycopy(this.sample, at, this.sample, at + 1, this.sampled - at);
+        this.sample[at] = id;
+        this.sampled++;
+        this.close = 0;
+        for (int i = 0; i < this.sampled; i++) {
+            if (i > 0 && this.sample[i] - this.sample[i - 1] <= CLOSE || i + 1 < this.sampled && this.sample[i + 1] - this.sample[i] <= CLOSE) {
+                this.close++;
+            }
+        }
+    }
+
+    /** The numbers come from a counter. */
+    boolean counts() {
+        return this.close >= COUNTER;
+    }
+
+    /** The server makes the numbers up, so they tell nothing. */
+    boolean madeUp() {
+        return this.sampled >= MADE_UP && !this.counts();
+    }
+
     /** New entities per second, over the whole time on this server; 0 while unknown. */
     double rate() {
         if (this.points.size() < 2) {
@@ -76,7 +125,7 @@ final class IdClock {
 
     /** Seconds between the moment an entity got its number and the given time; negative when it came later, NaN when nobody can tell. */
     double ageAt(int id, long time) {
-        if (this.points.isEmpty() || id > HIGHEST) {
+        if (this.points.isEmpty() || id > HIGHEST || !this.counts()) {
             return Double.NaN;
         }
         Point first = this.points.get(0), last = this.points.get(this.points.size() - 1);

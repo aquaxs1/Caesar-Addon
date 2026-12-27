@@ -11,6 +11,9 @@ import java.util.Arrays;
  * The world generator plants with known odds: kelp of age 20 to 23 and 2 to 11 blocks high, cane of age 0 and 2 to 4 high (61, 28, 11 %), cactus of age 0
  * and 1 to 3 high, cocoa of age 0 to 2, cave vines 23 to 25, nether vines 17 to 25.
  * From both follows how likely each plant looks the way it does after each of the {@link #MINUTES}.
+ *
+ * Some servers do not tell the age of plants: all kelp comes with age 0, all leaves as cut off ones. Taken at their word every wood would be untouched land. There
+ * only the height of the plants counts, which nobody can make up without moving blocks.
  */
 final class GrowthClock {
     /** The times that are compared; the first one stands for "never used". */
@@ -22,6 +25,8 @@ final class GrowthClock {
     /** One plant never says more than this many plants of its kind in a chunk together: they share the same weather. */
     private static final int MAX_PLANTS = 12;
     private static final double[] LOW = {11.0 / 18.0, 5.0 / 18.0, 2.0 / 18.0};
+    /** So many leaves or kelp plants show whether the ages of a chunk can be true. Of the leaves of a wood hardly any are cut off, all of them never. */
+    private static final int LEAVES_TELL = 8, KELP_TELLS = 3;
 
     /** Chance for exactly n random events of the given chance per random tick: [time][n], the last n stands for "or more". */
     private static final double[][] CANE = poisson(1.0, 17), KELP = poisson(0.14, 6), VINE = poisson(0.1, 10), COCOA = poisson(0.2, 3);
@@ -38,6 +43,13 @@ final class GrowthClock {
     private final double[][] sums = new double[16][N];
     private final int[] count = new int[16];
     private final double[] now = new double[N];
+    /** The plants of the chunk: kind, age + 1 and place. */
+    private int[] plants = new int[256];
+
+    /** Set before reading: this server does not tell ages. */
+    boolean noAges;
+    /** After reading: 1 when the ages in this chunk look real, -1 when they cannot be, 0 when nothing in it tells. */
+    int ages;
 
     GrowthClock(RadarStates states) {
         this.states = states;
@@ -63,7 +75,7 @@ final class GrowthClock {
             Arrays.fill(sum, 0.0);
         }
         Arrays.fill(this.count, 0);
-        int leaves = 0;
+        int leaves = 0, living = 0, heads = 0, oldest = -1, youngest = 99, n = 0;
         for (int s = 0; s < chunk.sections(); s++) {
             int[] palette = chunk.palette(s);
             if (palette != null && !this.grows(palette)) {
@@ -80,12 +92,32 @@ final class GrowthClock {
                     leaves++;
                     continue;
                 }
-                if (this.plant(chunk, kind, this.states.age(id), i & 15, s << 4 | i >> 8, i >> 4 & 15)) {
-                    this.add(kind);
+                if (kind == RadarStates.LEAVES) {
+                    living++;
+                    continue;
                 }
+                int age = this.states.age(id);
+                if (kind == RadarStates.KELP) {
+                    heads++;
+                    oldest = Math.max(oldest, age);
+                    youngest = Math.min(youngest, age);
+                }
+                if (n == this.plants.length) {
+                    this.plants = Arrays.copyOf(this.plants, n * 2);
+                }
+                this.plants[n++] = kind << 24 | age + 1 << 17 | s << 12 | i;
             }
         }
-        if (leaves > 0) {
+        boolean madeUp = leaves >= LEAVES_TELL && leaves > living || heads >= KELP_TELLS && oldest == youngest && oldest < 20;
+        this.ages = madeUp ? -1 : living >= LEAVES_TELL || oldest >= 20 ? 1 : 0;
+        boolean blind = this.noAges || madeUp;
+        for (int k = 0; k < n; k++) {
+            int plant = this.plants[k], kind = plant >> 24;
+            if (this.plant(chunk, (byte) kind, blind ? -1 : (plant >> 17 & 127) - 1, plant & 15, plant >> 8 & 0x1FF, plant >> 4 & 15)) {
+                this.add(kind);
+            }
+        }
+        if (leaves > 0 && !blind) {
             for (int t = 0; t < N; t++) {
                 this.now[t] = Math.pow(LEAVES[t], Math.min(leaves, 4));
             }
@@ -120,7 +152,7 @@ final class GrowthClock {
     private boolean grows(int[] palette) {
         for (int id : palette) {
             byte kind = this.states.kind(id);
-            if (kind == RadarStates.KELP || kind > RadarStates.KELP_PLANT) {
+            if (kind == RadarStates.KELP || kind > RadarStates.KELP_PLANT && kind != RadarStates.LEAVES) {
                 return true;
             }
         }
@@ -138,7 +170,7 @@ final class GrowthClock {
         }
     }
 
-    /** Puts the likelihood of one plant into {@link #now}; false when it tells nothing. */
+    /** Puts the likelihood of one plant into {@link #now}; false when it tells nothing. age: -1 when nobody knows it. */
     private boolean plant(ChunkPrint chunk, byte kind, int age, int x, int y, int z) {
         return switch (kind) {
             case RadarStates.KELP -> this.kelp(chunk, age, x, y, z);
@@ -165,7 +197,7 @@ final class GrowthClock {
         return h;
     }
 
-    /** A top with water above goes on growing; at the surface it stops, then only an age no natural kelp has says something. */
+    /** A top with water above goes on growing; at the surface it stops, then only an age no natural kelp has says something. Below 20 it was planted, only its height counts. */
     private boolean kelp(ChunkPrint chunk, int age, int x, int y, int z) {
         boolean free = this.kind(chunk, x, y + 1, z) == RadarStates.WATER;
         if (!free) {
@@ -207,11 +239,11 @@ final class GrowthClock {
     }
 
     private boolean cane(int high, int age) {
-        if (high < 2 || high > 4 || high > 2 && age != 0) {
+        if (high < 2 || high > 4 || high > 2 && age > 0) {
             return false; // cut or planted
         }
         for (int t = 0; t < N; t++) {
-            this.now[t] = high == 2 ? LOW[0] * CANE[t][Math.min(15, Math.max(0, age))] : high == 3 ? LOW[1] + LOW[0] * CANE[t][16] : LOW[2];
+            this.now[t] = high == 2 ? LOW[0] * (age < 0 ? 1.0 - CANE[t][16] : CANE[t][Math.min(15, age)]) : high == 3 ? LOW[1] + LOW[0] * CANE[t][16] : LOW[2];
         }
         return high < 4;
     }
@@ -230,13 +262,12 @@ final class GrowthClock {
         if (above != RadarStates.AIR || high > 3) {
             return false;
         }
-        age = Math.min(15, Math.max(0, age));
         for (int t = 0; t < N; t++) {
             double mean = MINUTES[t] * 60.0 / TICK_SECONDS, p = 0.0;
             for (int from = 1; from <= high; from++) {
                 // 16 random ticks per block; at full height it stops at age 15
-                int ticks = (high - from) * 16 + age;
-                p += LOW[from - 1] * (high == 3 && age == 15 ? tail(mean, ticks) : exactly(mean, ticks));
+                int ticks = (high - from) * 16 + Math.max(0, Math.min(15, age));
+                p += LOW[from - 1] * (age < 0 ? tail(mean, ticks) - (high == 3 ? 0.0 : tail(mean, ticks + 16)) : high == 3 && age >= 15 ? tail(mean, ticks) : exactly(mean, ticks));
             }
             this.now[t] = p;
         }

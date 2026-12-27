@@ -1536,10 +1536,16 @@ public final class BaseFinderModule extends ClientModule implements HudOverlayPr
         return n;
     }
 
-    /** Chance that this is a real base, from how far the score is above the alert score. */
     private int percent(Find find) {
-        double p = 1.0 - Math.exp(-find.score / (this.alertScore.get() * 1.35));
-        return (int) Math.max(1, Math.min(99, Math.round(p * 100.0)));
+        return percent(find.score);
+    }
+
+    /** At this score a chunk is a base with a chance of 63 %. */
+    private static final double LIKELY = 16.2;
+
+    /** Chance that a chunk with this score is a real base. The alert score only leaves weak chunks out: a higher one does not make the strong ones less likely. */
+    static int percent(float score) {
+        return (int) Math.max(1, Math.min(99, Math.round((1.0 - Math.exp(-score / LIKELY)) * 100.0)));
     }
 
     private static class_124 percentColor(int percent) {

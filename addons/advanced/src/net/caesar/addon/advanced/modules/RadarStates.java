@@ -8,9 +8,12 @@ import java.util.function.IntPredicate;
  * the texts of the block states ("kelp[age=3]"), so it knows nothing about the game itself.
  */
 final class RadarStates {
-    static final byte OTHER = 0, AIR = 1, WATER = 2, KELP = 3, KELP_PLANT = 4, CANE = 5, CACTUS = 6, CACTUS_FLOWER = 7, COCOA = 8, CAVE_VINES = 9, DYING_LEAVES = 10, WEEPING_VINES = 11, TWISTING_VINES = 12;
+    static final byte OTHER = 0, AIR = 1, WATER = 2, KELP = 3, KELP_PLANT = 4, CANE = 5, CACTUS = 6, CACTUS_FLOWER = 7, COCOA = 8, CAVE_VINES = 9, DYING_LEAVES = 10, WEEPING_VINES = 11, TWISTING_VINES = 12,
+        LEAVES = 13;
+    /** Kinds of machines and storage, see {@link #gear}. */
+    static final byte NONE = 0, HOPPER = 1, STORE = 2, ENDER = 3, SHULKER = 4, FURNACE = 5, OBSERVER = 6, PISTON = 7, DISPENSER = 8, WIRE = 9, CRAFTER = 10, BEACON = 11, ENCHANTING = 12, GEARS = 13;
 
-    private final byte[] kind, age;
+    private final byte[] kind, age, gear;
     /** Blocks nature never puts anywhere, and those only villages have, so that they mean something below Y 0 alone. */
     private final boolean[] made, village;
     private final boolean[] entity;
@@ -20,6 +23,14 @@ final class RadarStates {
     private final boolean[] masked;
     /** Blocks the last steps of the world generator lay down or move. */
     private final boolean[] laid;
+    /** Ground that servers put over blocks they do not want to show. */
+    private final boolean[] cover;
+    /** Blocks of trial chambers, ancient cities and strongholds, which have machines and chests of their own. */
+    private final boolean[] structure;
+    /** Blocks that show that there is a village, with chests, barrels and furnaces of its own. */
+    private final boolean[] homes;
+    /** Blocks that change their state on their own or with the ones beside them, so that a change of state tells nothing. */
+    private final boolean[] idle;
     private final String[] names;
     /** Number of the block a state belongs to; states of one block stand together. */
     private final int[] block;
@@ -34,6 +45,11 @@ final class RadarStates {
         this.filler = new boolean[size];
         this.masked = new boolean[size];
         this.laid = new boolean[size];
+        this.gear = new byte[size];
+        this.cover = new boolean[size];
+        this.structure = new boolean[size];
+        this.homes = new boolean[size];
+        this.idle = new boolean[size];
         this.names = new String[size];
         this.block = new int[size];
         for (int i = 0; i < size; i++) {
@@ -52,6 +68,11 @@ final class RadarStates {
             this.entity[i] = hasBlockEntity.test(i);
             this.masked[i] = isMasked(name);
             this.laid[i] = isLaid(name);
+            this.gear[i] = gear(name);
+            this.cover[i] = isCover(name);
+            this.structure[i] = isStructure(name);
+            this.homes[i] = name.equals("bell") || name.equals("dirt_path");
+            this.idle[i] = isIdle(name);
             this.filler[i] = switch (name) {
                 case "air", "cave_air", "void_air", "stone", "deepslate", "water", "lava", "bedrock", "netherrack", "end_stone" -> true;
                 default -> false;
@@ -72,7 +93,7 @@ final class RadarStates {
             case "cave_vines" -> CAVE_VINES;
             case "weeping_vines" -> WEEPING_VINES;
             case "twisting_vines" -> TWISTING_VINES;
-            default -> name.endsWith("_leaves") && text.contains("distance=7") && text.contains("persistent=false") ? DYING_LEAVES : OTHER;
+            default -> !name.endsWith("_leaves") || !text.contains("persistent=false") ? OTHER : text.contains("distance=7") ? DYING_LEAVES : LEAVES;
         };
     }
 
@@ -127,6 +148,45 @@ final class RadarStates {
         };
     }
 
+    /** What farms, sorting systems and storage rooms are built of. */
+    private static byte gear(String name) {
+        return switch (name) {
+            case "hopper" -> HOPPER;
+            case "chest", "trapped_chest", "barrel" -> STORE;
+            case "ender_chest" -> ENDER;
+            case "furnace", "blast_furnace", "smoker" -> FURNACE;
+            case "observer" -> OBSERVER;
+            case "piston", "sticky_piston" -> PISTON;
+            case "dispenser", "dropper" -> DISPENSER;
+            case "repeater", "comparator" -> WIRE;
+            case "crafter" -> CRAFTER;
+            case "beacon" -> BEACON;
+            case "enchanting_table" -> ENCHANTING;
+            default -> name.endsWith("shulker_box") ? SHULKER : NONE;
+        };
+    }
+
+    private static boolean isCover(String name) {
+        return switch (name) {
+            case "stone", "deepslate", "granite", "diorite", "andesite", "tuff", "gravel", "dirt", "sand", "red_sand", "sandstone", "red_sandstone", "netherrack", "end_stone" -> true;
+            default -> name.endsWith("terracotta") && !name.endsWith("glazed_terracotta");
+        };
+    }
+
+    private static boolean isStructure(String name) {
+        return switch (name) {
+            case "trial_spawner", "vault", "tuff_bricks", "chiseled_tuff_bricks", "reinforced_deepslate", "end_portal_frame" -> true;
+            default -> false;
+        };
+    }
+
+    private static boolean isIdle(String name) {
+        return switch (name) {
+            case "water", "lava", "bubble_column", "grass_block", "podzol", "mycelium", "snow", "farmland", "fire", "deepslate", "vine", "glow_lichen", "sculk_vein", "redstone_ore", "deepslate_redstone_ore" -> true;
+            default -> name.endsWith("_leaves") || name.endsWith("_fence") || name.endsWith("_wall") || name.endsWith("_pane") || name.endsWith("_stairs") || name.endsWith("_log");
+        };
+    }
+
     /** Blocks of villages and nether fortresses. Their fields change on their own while somebody walks past. */
     private static boolean isVillage(String name) {
         return switch (name) {
@@ -137,6 +197,42 @@ final class RadarStates {
 
     int size() {
         return this.kind.length;
+    }
+
+    /** Which kind of machine or storage block this is, {@link #NONE} for everything else. */
+    byte gear(int id) {
+        return id >= 0 && id < this.gear.length ? this.gear[id] : NONE;
+    }
+
+    boolean isCover(int id) {
+        return id >= 0 && id < this.cover.length && this.cover[id];
+    }
+
+    boolean isStructure(int id) {
+        return id >= 0 && id < this.structure.length && this.structure[id];
+    }
+
+    boolean isVillageMark(int id) {
+        return id >= 0 && id < this.homes.length && this.homes[id];
+    }
+
+    /**
+     * Something works there: the same block switched, opened, filled up or grew. Ground that a server uncovers turns into another block, so this
+     * also tells the two apart where that goes on all the time. Water plants grow into water, the others into air.
+     */
+    boolean isWork(int was, int now) {
+        if (was < 0 || now < 0 || was == now) {
+            return false;
+        }
+        if (this.block(was) == this.block(now)) {
+            return !this.idle[now];
+        }
+        return switch (this.kind(now)) {
+            case KELP -> this.kind(was) == WATER;
+            case KELP_PLANT -> this.kind(was) == KELP;
+            case CANE, CACTUS, CACTUS_FLOWER, WEEPING_VINES, TWISTING_VINES, CAVE_VINES -> this.kind(was) == AIR;
+            default -> false;
+        };
     }
 
     byte kind(int id) {

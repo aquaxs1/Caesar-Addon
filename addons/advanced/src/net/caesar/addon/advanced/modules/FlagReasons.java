@@ -526,9 +526,7 @@ public final class FlagReasons {
                 lines.add(new String[]{String.valueOf(list.get(i).getKey()), pts >= 1.0f ? "+" + Math.round(pts) : ""});
             }
         }
-        // same formula as Base Finder's own percentage
-        double p = 1.0 - Math.exp(-score / (setting(m, "alert-score") * 1.35));
-        return new Section("Base Finder", (int) Math.max(1, Math.min(99, Math.round(p * 100.0))), lines);
+        return new Section("Base Finder", BaseFinderModule.percent(score), lines);
     }
 
     /** The first flagged chunk along the crosshair (its whole column counts), or Long.MIN_VALUE. */

@@ -13,6 +13,7 @@ import java.util.List;
  * every new state goes to the end of the list and states that are gone stay in it. So an entry nothing points to, or one that is out of
  * order, means: this section changed after it was loaded, before you came. Nobody near, no change: without a player no chunk ticks.
  * Ores and plain stone are left out of this, because servers with an anti-xray swap them; everything else keeps its place there too.
+ * Where a server covers up the ground as a whole ({@link #covers}), blocks are missing that are still in the list. There only what no cover can explain counts.
  *
  * Not thread safe: one reader per thread, its buffers are reused.
  */
@@ -20,6 +21,8 @@ final class ChunkPrint {
     private static final int CELLS = 4096;
     /** No section has this many kinds of ore and ground by nature. */
     private static final int PADDING = 16;
+    /** Highest section such structures reach. Further up their stones are the walls of a base. */
+    static final int STRUCTURE_TOP = 1;
 
     /** A block players use that is listed without being there: gone since the chunk was loaded, or hidden by the server. id: its number as in {@link #has}. */
     record Trace(int id, String name, int sectionY) {
@@ -55,6 +58,15 @@ final class ChunkPrint {
     int[] odd = new int[16];
     long[] oddSections = new long[16];
     int oddCount;
+    /** Set before reading: this server covers up ground, also in this chunk. */
+    boolean covers;
+    /** Every section below Y 0 came as one and the same block. The world generator never makes that. */
+    boolean blank;
+    /** Machines and storage blocks that stand there to be seen, and how many there are: kind << 24 | y from the bottom of the world << 8 | z << 4 | x, see {@link RadarStates#gear}. */
+    int[] places = new int[64];
+    int placeCount;
+    /** Part of a trial chamber, an ancient city or a stronghold: machines and chests in it are not built by players. Or part of a village, that has some as well. */
+    boolean structure, village;
 
     ChunkPrint(RadarStates states) {
         this.states = states;
@@ -74,16 +86,25 @@ final class ChunkPrint {
         this.traces.clear();
         this.has.clear();
         this.oddCount = 0;
+        this.blank = false;
+        this.structure = false;
+        this.village = false;
+        this.placeCount = 0;
         if (this.cells.length < sectionCount) {
             this.cells = new short[sectionCount][CELLS];
             this.palettes = new int[sectionCount][];
         }
         try {
-            int listed = 0, odd = 0;
+            int listed = 0, odd = 0, plain = 0;
             for (int s = 0; s < sectionCount; s++) {
                 this.at += 2; // number of blocks that are not air
                 this.section(s);
                 this.skipBiomes();
+                this.gear(s);
+                if (lowestSection + s < 0 && this.palettes[s] != null && this.palettes[s].length == 1 && this.states.isCover(this.palettes[s][0])) {
+                    plain++;
+                    this.blank = plain == -lowestSection;
+                }
                 if (lowestSection + s >= 0 && this.palettes[s] != null && this.palettes[s].length > 1) {
                     listed++;
                     odd += (this.changed >> s & 1L) != 0L ? 1 : 0;
@@ -142,22 +163,21 @@ final class ChunkPrint {
 
     private void history(int s, int[] palette, int[] first) {
         int latest = -1, found = 0, deep = this.lowest + s < 0 ? this.states.blocks() : 0, listed = this.padding(palette);
-        boolean raw = false; // the filling is listed first and no longer there
+        boolean raw = false, covered = this.covers || this.blank; // raw: the filling is listed first and no longer there
         for (int i = 0; i < palette.length; i++) {
             int block = this.states.block(palette[i]) + deep;
             this.has.set(block);
             boolean unused = first[i] == Integer.MAX_VALUE;
-            if (unused) {
-                raw |= i <= 1 && listed < 0 && this.states.isFiller(palette[i]);
-                if (this.states.isMade(palette[i], deep > 0)) {
-                    this.traces.add(new Trace(block, this.states.name(palette[i]), this.lowest + s));
-                }
+            if (unused && this.states.isMade(palette[i], deep > 0)) {
+                this.traces.add(new Trace(block, this.states.name(palette[i]), this.lowest + s));
             }
+            int place = covered ? this.earliest(s, palette, i, first[i], latest) : unused || first[i] <= latest || listed >= 0 && i >= listed ? -1 : first[i];
+            raw |= unused && place < 0 && i <= 1 && listed < 0 && this.states.isFiller(palette[i]);
             if (this.states.isMasked(palette[i])) {
                 continue;
             }
-            if (!unused && first[i] > latest && (listed < 0 || i < listed)) {
-                latest = first[i];
+            if (place >= 0) {
+                latest = place;
                 continue;
             }
             found++;
@@ -176,6 +196,53 @@ final class ChunkPrint {
         if (found > 0) {
             this.changed |= 1L << s;
             this.entries += found;
+        }
+    }
+
+    /**
+     * The first block after the last one where this entry can have been when the list was written: a place that shows it, or one that is covered up now.
+     * -1: there is none, so the entry came later.
+     */
+    private int earliest(int s, int[] palette, int entry, int shown, int last) {
+        boolean cover = this.states.isCover(palette[entry]); // where it is to be seen it may itself be the cover
+        if (!cover && shown <= last) {
+            return -1;
+        }
+        short[] cells = this.cells[s];
+        int end = cover || shown == Integer.MAX_VALUE ? CELLS : shown;
+        for (int n = last + 1; n < end; n++) {
+            int v = cells[n];
+            if (v < palette.length && this.states.isCover(palette[v])) {
+                return n;
+            }
+        }
+        return cover || shown == Integer.MAX_VALUE ? -1 : shown;
+    }
+
+    /** Counts what players build with, as far as it can be seen. */
+    private void gear(int s) {
+        int[] palette = this.palettes[s];
+        if (palette != null) {
+            boolean any = false;
+            for (int id : palette) {
+                any |= this.states.gear(id) != RadarStates.NONE;
+                this.structure |= this.states.isStructure(id) && this.lowest + s <= STRUCTURE_TOP;
+                this.village |= this.states.isVillageMark(id);
+            }
+            if (!any) {
+                return;
+            }
+        }
+        short[] cells = this.cells[s];
+        for (int n = 0; n < CELLS; n++) {
+            int v = cells[n] & 0xFFFF;
+            byte kind = this.states.gear(palette == null ? v : v < palette.length ? palette[v] : -1);
+            if (kind != RadarStates.NONE) {
+                if (this.placeCount == this.places.length) {
+                    this.places = Arrays.copyOf(this.places, this.placeCount * 2);
+                }
+                this.places[this.placeCount++] = kind << 24 | s << 12 | n;
+            }
         }
     }
 

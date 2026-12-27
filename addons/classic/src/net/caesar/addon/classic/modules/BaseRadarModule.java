@@ -3,6 +3,7 @@ package net.caesar.addon.classic.modules;
 import imgui.ImDrawList;
 import imgui.ImGui;
 import io.netty.buffer.Unpooled;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
@@ -10,6 +11,7 @@ import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -18,6 +20,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 import net.anubis.client.chat.ModuleChat;
 import net.anubis.client.event.EventHandler;
 import net.anubis.client.event.Stage;
@@ -105,6 +108,8 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
     /** Places this close together are the same base. */
     private static final double SAME = 96.0;
     private static final double ARRIVED = 12.0;
+    /** So many places are shown at once. */
+    private static final int MOST = 5;
     /** Below this a place is only a guess: shown on the radar, not in the world. */
     private static final double GUESS = 0.15;
 
@@ -379,20 +384,13 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             boolean natural = comesWithChunk(type), counted = isCounted(type);
             this.run(c -> c.mob(id, natural, counted, x, z, now));
         } else if (packet instanceof class_2626 block) {
-            if (block.method_11309().method_10264() >= 0) { // below, the server may only be showing what it had hidden
-                int cx = block.method_11309().method_10263() >> 4, cz = block.method_11309().method_10260() >> 4;
-                this.run(c -> c.change(cx, cz, now));
-            }
+            Changes changes = new Changes(this.lowest);
+            changes.add(block.method_11309(), block.method_11308());
+            this.run(c -> c.blocks(changes.cx, changes.cz, changes.all.toIntArray(), now));
         } else if (packet instanceof class_2637 blocks) {
-            int[] at = new int[]{0, 0, Integer.MIN_VALUE};
-            blocks.method_30621((pos, state) -> {
-                at[0] = pos.method_10263() >> 4;
-                at[1] = pos.method_10260() >> 4;
-                at[2] = Math.max(at[2], pos.method_10264());
-            });
-            if (at[2] >= 0) {
-                this.run(c -> c.change(at[0], at[1], now));
-            }
+            Changes changes = new Changes(this.lowest);
+            blocks.method_30621(changes::add);
+            this.run(c -> c.blocks(changes.cx, changes.cz, changes.all.toIntArray(), now));
         } else if (packet instanceof class_2708 position) {
             class_746 me = class_310.method_1551().field_1724;
             class_10182 to = me == null ? position.comp_3228() : class_10182.method_63639(class_10182.method_63638(me), position.comp_3228(), position.comp_3229());
@@ -430,6 +428,27 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             }
             this.run(c -> c.world(now));
             this.netX = Double.MAX_VALUE;
+        }
+    }
+
+    /** Changed blocks of one chunk the way {@link RadarCore#blocks} wants them, each with the state the game has there until it gets to this packet. */
+    private static final class Changes {
+        final IntArrayList all = new IntArrayList(3);
+        private final class_638 level = class_310.method_1551().field_1687;
+        private final int bottom;
+        int cx, cz;
+
+        Changes(int lowestSection) {
+            this.bottom = lowestSection * 16;
+        }
+
+        void add(class_2338 at, class_2680 state) {
+            this.cx = at.method_10263() >> 4;
+            this.cz = at.method_10260() >> 4;
+            boolean loaded = this.level != null && this.level.method_2935().method_12123(this.cx, this.cz);
+            this.all.add(at.method_10264() - this.bottom << 8 | (at.method_10260() & 15) << 4 | at.method_10263() & 15);
+            this.all.add(loaded ? class_2248.method_9507(this.level.method_8320(at)) : -1);
+            this.all.add(class_2248.method_9507(state));
         }
     }
 
@@ -537,7 +556,7 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             }
         }
         if (this.ticks % LOOK_TICKS == 0) {
-            this.run(c -> this.shot = c.look(System.currentTimeMillis(), 0.05, 3));
+            this.run(c -> this.shot = c.look(System.currentTimeMillis(), 0.05, MOST));
             this.sort();
         }
     }
@@ -661,7 +680,8 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         if (a.online()) {
             return !this.mode.is(USED);
         }
-        return !this.mode.is(ACTIVE) && (a.grown() >= this.minTime.get() || !f.spots().isEmpty());
+        // where the server hides whether somebody is around, a base may be either
+        return !(f.alone() && this.mode.is(ACTIVE)) && (a.grown() >= this.minTime.get() || !f.spots().isEmpty());
     }
 
     private static boolean near(List<double[]> places, RadarField.Area a) {
@@ -724,27 +744,24 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         if (f.percent() < PingLevel.DEFAULT) {
             return online && f.area().chance() >= 0.6 ? "Someone is there" : "Maybe a base";
         }
-        return online ? "Base, someone is there" : f.area().seen() + f.area().mobs() < 3 ? "Base" : "Base, nobody is there";
+        return online ? "Base, someone is there" : f.alone() ? "Base, nobody is there" : "Base";
     }
 
     /** What speaks for it, the strongest first. */
     static List<String> why(RadarCore.Find f) {
         RadarField.Area a = f.area();
         List<String> out = new ArrayList<>();
-        if (!f.spots().isEmpty()) {
-            Map<String, Integer> kinds = new java.util.LinkedHashMap<>();
-            for (RadarCore.Spot s : f.spots()) {
-                kinds.merge(s.what().replace('_', ' '), 1, Integer::sum);
+        Map<String, Integer> hidden = new LinkedHashMap<>();
+        for (RadarCore.Spot s : f.spots()) {
+            if (!s.open()) {
+                hidden.merge(s.what().replace('_', ' '), 1, Integer::sum);
             }
-            StringBuilder b = new StringBuilder("hidden here: ");
-            int n = 0;
-            for (Map.Entry<String, Integer> e : kinds.entrySet()) {
-                if (n++ == 3) {
-                    break;
-                }
-                b.append(n > 1 ? ", " : "").append(e.getValue()).append("x ").append(e.getKey());
-            }
-            out.add(b.toString());
+        }
+        if (!hidden.isEmpty()) {
+            out.add("hidden here: " + list(hidden));
+        }
+        if (!f.built().isEmpty()) {
+            out.add("stands there: " + list(f.built()));
         }
         if (a.changed() > 0) {
             out.add(a.changed() + " of " + a.seen() + " chunks changed before you came");
@@ -756,6 +773,11 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             out.add("plants had company for " + time(a.grown()) + " or more");
         }
         return out;
+    }
+
+    /** The first three of these, with how many there are. */
+    private static String list(Map<String, Integer> kinds) {
+        return kinds.entrySet().stream().limit(3).map(e -> e.getValue() + "x " + e.getKey()).collect(Collectors.joining(", "));
     }
 
     static String time(double minutes) {
@@ -773,6 +795,9 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         }
     }
 
+    /** Seen in a recording from such a server: from above it uncovers one to three chunks around you, from below Y 0 six to eight. */
+    private static final String DIG = "Dig below Y 0 to see more of the ground around you";
+
     /** Which of the senses work on this server. */
     private void check() {
         RadarCore.Shot s = this.shot;
@@ -780,12 +805,16 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             ModuleChat.send(this, "Turn the module on, join a server and wait until the chunks around you are loaded.");
             return;
         }
+        RadarCore.Tricks tricks = s.tricks();
         ModuleChat.send(this, "What this server gives away, from " + s.chunks() + " chunks:");
-        ModuleChat.send(this, "Changed blocks: " + (s.changed() > 0 ? "works, " + s.changed() + " chunks changed before you came" : "nothing changed here yet, check again near other players"));
-        ModuleChat.send(this, "Mob numbers: " + (s.mobs() == 0 ? "no mobs sent here" : s.idsPerSecond() <= 0.0 ? "still measuring, " + s.mobs() + " chunks with mobs" : "works, " + s.old() + " of " + s.mobs() + " chunks were loaded before you"));
-        ModuleChat.send(this, "Plants: " + (s.plants() == 0 ? "nothing that grows here" : "works, " + s.plants() + " chunks tell the time, " + s.grown() + " of them were used for long"));
+        ModuleChat.send(this, "Changed blocks: " + (tricks.covers() ? "the server covers up the ground, only what works or grows counts: " + s.changed() + " chunks"
+            : s.changed() > 0 ? "works, " + s.changed() + " chunks changed before you came" : "nothing changed here yet, check again near other players"));
+        ModuleChat.send(this, "Mob numbers: " + (s.mobs() == 0 ? "no mobs sent here" : tricks.numbers() ? "made up by the server, not used" : s.idsPerSecond() <= 0.0 ? "still measuring, " + s.mobs() + " chunks with mobs"
+            : "works, " + s.old() + " of " + s.mobs() + " chunks were loaded before you"));
+        ModuleChat.send(this, "Plants: " + (s.plants() == 0 ? "nothing that grows here" : (tricks.ages() ? "their age is made up by the server, only their height is used, " : "works, ") + s.plants() + " chunks tell the time, " + s.grown() + " of them were used for long"));
         int all = this.litChunks + this.darkChunks;
         ModuleChat.send(this, "Light below Y 0: " + (all < 40 ? "still looking" : this.litChunks == 0 ? "hidden by the server" : this.litChunks + " of " + all + " chunks have some"));
+        ModuleChat.send(this, "Machines and storage in sight: " + (s.built() == 0 ? "none so far" : s.built() + (s.built() == 1 ? " place" : " places")) + (tricks.covers() ? ". " + DIG : ""));
         if (s.fresh() > 0) {
             ModuleChat.send(this, s.fresh() + " chunks were made just now, nobody has ever been there.");
         }
@@ -880,7 +909,7 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             double y = Double.isNaN(f.y()) ? this.markerY.get() : f.y();
             class_243 at = new class_243(f.x(), y + 1.0, f.z());
             double distance = Math.sqrt(sq(f.x() - eye.field_1352) + sq(f.z() - eye.field_1350));
-            Markers.draw(event.graphics, mc, eye, at, f.area().online() ? "BASE" : "OLD BASE", f.percent() + "%", Markers.distance(distance) + (Double.isNaN(f.y()) ? "" : "  Y " + (int) Math.floor(f.y())) + (f.spots().isEmpty() ? "  +-" + Math.round(f.area().off()) + "m" : ""),
+            Markers.draw(event.graphics, mc, eye, at, f.alone() ? "OLD BASE" : "BASE", f.percent() + "%", Markers.distance(distance) + (Double.isNaN(f.y()) ? "" : "  Y " + (int) Math.floor(f.y())) + (f.spots().isEmpty() ? "  +-" + Math.round(f.area().off()) + "m" : ""),
                 this.color(f), f == this.goal ? 1.0f : 0.8f);
         }
     }
@@ -939,7 +968,10 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             text(dl, tx, y + 12.0f * u, 12.5f * u, 0xF4F0E9, "Base Radar");
             boolean enough = s.chunks() >= 200;
             text(dl, tx, y + 29.0f * u, 9.5f * u, 0xB4B4BE, !enough ? "Listening..." : s.fresh() * 2 > s.chunks() ? "New land, nobody was here before" : "No base around here");
-            text(dl, tx, y + 42.0f * u, 8.5f * u, 0x84848E, s.chunks() + " chunks read, " + (s.changed() + s.old()) + " signs");
+            text(dl, tx, y + 42.0f * u, 8.5f * u, 0x84848E, s.chunks() + " chunks read, " + (s.changed() + s.old() + s.built()) + " signs");
+            if (enough && s.tricks().covers() && eye.field_1351 >= 0.0) {
+                text(dl, tx, y + 54.0f * u, 7.5f * u, 0x84848E, "Hidden ground, dig below Y 0");
+            }
             this.senses(dl, tx, y + h - 17.0f * u, u, s, null);
             return;
         }
@@ -966,15 +998,19 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         dl.addRectFilled(tx, by, tx + full * f.percent() / 100.0f, by + 2.0f * u, abgr(rgb, 1.0f), u);
     }
 
-    /** The four senses, lit when they speak for the place. */
+    /** The four senses, lit when they speak for the place, and struck out when the server makes up what they would hear. */
     private void senses(ImDrawList dl, float x, float y, float u, RadarCore.Shot s, RadarCore.Find f) {
         boolean[] on = f == null ? new boolean[4] : new boolean[]{f.area().changed() > 0, f.area().old() > 0, f.area().grown() > 0.0, !f.spots().isEmpty()};
-        String[] names = {"Blocks", "Mobs", "Plants", "Lamps"};
+        boolean[] blocked = {s.tricks().covers(), s.tricks().numbers(), s.tricks().ages(), false};
+        String[] names = {"Blocks", "Mobs", "Plants", "Builds"};
         int[] colors = {0xFF9A3C, 0xFF4F6E, 0x4FD6A8, 0xFFE066};
         for (int i = 0; i < names.length; i++) {
             float size = 7.5f * u, tw = ImGui.calcTextSizeX(names[i]) * size / ImGui.getFontSize();
             dl.addCircleFilled(x + 2.0f * u, y + 4.0f * u, 2.0f * u, abgr(on[i] ? colors[i] : 0x4A4A54, 1.0f), 12);
             text(dl, x + 6.5f * u, y, size, on[i] ? 0xE6E6EC : 0x6A6A74, names[i]);
+            if (blocked[i] && !on[i]) {
+                dl.addLine(x + 5.5f * u, y + 4.4f * u, x + 7.5f * u + tw, y + 4.4f * u, abgr(0x6A6A74, 1.0f), Math.max(1.0f, 0.7f * u));
+            }
             x += 6.5f * u + tw + 7.0f * u;
         }
     }
