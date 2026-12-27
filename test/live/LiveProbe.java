@@ -133,6 +133,7 @@ public final class LiveProbe implements ClientModInitializer {
                 e.printStackTrace(new PrintWriter(text));
                 log("UNCAUGHT " + t.getName() + " " + text.toString().replace("\n", " / "));
             });
+            case "size" -> on(() -> GLFW.glfwSetWindowSize(window(), (int) number(w, 0), (int) number(w, 1)));
             case "fps" -> on(() -> log("fps " + mc().method_47599()));
             case "say" -> log(rest);
             case "quit" -> {

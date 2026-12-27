@@ -36,7 +36,7 @@ public final class TitleBackdrop {
     private static MenuContext frame;
     private static ImGuiImplGl3 renderer;
     private static boolean failed;
-    private static int fbo, fboTexture = -1;
+    private static int fbo;
     private static long lastNanos;
     private static final Spring RIGHT = new Spring(0), UP = new Spring(0), CLOSER = new Spring(0), ROLL = new Spring(0);
     private static final float[] VIEW = new float[4];
@@ -158,6 +158,7 @@ public final class TitleBackdrop {
             return drawn;
         } catch (Throwable e) {
             failed = true;
+            System.err.println("[Caesar] The menu background is off: " + e);
             ImGui.setCurrentContext(main);
             return false;
         }
@@ -166,22 +167,16 @@ public final class TitleBackdrop {
     private static void renderInto(ImGuiImplGl3 gl3, int texture) {
         int prevDraw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         int prevRead = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
-        if (fbo == 0 || fboTexture != texture) {
-            if (fbo != 0) {
-                GL30.glDeleteFramebuffers(fbo);
-            }
+        if (fbo == 0) {
             fbo = GL30.glGenFramebuffers();
-            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo);
-            GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, texture, 0);
-            if (GL30.glCheckFramebufferStatus(GL30.GL_FRAMEBUFFER) != GL30.GL_FRAMEBUFFER_COMPLETE) {
-                GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDraw);
-                GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
-                throw new IllegalStateException("menu background framebuffer incomplete");
-            }
-            fboTexture = texture;
         }
         GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo);
         try {
+            // attached anew every time: after a resize the game's picture is another texture, often with the same number
+            GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, texture, 0);
+            if (GL30.glCheckFramebufferStatus(GL30.GL_FRAMEBUFFER) != GL30.GL_FRAMEBUFFER_COMPLETE) {
+                throw new IllegalStateException("menu background framebuffer incomplete");
+            }
             gl3.renderDrawData(ImGui.getDrawData());
         } finally {
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDraw);

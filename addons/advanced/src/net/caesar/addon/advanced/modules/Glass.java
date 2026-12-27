@@ -44,7 +44,7 @@ public final class Glass {
     private static int params, paramRows;
     private static FloatBuffer upload;
     private static final int[] DOWN_FBO = new int[LEVELS], DOWN_TEX = new int[LEVELS], UP_FBO = new int[LEVELS], UP_TEX = new int[LEVELS], W = new int[LEVELS], H = new int[LEVELS];
-    private static int source, sourceTexture = -1, frost;
+    private static int source, frost;
     private static final int[] KEEP_TEX = new int[3], KEEP_SAMPLER = new int[3];
     private static float light;
     private static final long START = System.nanoTime();
@@ -503,7 +503,7 @@ public final class Glass {
 
     // ---- pictures under the glass ----
 
-    private static int stage, stageTexture = -1, sheet;
+    private static int stage, sheet;
 
     /**
      * Copies a picture into Minecraft's finished frame, so that glass lying on it blurs and bends it (a web page, an
@@ -522,11 +522,8 @@ public final class Glass {
                 stage = GL30.glGenFramebuffers();
                 sheet = GL30.glGenFramebuffers();
             }
-            if (stageTexture != gl.method_68427()) {
-                stageTexture = gl.method_68427();
-                GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, stage);
-                GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, stageTexture, 0);
-            }
+            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, stage);
+            GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, gl.method_68427(), 0);
             GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, sheet);
             GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, texture, 0);
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, stage);
@@ -586,12 +583,10 @@ public final class Glass {
         if (source == 0) {
             source = GL30.glGenFramebuffers();
         }
-        if (sourceTexture != texture) {
-            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, source);
-            GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, texture, 0);
-            complete();
-            sourceTexture = texture;
-        }
+        // attached anew every time: after a resize the game's picture is another texture, often with the same number
+        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, source);
+        GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, texture, 0);
+        complete();
     }
 
     private static void resize(int w, int h) {
@@ -615,8 +610,6 @@ public final class Glass {
                 GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, tex[i], 0);
                 complete();
             }
-            // the picture behind the glass is a new texture after a resize, even if it got the old number
-            sourceTexture = stageTexture = -1;
         }
     }
 

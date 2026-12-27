@@ -16,7 +16,6 @@ final class FrostGlass {
     private static final int LEVELS = 4;
     private static final int[] FBO = new int[LEVELS + 1], TEX = new int[LEVELS + 1], W = new int[LEVELS + 1], H = new int[LEVELS + 1];
     private static int source;
-    private static int sourceTexture = -1;
     private static int lastFrame = -1;
     private static boolean ready, broken;
 
@@ -80,12 +79,10 @@ final class FrostGlass {
         if (source == 0) {
             source = GL30.glGenFramebuffers();
         }
-        if (sourceTexture != texture) {
-            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, source);
-            GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, texture, 0);
-            check();
-            sourceTexture = texture;
-        }
+        // attached anew every time: after a resize the game's picture is another texture, often with the same number
+        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, source);
+        GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, texture, 0);
+        check();
     }
 
     private static void resize(int w, int h) {

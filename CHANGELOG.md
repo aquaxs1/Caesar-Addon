@@ -15,6 +15,7 @@ New look, inspired by a free example client. That client has no license, so it w
   - Classic addon: Anubis never loaded it since 2.2.0, and with 2.2.5 the game crashed at the start. The addon called a protected method of the client (ClientModule.addSetting); the class is opened now before it is used (SwapPlugin, OpenMixin)
   - Advanced addon on Anubis: the menu styles of 2.2.2 and later never did anything, because the addon exchanged the client's classes after the mixins had been put in. It exchanges them before now (SwapPlugin)
   - Title styles that need the client's own button fell back to the picture menu on Anubis without a word (TitleKit.clientMenu)
+  - The menu background stayed black once the window had changed its size (maximised, full screen): the game's picture is then a new texture with the old number. The title screen uses the same way since this version, so every style except the picture was black. The same is fixed for the blur of Smooth Sober and Liquid Glass (TitleBackdrop, FrostGlass, Glass)
   - The clock on the title screen could lose a digit after coming back from a world or a menu
   - The new look keeps to Anubis' own style in the Classic addon: its defaults are "Classic Panels" and the picture title screen, everything else can be chosen
 - Build: `tools/anubis-1.0/build-2.2.7.sh`. It ends with AddonCheck, which looks up every class, method, field and mixin target an addon jar uses in the original Anubis jar
