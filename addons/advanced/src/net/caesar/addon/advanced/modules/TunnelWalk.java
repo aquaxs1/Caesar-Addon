@@ -659,10 +659,16 @@ final class TunnelWalk {
         }
         if (d == Dig.HIDDEN) {
             // not to be seen from here
-            if (toEnd > 0.15) {
-                return this.walk(mc, me, e, 0.1);
+            if (toEnd > 0.3) {
+                return this.walk(mc, me, e, 0.25);
             }
-            return ++this.unseen > 40 ? this.lost(mc) : State.GOING;
+            if (++this.unseen > 40) {
+                this.avoid.add(block.method_10063());
+                return this.lost(mc);
+            }
+            this.release(mc);
+            this.lookAbout(me, 1.0);
+            return State.GOING;
         }
         // on to the wall while the hands are at work
         class_315 o = mc.field_1690;
@@ -706,15 +712,16 @@ final class TunnelWalk {
         }
         if (++this.miningTicks > MAX_MINING) {
             this.stopMining(mc);
+            this.avoid.add(key);
             return Dig.FAILED;
         }
         double reach = Math.min(4.4, me.method_55754());
         if (this.point == null || this.unseen > 14) {
             this.point = this.aimAt(me, block, eye, reach);
-            this.unseen = 0;
             if (this.point == null) {
                 return Dig.HIDDEN;
             }
+            this.unseen = 0;
         }
         double dx = this.point.field_1352 - eye.field_1352, dy = this.point.field_1351 - eye.field_1351, dz = this.point.field_1350 - eye.field_1350, flat = Math.hypot(dx, dz);
         this.turn(me, flat < 0.05 ? this.view(me) : Math.toDegrees(Math.atan2(-dx, dz)), -Math.toDegrees(Math.atan2(dy, flat)), 0.5);
@@ -726,8 +733,10 @@ final class TunnelWalk {
         class_243 to = eye.method_1019(me.method_5631((float) (me.method_36455() + this.turnPitch), (float) (me.method_36454() + this.turnYaw)).method_1021(reach));
         class_3965 hit = this.level.method_17742(new class_3959(eye, to, class_3959.class_3960.field_17559, class_3959.class_242.field_1348, me));
         class_2338 on = hit.method_17783() == class_239.class_240.field_1332 ? hit.method_17777() : null;
-        if (on == null || !on.equals(block) && !(this.belongs(on, e) && TunnelPath.diggable(this.level, on.method_10263(), on.method_10264(), on.method_10260()))) {
-            this.unseen++;
+        boolean right = on != null && (on.equals(block) || (this.belongs(on, e) || this.open(on.method_10263(), on.method_10264(), on.method_10260()))
+            && TunnelPath.diggable(this.level, on.method_10263(), on.method_10264(), on.method_10260()));
+        if (!right || mc.field_1765 != null && mc.field_1765.method_17783() == class_239.class_240.field_1331) {
+            this.unseen++; // the hand is still on its way, or a mob stands in front of it
             return Dig.WORKING;
         }
         this.unseen = 0;
@@ -775,7 +784,10 @@ final class TunnelWalk {
         return false;
     }
 
-    /** A point on the block the eye can see: a different one every time, rather one close to where the view is. */
+    /**
+     * A point on the block the eye can see: a different one every time, rather one close to where the view is. When carpet, grass or the like covers all of it, a point on
+     * that, so it goes first.
+     */
     private class_243 aimAt(class_746 me, class_2338 block, class_243 eye, double reach) {
         class_265 shape = this.level.method_8320(block).method_26218(this.level, block);
         if (shape.method_1110()) {
@@ -785,8 +797,8 @@ final class TunnelWalk {
         double[] low = {block.method_10263() + b.field_1323, block.method_10264() + b.field_1322, block.method_10260() + b.field_1321};
         double[] high = {block.method_10263() + b.field_1320, block.method_10264() + b.field_1325, block.method_10260() + b.field_1324};
         double[] from = {eye.field_1352, eye.field_1351, eye.field_1350};
-        class_243 found = null;
-        double least = Double.MAX_VALUE;
+        class_243 found = null, cover = null;
+        double least = Double.MAX_VALUE, leastCover = Double.MAX_VALUE;
         for (int n = 0; n < 30; n++) {
             int side = n % 3;
             if (from[side] > low[side] && from[side] < high[side]) {
@@ -801,20 +813,28 @@ final class TunnelWalk {
             if (len > reach - 0.05 || len < 0.01) {
                 continue;
             }
-            double on = 1.0 + 0.05 / len;
-            class_3965 hit = this.level.method_17742(new class_3959(eye, new class_243(from[0] + dx * on, from[1] + dy * on, from[2] + dz * on),
+            double past = 1.0 + 0.05 / len;
+            class_3965 hit = this.level.method_17742(new class_3959(eye, new class_243(from[0] + dx * past, from[1] + dy * past, from[2] + dz * past),
                 class_3959.class_3960.field_17559, class_3959.class_242.field_1348, me));
-            if (hit.method_17783() != class_239.class_240.field_1332 || !hit.method_17777().equals(block)) {
+            if (hit.method_17783() != class_239.class_240.field_1332) {
+                continue;
+            }
+            class_2338 on = hit.method_17777();
+            boolean itself = on.equals(block);
+            if (!itself && !(this.open(on.method_10263(), on.method_10264(), on.method_10260()) && TunnelPath.diggable(this.level, on.method_10263(), on.method_10264(), on.method_10260()))) {
                 continue;
             }
             double turn = Math.abs(NaturalAim.wrap(Math.toDegrees(Math.atan2(-dx, dz)) - me.method_36454())) + Math.abs(-Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz))) - me.method_36455());
             double cost = turn + (this.natural ? this.random.nextDouble() * 18.0 : 0.0);
-            if (cost < least) {
+            if (itself && cost < least) {
                 least = cost;
                 found = new class_243(p[0], p[1], p[2]);
+            } else if (!itself && cost < leastCover) {
+                leastCover = cost;
+                cover = new class_243(p[0], p[1], p[2]);
             }
         }
-        return found;
+        return found != null ? found : cover;
     }
 
     /** The next block between two spots that has to go, from the top down. */

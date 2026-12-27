@@ -173,6 +173,20 @@ public final class TunnelProbe {
                 chest(51, Y, 34);
                 start = new double[] {10.5, Y - 1, 10.5};
             }
+            case "cover" -> {
+                // carpet on the floor, and lichen on the wall behind which the tunnel goes on
+                fill(4, Y, 10, 20, Y + 1, 10, air);
+                fill(24, Y, 10, 50, Y + 1, 10, air);
+                chest(51, Y, 10);
+                put(4, Y, 10, 20, Y, 10, "moss_carpet");
+                put(20, Y, 10, 20, Y + 1, 10, "glow_lichen[east=true]");
+            }
+            case "carpet" -> {
+                // nothing around: straight down through a carpet
+                put(10, Y, 10, 10, Y, 10, "red_carpet");
+                num(RUNNER, "range", 16);
+                seconds = 30;
+            }
             case "surface" -> {
                 fill(4, Y - 10, 30, 50, Y - 9, 30, air);
                 chest(51, Y - 10, 30);
@@ -192,7 +206,7 @@ public final class TunnelProbe {
         cmd("give Probe netherite_pickaxe[enchantments={efficiency:5}]");
         cmd("give Probe diamond_shovel");
         if (name.equals("surface")) {
-            cmd("spreadplayers " + (ox + 20) + " " + (oz + 20) + " 0 1 false Probe");
+            cmd("spreadplayers " + (ox + 40) + " " + (oz + 40) + " 0 38 false Probe");
         } else {
             cmd(String.format(Locale.ROOT, "tp Probe %.2f %.2f %.2f 0 0", ox + start[0], start[1], oz + start[2]));
         }
@@ -334,6 +348,10 @@ public final class TunnelProbe {
         fill(x, y, z, x, y, z, state);
     }
 
+    private static void put(int x0, int y0, int z0, int x1, int y1, int z1, String block) {
+        cmd("fill " + (ox + x0) + " " + y0 + " " + (oz + z0) + " " + (ox + x1) + " " + y1 + " " + (oz + z1) + " " + block);
+    }
+
     private static void chest(int x, int y, int z) {
         set(x, y, z, class_2246.field_10034.method_9564());
     }
@@ -458,8 +476,10 @@ public final class TunnelProbe {
 
     /** Writes down every tick of the client, and what it tells the server about mining. */
     private static final class Recorder {
-        /** The runner is still on. */
+        /** Until the runner is off again. */
         static volatile boolean on;
+        private static boolean ran;
+        private static String scene = "", phase = "";
         private static PrintWriter out;
         private static int ticks;
         private static Channel channel;
@@ -475,6 +495,9 @@ public final class TunnelProbe {
             out = new PrintWriter(Files.newBufferedWriter(file(name + ".csv")));
             out.println("t,x,y,z,yaw,pitch,keys,sprint,ground,wall,phase,step,left,waiting,resets,mining,bar,events");
             ticks = 0;
+            ran = false;
+            scene = name;
+            phase = "";
             on = true;
             listen();
         }
@@ -530,13 +553,30 @@ public final class TunnelProbe {
                 out.printf(Locale.ROOT, "%d,%.4f,%.4f,%.4f,%.3f,%.3f,%d,%d,%d,%d,%s,%s,%s,%s,%s,%d,%s,%s%n", ticks++, me.method_23317(), me.method_23318(), me.method_23321(), me.method_36454(),
                     me.method_36455(), keys, me.method_5624() ? 1 : 0, me.method_24828() ? 1 : 0, me.field_5976 ? 1 : 0, get(m, "phase"), get(walk, "step"), left.invoke(walk), get(walk, "waiting"),
                     resets.invoke(walk), get(walk, "mining") == null ? 0 : 1, get(m, "bar").toString().replace(',', ';'), events);
-                if (!running) {
-                    on = false;
+                String now = get(m, "phase").toString();
+                if (!now.equals(phase) && Boolean.getBoolean("probe.view")) {
+                    view(mc, me, now);
                 }
+                phase = now;
+                ran |= running;
+                on = running || !ran;
             } catch (Throwable e) {
                 log("FAIL record " + e);
                 on = false;
             }
+        }
+
+        /** What the client knows at the height of the feet when a new stage begins, where a server shows the ground bit by bit: walk_&lt;scene&gt;_view.txt */
+        private static void view(class_310 mc, class_746 me, String stage) throws Exception {
+            int y = (int) Math.floor(me.method_23318() + 0.2), x0 = me.method_31477() - 30, z0 = me.method_31479() - 30;
+            StringBuilder text = new StringBuilder("tick " + ticks + " " + stage + ", from " + x0 + " " + y + " " + z0 + "\n");
+            for (int z = 0; z <= 60; z++) {
+                for (int x = 0; x <= 60; x++) {
+                    text.append(x == 30 && z == 30 ? 'P' : mc.field_1687.method_8320(new class_2338(x0 + x, y, z0 + z)).method_26215() ? '.' : '#');
+                }
+                text.append('\n');
+            }
+            Files.writeString(file(scene + "_view.txt"), text, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
         }
 
         /** Sees what goes out to the server. */

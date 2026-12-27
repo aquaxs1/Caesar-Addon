@@ -24,6 +24,7 @@ server can be recorded once and played back to it as often as needed, in seconds
 - `edge.sh <classes>` does the same for the recordings of `border.py`, where every find is a false one. `EdgeKinds` lists what the core takes for changes near a base and far from it
 - `gjson.py <name>` makes the list of visits for a recording that has none, one per teleport (for the bots that make the world in `wild.py`)
 
+- Recordings of players are private, their places are not for anybody else: they never go into this repository, and neither do coordinates from them
 - `Play <file.rec.gz> [its other files in order] [seconds]` plays back what the module's own "Record" button wrote (`RadarRecorder`, a new file every 25 MB), for finds on servers that cannot be set up here. It prints the places the core shows every few seconds and the finds all modules had
 
 **Format** of a recording: one byte for the kind, a double for the seconds since the start, an int for the length, then the content, all big endian. Strings are an int for the length and UTF-8
@@ -32,15 +33,19 @@ server can be recorded once and played back to it as often as needed, in seconds
 - only from the client: 14 where you are, once a second. 15 level event: kind, x, y, z, data. 16 block event: x, y, z, two values, block. 17 sound: name, x, y, z, volume, pitch. 18 sound of an entity: name, number, volume, pitch. 19 note: what a module found. 20 height of the world: lowest section, sections. Sky light is all 0 or all 15 there
 
 **Results** (Paper 1.21.11, view distance 8, simulation distance 5, six bases in six biomes, recorder about 180 blocks away)
-- Occupied bases, 24 first visits (without anti-xray, engine modes 1 and 2, and a server where others had passed): 17 alerts (60 % or more), 8 to 33 blocks off. The other 7, mostly jungle and savanna, only show on the radar with 33 to 56 %, 11 to 83 blocks off. None was missed completely
+- Occupied bases, 30 visits (5, 20 and 60 minutes after the bots moved in, and engine modes 1 and 2): 21 alerts (60 % or more), 4 to 33 blocks off, one 113. The other 9, mostly jungle and savanna,
+  only show on the radar with 30 to 59 %. None was missed completely
 - Later visits in the same session are judged more carefully, because the mobs and changes there may be your own doing: 4 of 6 bases still raise an alert
 - From 200 blocks away 4 of 6 bases raise an alert, from 240 blocks 2 of 6 (kelp and spruce coast), a third shows on the radar
-- 60 wild places: no alert and no guess; the same with everything below Y 0 hidden and plant ages masked
+- 60 wild places: no alert and no guess. With everything below Y 0 hidden one guess of 10 %, which the radar does not show
 - 120 places at the edge of explored land: no alert and no guess. Chunks there were saved half made or never worked before, so trees, patches of stone and flowing water are new in them although nobody is there.
   Before `RadarStates.isLaid` these gave wrong hints ("somebody is there", up to 50 %) at 32 of 60 such places with engine mode 2 and at 46 of 60 without anti-xray
 - Left bases: only found where kelp, cane, cactus, cocoa or vines grow close by, not in plain grassland
 - Places made while the recorder arrives: every new chunk is recognised, no find. This also holds for the half made chunks at the edge of what others explored
-- With everything below Y 0 hidden and plant ages masked: the taiga base, which shows mostly by kelp ages, is found in 1 of 5 visits only; the others stay about the same
+- With everything below Y 0 hidden (`hide`): 17 alerts of 30. The taiga base, which shows mostly by kelp ages, is found in 1 of 5 visits only when the ages are masked as well; the others stay about the same
+- A server that makes up mob numbers and plant ages and hides everything below Y 0 (recording of a player, 11 minutes): the first core raised false alerts of 92 and 80 % there, resting on nothing but those
+  numbers. `RadarCore.Tricks` recognises them now. The raided farm at the end of the recording shows with 95 %, by its hoppers, chests, pistons and observers
+- "Machines and storage in sight" needs amounts that none of 41,506 natural chunks reaches (`RadarCore.Gear`), counted in worlds of this version with structures
 - Paper's own anti-xray adds its ores behind the states read from disk (engine mode 2 and 3) or plain stone (mode 1) and swaps the ground. That is why ores and plain ground do not take part in reading the history
 - Known limit: chunks stay in the server's memory while anybody is within 21 chunks. Where another player stood on your spot a few minutes before you and the base is close enough to keep those chunks loaded,
   their mobs look old as well: the place is found, but 70 to 200 blocks off in 5 of 6 cases (from a spot nobody had used the same bases were 9 to 47 blocks off). Models with a ring of remembered chunks or with several times of moving in were tried and did not help
