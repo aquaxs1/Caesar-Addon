@@ -5,13 +5,13 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import net.anubis.client.chat.ModuleChat;
 import net.anubis.client.config.FriendStore;
 import net.anubis.client.event.EventHandler;
 import net.anubis.client.event.Stage;
 import net.anubis.client.event.impl.BlockUpdateEvent;
+import net.anubis.client.event.impl.PacketAppliedEvent;
 import net.anubis.client.event.impl.Render3DEvent;
 import net.anubis.client.event.impl.TickEvent;
 import net.anubis.client.gui.ChallengeToast;
@@ -22,7 +22,6 @@ import net.anubis.client.module.setting.ColorSetting;
 import net.anubis.client.module.setting.NumberSetting;
 import net.anubis.client.util.FoglessLines;
 import net.anubis.client.util.LevelUtil;
-import net.minecraft.class_1268;
 import net.minecraft.class_1657;
 import net.minecraft.class_1799;
 import net.minecraft.class_1802;
@@ -30,28 +29,31 @@ import net.minecraft.class_1923;
 import net.minecraft.class_1935;
 import net.minecraft.class_2338;
 import net.minecraft.class_2350;
-import net.minecraft.class_238;
-import net.minecraft.class_243;
 import net.minecraft.class_2561;
 import net.minecraft.class_2586;
-import net.minecraft.class_2680;
+import net.minecraft.class_2708;
 import net.minecraft.class_310;
-import net.minecraft.class_315;
 import net.minecraft.class_638;
 import net.minecraft.class_746;
 import net.minecraft.class_7923;
 
 /**
- * Auto Tunnel Runner: walks to the nearest dug tunnel (see {@link TunnelMap}), follows it to its end, goes on to the
- * next one and stops when it comes across a base. On the surface, or when no tunnel is in range, it digs down first and
- * then ahead until one shows up. It steers the player with the normal movement keys and digs like a player would.
+ * Auto Tunnel Runner: walks to the nearest dug tunnel (see {@link TunnelMap}), follows it to its end, whatever direction it runs in, goes on to the next one and stops
+ * when it comes across a base. On the surface, or when no tunnel is in range, it digs down first and then ahead until one shows up. {@link TunnelWalk} steers the player
+ * with the normal keys and notices when the server puts the player back.
  */
 public final class AutoTunnelModule extends ClientModule {
     private static final Set<String> LOOT = Set.of("chest", "trapped_chest", "barrel", "ender_chest", "shulker_box", "hopper", "furnace", "blast_furnace",
         "smoker", "dispenser", "dropper", "crafter", "beacon", "enchanting_table", "brewing_stand", "bed", "mob_spawner");
-    /** Tunnel cells looked ahead while following one. */
-    private static final int AHEAD = 16;
+    /** Blocks looked ahead while following a tunnel. */
+    private static final int AHEAD = 24;
     private static final int STRIP_STEP = 12;
+    /** Put somewhere else by less than this: the server did not accept a move. By more: a teleport. */
+    private static final double TELEPORT = 16.0;
+    /** So many times put back within a minute, and it is no use trying. */
+    private static final int MAX_RESETS = 9;
+    /** Where most tunnels of DonutSMP are: from here down to Y -59 the server shows them, and lava lakes start below Y -54. */
+    private static final float DIG_Y = -50.0f, OLD_DIG_Y = -20.0f;
 
     private enum Phase {
         SEARCH, DESCEND, GO, FOLLOW, STRIP
@@ -60,12 +62,16 @@ public final class AutoTunnelModule extends ClientModule {
     private final BooleanSetting one = this.addSetting("one", new BooleanSetting("1x1 Tunnels", true));
     private final BooleanSetting two = this.addSetting("two", new BooleanSetting("2x1 Tunnels", true));
     private final BooleanSetting wide = this.addSetting("wide", new BooleanSetting("3x3 & Wide Tunnels", true));
+    private final BooleanSetting slanted = this.addSetting("slanted", new BooleanSetting("Slanted Tunnels", true));
     private final NumberSetting minLength = this.addSetting("min-length", new NumberSetting("Min Tunnel Length", 10.0f, 6.0f, 48.0f).step(1.0f));
     private final NumberSetting range = this.addSetting("range", new NumberSetting("Search Range", 64.0f, 16.0f, 112.0f).step(16.0f));
     private final BooleanSetting dig = this.addSetting("dig", new BooleanSetting("Dig", true));
-    private final NumberSetting digY = this.addSetting("dig-y", new NumberSetting("Dig Down To Y", -20.0f, -55.0f, 40.0f).step(1.0f));
+    private final NumberSetting digY = this.addSetting("dig-y", new NumberSetting("Dig Down To Y", DIG_Y, -55.0f, 40.0f).step(1.0f));
     private final BooleanSetting strip = this.addSetting("strip", new BooleanSetting("Dig Ahead When No Tunnel", true));
     private final NumberSetting maxStrip = this.addSetting("max-strip", new NumberSetting("Max Dig Ahead (blocks)", 300.0f, 20.0f, 2000.0f).step(20.0f));
+    private final BooleanSetting natural = this.addSetting("natural", new BooleanSetting("Natural Movement", true));
+    private final NumberSetting wobble = this.addSetting("wobble", new NumberSetting("Wobble (%)", 100.0f, 20.0f, 200.0f).step(10.0f));
+    private final NumberSetting resetWait = this.addSetting("reset-wait", new NumberSetting("Longest Wait When Set Back (s)", 2.0f, 0.5f, 10.0f).step(0.5f));
     private final BooleanSetting sprint = this.addSetting("sprint", new BooleanSetting("Sprint", true));
     private final NumberSetting minPercent = this.addSetting("min-percent", new NumberSetting("Stop At Base Percent", PingLevel.DEFAULT, 20.0f, 99.0f).step(1.0f));
     private final BooleanSetting loot = this.addSetting("stop-storage", new BooleanSetting("Stop At Storage & Spawners", true));
@@ -79,7 +85,8 @@ public final class AutoTunnelModule extends ClientModule {
     private static volatile AutoTunnelModule instance;
     private final ArrayDeque<FindLog.Entry> offers = new ArrayDeque<>();
     private final TunnelMap map = new TunnelMap();
-    /** Cells already walked, and tunnels that cannot be reached. */
+    private final TunnelWalk walk = new TunnelWalk();
+    /** Cells already walked, and those of tunnels that cannot be reached. */
     private final LongOpenHashSet visited = new LongOpenHashSet();
     private final LongOpenHashSet blocked = new LongOpenHashSet();
     private final LongOpenHashSet known = new LongOpenHashSet();
@@ -88,15 +95,14 @@ public final class AutoTunnelModule extends ClientModule {
     private Phase phase = Phase.SEARCH;
     private class_638 level;
     private TunnelMap.Tunnel tunnel;
+    /** The way ahead, in the tunnel (any direction) and when digging (along an axis). */
+    private double headX, headZ;
     private int dirX, dirZ, stripped, stripTurns, tunnelsDone;
     private TunnelPath search;
-    private List<class_2338> path = List.of();
-    private int step, stuck, replans;
-    private double bestLeft;
-    private class_2338 mining;
-    private int miningTicks, ticks, phaseTicks, waitTicks, lootTicks;
-    private boolean keys, mapReady, pathDig;
-    private double lastX, lastY, lastZ;
+    private int replans, ticks, phaseTicks, waitTicks, settle;
+    private boolean mapReady;
+    private double lastX, lastY, lastZ, movedBy;
+    private double followX, followZ;
     private double spotX, spotY, spotZ;
     private int spotTicks, deepest, shallowTicks;
     private String bar = "";
@@ -107,6 +113,7 @@ public final class AutoTunnelModule extends ClientModule {
         this.digY.visibleWhen(this.dig::get);
         this.strip.visibleWhen(this.dig::get);
         this.maxStrip.visibleWhen(() -> this.dig.get() && this.strip.get());
+        this.wobble.visibleWhen(this.natural::get);
         this.lootRange.visibleWhen(this.loot::get);
     }
 
@@ -115,15 +122,20 @@ public final class AutoTunnelModule extends ClientModule {
         return false;
     }
 
-    // 2.2.6: finders ping from 80 % on, not from 60 % any more. A percentage somebody chose stays.
+    // 2.2.6: finders ping from 80 % on, not from 60 % any more. 2.2.7: digs down to where the tunnels are. A value somebody chose stays.
     @Override
     public int settingsVersion() {
-        return 1;
+        return 2;
     }
 
     @Override
     public void migrateSettings(int from) {
-        PingLevel.lift(this.minPercent);
+        if (from < 1) {
+            PingLevel.lift(this.minPercent);
+        }
+        if (from < 2 && this.digY.get() == OLD_DIG_Y) {
+            this.digY.set(DIG_Y);
+        }
     }
 
     @Override
@@ -140,6 +152,7 @@ public final class AutoTunnelModule extends ClientModule {
             ModuleChat.send(this, ModuleChat.body().text("Turned ").value("Base Finder").text(" on, it judges what the runner passes."));
         }
         this.map.reset();
+        this.walk.reset();
         this.visited.clear();
         this.blocked.clear();
         this.known.clear();
@@ -155,6 +168,8 @@ public final class AutoTunnelModule extends ClientModule {
         this.spotTicks = 0;
         this.deepest = Integer.MAX_VALUE;
         this.shallowTicks = 0;
+        this.movedBy = 0.0;
+        this.settle = 0;
         this.lastX = me.method_23317();
         this.lastY = me.method_23318();
         this.lastZ = me.method_23321();
@@ -172,9 +187,9 @@ public final class AutoTunnelModule extends ClientModule {
 
     @Override
     protected void onDisable() {
-        this.halt(class_310.method_1551());
+        this.walk.halt(class_310.method_1551());
+        this.walk.reset();
         this.search = null;
-        this.path = List.of();
         this.tunnel = null;
         this.map.reset();
         this.offers.clear();
@@ -193,7 +208,25 @@ public final class AutoTunnelModule extends ClientModule {
         this.map.changed(event.pos.method_10263(), event.pos.method_10260());
     }
 
+    /** The server just put the player somewhere: by how much is compared with where the last tick ended. */
+    @EventHandler
+    public void onPacketApplied(PacketAppliedEvent event) {
+        class_746 me = class_310.method_1551().field_1724;
+        if (event.packet instanceof class_2708 && me != null) {
+            double dx = me.method_23317() - this.lastX, dy = me.method_23318() - this.lastY, dz = me.method_23321() - this.lastZ;
+            this.movedBy = Math.max(this.movedBy, Math.sqrt(dx * dx + dy * dy + dz * dz));
+        }
+    }
+
     // ---- main loop ----------------------------------------------------------------------------------------------
+
+    @EventHandler
+    public void onTickStart(TickEvent event) {
+        class_746 me = class_310.method_1551().field_1724;
+        if (me != null) {
+            this.walk.settle(me);
+        }
+    }
 
     @EventHandler(stage = Stage.POST)
     public void onTick(TickEvent event) {
@@ -201,27 +234,31 @@ public final class AutoTunnelModule extends ClientModule {
         class_746 me = mc.field_1724;
         class_638 level = mc.field_1687;
         if (me == null || level == null || mc.field_1761 == null) {
-            this.halt(mc);
+            this.walk.halt(mc);
             return;
         }
         if (me.method_29504()) {
             this.finish(ModuleChat.body().danger("You died").text(", Auto Tunnel Runner stopped."), null);
             return;
         }
-        double jump = Math.abs(me.method_23317() - this.lastX) + Math.abs(me.method_23321() - this.lastZ);
+        double jump = Math.abs(me.method_23317() - this.lastX) + Math.abs(me.method_23321() - this.lastZ), moved = this.movedBy;
+        this.movedBy = 0.0;
         this.lastX = me.method_23317();
         this.lastY = me.method_23318();
         this.lastZ = me.method_23321();
-        if (level != this.level || jump > 16.0) {
+        this.walk.setup(this.natural.get() ? this.wobble.get() / 100.0 : 0.0, this.sprint.get(), this.resetWait.get());
+        if (level != this.level || jump > TELEPORT || moved > TELEPORT) {
             // another place: start over there
             this.level = level;
-            this.halt(mc);
+            this.walk.halt(mc);
+            this.walk.reset();
             this.map.reset();
             this.blocked.clear();
             this.stripped = 0;
             this.stripTurns = 0;
             this.deepest = Integer.MAX_VALUE;
             this.shallowTicks = 0;
+            this.settle = 0;
             this.enter(Phase.SEARCH);
             return;
         }
@@ -230,13 +267,16 @@ public final class AutoTunnelModule extends ClientModule {
         if (this.danger(mc, me, level) || this.discovery(mc, me)) {
             return;
         }
+        if (moved > 0.05 && this.setBack(mc, me)) {
+            return;
+        }
         this.mapReady = this.map.tick(level, me.method_31477(), me.method_31479(), Math.max(1, this.range.getInt() >> 4), this.minLength.getInt());
         if (mc.field_1755 != null) {
-            this.halt(mc);
+            this.walk.halt(mc);
             this.bar(this.name() + " - paused, a menu is open");
             return;
         }
-        this.visit(me.method_31477(), feetY(me), me.method_31479());
+        this.visit(me);
         if (Math.abs(me.method_23317() - this.spotX) + Math.abs(me.method_23318() - this.spotY) + Math.abs(me.method_23321() - this.spotZ) > 1.5) {
             this.spotX = me.method_23317();
             this.spotY = me.method_23318();
@@ -246,15 +286,35 @@ public final class AutoTunnelModule extends ClientModule {
             this.finish(ModuleChat.body().warn("Stuck").text(me.method_5799() ? " in water" : "").text(", Auto Tunnel Runner stopped."), null);
             return;
         }
-        switch (this.phase) {
-            case SEARCH -> this.searchTick(mc, me, level);
-            case DESCEND, STRIP -> this.digTick(mc, me, level);
-            case GO -> this.goTick(mc, me, level);
-            case FOLLOW -> this.followTick(mc, me, level);
+        if (this.walk.waiting()) {
+            // put back a moment ago
+            this.walk.tick(mc, me, level);
+        } else {
+            switch (this.phase) {
+                case SEARCH -> this.searchTick(mc, me, level);
+                case DESCEND, STRIP -> this.digTick(mc, me, level);
+                case GO -> this.goTick(mc, me, level);
+                case FOLLOW -> this.followTick(mc, me, level);
+            }
         }
         if (this.isEnabled()) {
             this.bar(this.status(me));
         }
+    }
+
+    /** The server did not accept the last steps: lets go, waits for a moment and plans the way again. True when it is no use. */
+    private boolean setBack(class_310 mc, class_746 me) {
+        this.walk.halt(mc);
+        this.walk.setBack(me);
+        this.search = null;
+        if (this.walk.resets() >= MAX_RESETS) {
+            this.finish(ModuleChat.body().warn("The server keeps setting you back").text(" (").value(MAX_RESETS).text(" times in a minute). Auto Tunnel Runner stopped."), "The server keeps setting you back");
+            return true;
+        }
+        if (this.phase == Phase.FOLLOW && this.walk.resetsHere() > 3) {
+            this.block(this.tunnel);
+        }
+        return false;
     }
 
     private void enter(Phase next) {
@@ -262,29 +322,35 @@ public final class AutoTunnelModule extends ClientModule {
         this.phaseTicks = 0;
         this.waitTicks = 0;
         this.search = null;
-        this.path = List.of();
-        this.step = 0;
-        this.stuck = 0;
+        this.walk.drop();
     }
 
     private String status(class_746 me) {
         String at = this.name() + " - ";
+        if (this.walk.waiting()) {
+            int n = this.walk.resets();
+            return at + "the server set you back, waiting a moment" + (n > 1 ? " (" + n + " times in a minute)" : "");
+        }
         return switch (this.phase) {
             case SEARCH -> at + "looking for tunnels";
-            case DESCEND -> at + "digging down to Y " + this.digY.getInt() + " (Y " + feetY(me) + ")";
+            case DESCEND -> at + "digging down to Y " + this.digY.getInt() + " (Y " + TunnelWalk.feetY(me) + ")";
             case STRIP -> at + "no tunnel near, digging ahead (" + this.stripped + "/" + this.maxStrip.getInt() + ")";
-            case GO -> at + "going to a " + this.tunnel.size() + " tunnel, " + Math.round(this.distanceTo(me, this.tunnel)) + " blocks";
-            case FOLLOW -> at + "following a " + this.tunnel.size() + " tunnel";
+            case GO -> at + "going to a " + this.name(this.tunnel) + ", " + Math.round(this.distanceTo(me, this.tunnel)) + " blocks";
+            case FOLLOW -> at + "following a " + this.name(this.tunnel);
         };
     }
 
+    private String name(TunnelMap.Tunnel t) {
+        return (t.slanted() ? "slanted " : "") + t.size() + " tunnel";
+    }
+
     private void searchTick(class_310 mc, class_746 me, class_638 level) {
-        this.halt(mc);
-        if (!footing(me)) {
+        this.walk.stand(mc, me, level);
+        if (!TunnelWalk.footing(me)) {
             return;
         }
-        // let the chunks around the player be read first; after a dig the server also needs a moment to show them
-        if (!this.mapReady && this.phaseTicks < 200 || this.phaseTicks < 10) {
+        // let the chunks around the player be read first; servers that hide the ground need a moment to show it
+        if (!this.mapReady && this.phaseTicks < 200 || this.phaseTicks < Math.max(10, this.settle)) {
             return;
         }
         if (this.pick(me)) {
@@ -296,7 +362,8 @@ public final class AutoTunnelModule extends ClientModule {
             }
             return;
         }
-        if (feetY(me) > this.digY.getInt() + 1 && this.stripped == 0) {
+        this.settle = 0;
+        if (TunnelWalk.feetY(me) > this.digY.getInt() + 1 && this.stripped == 0) {
             this.enter(Phase.DESCEND);
         } else if (this.strip.get() && this.stripped < this.maxStrip.getInt()) {
             this.enter(Phase.STRIP);
@@ -312,6 +379,7 @@ public final class AutoTunnelModule extends ClientModule {
             return false;
         }
         this.tunnel = best;
+        this.replans = 0;
         this.enter(Phase.GO);
         return true;
     }
@@ -325,11 +393,11 @@ public final class AutoTunnelModule extends ClientModule {
                 case TWO -> this.two.get();
                 case WIDE -> this.wide.get();
             };
-            if (!on || this.blocked.contains(class_2338.method_10064(t.x(), t.y(), t.z()) * 2 + (t.alongX() ? 1 : 0))) {
+            if (!on || t.slanted() && !this.slanted.get()) {
                 continue;
             }
             double d = this.distanceTo(me, t);
-            if (d >= closest || this.fresh(t) < this.minLength.getInt()) {
+            if (d >= closest || this.fresh(t, 0, t.length()) < this.minLength.getInt()) {
                 continue;
             }
             closest = d;
@@ -338,167 +406,202 @@ public final class AutoTunnelModule extends ClientModule {
         return best;
     }
 
-    private int fresh(TunnelMap.Tunnel t) {
+    private boolean fresh(TunnelMap.Tunnel t, int i) {
+        long cell = t.cell(i);
+        return !this.visited.contains(cell) && !this.blocked.contains(cell);
+    }
+
+    /** Blocks of the tunnel nobody walked yet, between two points of it. */
+    private int fresh(TunnelMap.Tunnel t, int from, int to) {
         int n = 0;
-        for (int i = 0; i < t.length(); i++) {
-            if (!this.visited.contains(class_2338.method_10064(t.cellX(i), t.y(), t.cellZ(i)))) {
-                n++;
-            }
+        for (int i = from; i < to; i++) {
+            n += this.fresh(t, i) ? 1 : 0;
         }
         return n;
     }
 
-    /** Distance to the closest cell of the tunnel that was not walked yet. */
+    /** Distance to the closest part of the tunnel that was not walked yet. */
     private double distanceTo(class_746 me, TunnelMap.Tunnel t) {
         double best = Double.MAX_VALUE;
         for (int i = 0; i < t.length(); i++) {
-            if (!this.visited.contains(class_2338.method_10064(t.cellX(i), t.y(), t.cellZ(i)))) {
-                double dx = t.cellX(i) + 0.5 - me.method_23317(), dy = t.y() - me.method_23318(), dz = t.cellZ(i) + 0.5 - me.method_23321();
-                best = Math.min(best, dx * dx + dy * dy + dz * dz);
+            if (this.fresh(t, i)) {
+                best = Math.min(best, Math.hypot(t.away(i, me.method_23317(), me.method_23321()), t.y() - me.method_23318()));
             }
         }
-        return Math.sqrt(best);
+        return best;
     }
 
     private void goTick(class_310 mc, class_746 me, class_638 level) {
         TunnelMap.Tunnel t = this.tunnel;
-        int y = feetY(me);
-        if (Math.abs(y - t.y()) <= 0 && onLine(t, me.method_31477(), me.method_31479())) {
+        if (this.isIn(t, me) && TunnelWalk.footing(me)) {
             this.follow(me, t);
             return;
         }
-        if (this.path.isEmpty()) {
+        if (this.walk.path().isEmpty()) {
+            LongOpenHashSet cells = new LongOpenHashSet();
+            List<double[]> marks = new ArrayList<>();
+            for (int i = 0; i < t.length(); i++) {
+                if (this.fresh(t, i)) {
+                    cells.add(t.cell(i));
+                    if (marks.isEmpty() || i % 3 == 0) {
+                        marks.add(new double[] {Math.floor(t.x(i)), Math.floor(t.z(i))});
+                    }
+                }
+            }
             TunnelPath.Goal goal = new TunnelPath.Goal() {
                 @Override
-                public boolean reached(int x, int cy, int z) {
-                    return cy == t.y() && onLine(t, x, z) && !AutoTunnelModule.this.visited.contains(class_2338.method_10064(x, cy, z));
+                public boolean reached(int x, int y, int z) {
+                    return y == t.y() && cells.contains(class_2338.method_10064(x, y, z));
                 }
 
                 @Override
-                public double left(int x, int cy, int z) {
-                    int along = t.alongX() ? x - t.x() : z - t.z(), across = t.alongX() ? z - t.z() : x - t.x();
-                    return Math.abs(across) + Math.max(0, Math.max(-along, along - t.length() + 1)) + Math.abs(cy - t.y());
+                public double left(int x, int y, int z) {
+                    double best = Double.MAX_VALUE;
+                    for (double[] m : marks) {
+                        double dx = Math.abs(m[0] - x), dz = Math.abs(m[1] - z);
+                        best = Math.min(best, Math.max(dx, dz) + 0.414 * Math.min(dx, dz));
+                    }
+                    return best + Math.abs(y - t.y());
                 }
             };
-            this.plan(mc, me, level, goal, () -> this.block(t));
+            this.plan(mc, me, level, goal, this.dig.get(), () -> this.block(t));
             return;
         }
-        if (!this.walk(mc, me, level)) {
-            this.path = List.of();
-            if (++this.replans > 6) {
-                this.block(t);
-            }
-        }
+        this.advance(mc, me, level, 6, () -> this.block(t));
     }
 
-    private static boolean onLine(TunnelMap.Tunnel t, int x, int z) {
-        int along = t.alongX() ? x - t.x() : z - t.z();
-        return (t.alongX() ? z == t.z() : x == t.x()) && along >= 0 && along < t.length();
+    /** Close enough to its middle, on its floor. */
+    private boolean isIn(TunnelMap.Tunnel t, class_746 me) {
+        return TunnelWalk.feetY(me) == t.y() && t.away(t.nearest(me.method_23317(), me.method_23321()), me.method_23317(), me.method_23321()) <= Math.max(0.6, t.width() * 0.5);
     }
 
+    /** This tunnel is out of reach: its cells do not count any more. */
     private void block(TunnelMap.Tunnel t) {
-        this.blocked.add(class_2338.method_10064(t.x(), t.y(), t.z()) * 2 + (t.alongX() ? 1 : 0));
+        for (int i = 0; i < t.length(); i++) {
+            this.blocked.add(t.cell(i));
+        }
         this.replans = 0;
         this.enter(Phase.SEARCH);
     }
 
     /** At the tunnel: takes the direction with more ground not walked yet. */
     private void follow(class_746 me, TunnelMap.Tunnel t) {
-        int here = t.nearest(me.method_23317(), me.method_23321()), back = 0, ahead = 0;
-        for (int i = 0; i < t.length(); i++) {
-            if (!this.visited.contains(class_2338.method_10064(t.cellX(i), t.y(), t.cellZ(i)))) {
-                if (i < here) {
-                    back++;
-                } else {
-                    ahead++;
-                }
-            }
-        }
-        int sign = ahead >= back ? 1 : -1;
-        this.dirX = t.alongX() ? sign : 0;
-        this.dirZ = t.alongX() ? 0 : sign;
+        int here = t.nearest(me.method_23317(), me.method_23321()), last = t.length() - 1;
+        boolean back = this.fresh(t, 0, here) > this.fresh(t, here, t.length());
+        int a = Math.max(0, Math.min(last - 1, here - 4)), b = Math.min(last, a + 8);
+        double dx = t.x(b) - t.x(a), dz = t.z(b) - t.z(a), way = Math.max(0.01, Math.hypot(dx, dz)) * (back ? -1.0 : 1.0);
+        this.headX = dx / way;
+        this.headZ = dz / way;
         this.replans = 0;
         this.stripped = 0;
         this.stripTurns = 0;
+        this.followX = me.method_23317();
+        this.followZ = me.method_23321();
         this.enter(Phase.FOLLOW);
-        ModuleChat.send(this, ModuleChat.body().good(t.size() + " tunnel").text(" at ").coords(me.method_31477(), t.y(), me.method_31479()).text(", following it " + heading(this.dirX, this.dirZ) + "."));
+        ModuleChat.send(this, ModuleChat.body().good(this.name(t)).text(" at ").coords(me.method_31477(), t.y(), me.method_31479()).text(", following it " + heading(this.headX, this.headZ) + "."));
     }
 
     private void followTick(class_310 mc, class_746 me, class_638 level) {
         TunnelMap.Tunnel t = this.tunnel;
-        int left = this.path.isEmpty() ? 0 : this.path.size() - 1 - this.step;
-        if (left < 5 && this.search == null && me.method_24828()) {
-            // look at the world itself: more of the tunnel shows up while walking
-            int x = t.alongX() ? me.method_31477() : t.x(), z = t.alongX() ? t.z() : me.method_31479();
-            int far = 0;
-            boolean unknown = false;
-            for (int i = 1; i <= AHEAD; i++) {
-                int px = x + this.dirX * i, pz = z + this.dirZ * i;
-                if (!LevelUtil.isLoaded(level, px >> 4, pz >> 4) || TunnelMap.hidden(level, px, t.y(), pz)) {
-                    unknown = true;
-                    break;
-                }
-                if (!TunnelPath.open(level, px, t.y(), pz) || t.height() > 1 && !TunnelPath.open(level, px, t.y() + 1, pz)) {
-                    break;
-                }
-                far = i;
+        for (int i = 0; i < t.length(); i++) {
+            // in a wide tunnel the player walks beside its middle
+            if (t.away(i, me.method_23317(), me.method_23321()) < 2.6) {
+                this.visited.add(t.cell(i));
             }
-            if (far <= left) {
-                if (left == 0) {
-                    this.halt(mc);
-                    if (++this.waitTicks > (unknown ? 60 : 10)) {
-                        this.tunnelsDone++;
-                        this.enter(Phase.SEARCH); // the end, or a bend: the next nearest tunnel is often the one around the corner
-                    }
-                    return;
-                }
+        }
+        if (this.walk.left() < 9 && TunnelWalk.footing(me) && !this.extend(mc, me, level, t)) {
+            return;
+        }
+        this.advance(mc, me, level, 6, () -> this.block(t));
+    }
+
+    /** Looks at the world itself how the tunnel goes on: more of it shows up while walking. False when it stands and looks. */
+    private boolean extend(class_310 mc, class_746 me, class_638 level, TunnelMap.Tunnel t) {
+        List<TunnelWalk.Spot> old = this.walk.path();
+        int step = this.walk.step(), left = this.walk.left();
+        if (left > 1) {
+            TunnelWalk.Spot a = old.get(Math.max(0, step - 3)), b = old.get(old.size() - 1);
+            double dx = b.x() - a.x(), dz = b.z() - a.z(), way = Math.hypot(dx, dz);
+            if (way > 2.0) {
+                this.headX = dx / way;
+                this.headZ = dz / way;
+            }
+        }
+        boolean[] unknown = new boolean[1];
+        TunnelTrace ahead = new TunnelTrace((x, y, z) -> {
+            if (!LevelUtil.isLoaded(level, x >> 4, z >> 4) || TunnelMap.hidden(level, x, y, z)) {
+                unknown[0] = true;
+                return TunnelTrace.HIDDEN;
+            }
+            return this.walk.avoid().contains(class_2338.method_10064(x, y, z)) || !TunnelPath.open(level, x, y, z) ? TunnelTrace.SOLID : TunnelTrace.OPEN;
+        });
+        TunnelTrace.Line line = ahead.ahead(me.method_23317(), t.y(), me.method_23321(), this.headX, this.headZ, t.height() > 1, AHEAD);
+        List<TunnelWalk.Spot> way = new ArrayList<>();
+        way.add(new TunnelWalk.Spot(me.method_23317(), t.y(), me.method_23321()));
+        for (int i = 0; i < line.length() && TunnelPath.floor(level, line.cellX(i), t.y() - 1, line.cellZ(i)); i++) {
+            way.add(new TunnelWalk.Spot(line.x()[i], t.y(), line.z()[i]));
+        }
+        if (way.size() - 1 > left + 1) {
+            this.waitTicks = 0;
+            if (t.height() > 1) {
+                this.walk.go(way, false);
+                return true;
+            }
+            // one block high: the ceiling has to go on the way
+            TunnelWalk.Spot end = way.get(way.size() - 1);
+            TunnelPath p = new TunnelPath(level, feet(me), near(end.bx(), t.y(), end.bz()), this.dig.get(), this.walk.avoid());
+            TunnelPath.State s = p.step();
+            for (int i = 0; s == TunnelPath.State.SEARCHING && i < 3; i++) {
+                s = p.step();
+            }
+            if (s == TunnelPath.State.FOUND) {
+                this.walk.go(TunnelWalk.spots(p.path()), this.dig.get());
+                return true;
+            }
+        }
+        if (left > 0) {
+            return true;
+        }
+        // the end, or a bend: the next nearest tunnel is often the one around the corner
+        this.walk.stand(mc, me, level);
+        if (++this.waitTicks > (unknown[0] ? 60 : hides(level, me) ? 30 : 10)) {
+            if (Math.hypot(me.method_23317() - this.followX, me.method_23321() - this.followZ) < 2.0) {
+                this.block(t); // did not get anywhere in it
             } else {
-                int gx = x + this.dirX * far, gz = z + this.dirZ * far;
-                boolean first = this.path.isEmpty();
-                TunnelPath p = new TunnelPath(level, feet(me), near(gx, t.y(), gz), t.height() == 1 && this.dig.get());
-                TunnelPath.State s = p.step();
-                for (int i = 0; s == TunnelPath.State.SEARCHING && i < 3; i++) {
-                    s = p.step();
-                }
-                if (s == TunnelPath.State.FOUND) {
-                    this.take(p);
-                    this.waitTicks = 0;
-                } else if (first) {
-                    // something is in the way (a hole, lava, water)
-                    this.block(t);
-                    return;
-                }
+                this.tunnelsDone++;
+                this.enter(Phase.SEARCH);
             }
         }
-        if (!this.path.isEmpty() && !this.walk(mc, me, level)) {
-            this.path = List.of();
-            if (++this.replans > 6) {
-                this.block(t);
-            }
-        }
+        return false;
+    }
+
+    /** Below Y 0 servers with anti-xray show the ground a moment after the player gets there. */
+    private static boolean hides(class_638 level, class_746 me) {
+        return LevelUtil.isOverworld(level) && me.method_23318() < 0.0;
     }
 
     /** Digging down, then ahead. Both give way to a tunnel as soon as one is close enough. */
     private void digTick(class_310 mc, class_746 me, class_638 level) {
         if (this.ticks % 20 == 0 && this.mapReady && me.method_24828() && this.nearest(me) != null) {
-            this.halt(mc);
+            this.walk.halt(mc);
             this.pick(me);
             return;
         }
         boolean down = this.phase == Phase.DESCEND;
-        if (down && feetY(me) <= this.digY.getInt()) {
+        int y = TunnelWalk.feetY(me);
+        if (down && y <= this.digY.getInt()) {
+            this.settle = hides(level, me) ? 40 : 10;
             this.enter(Phase.SEARCH);
             return;
         }
-        if (down && feetY(me) < this.deepest) {
-            this.deepest = feetY(me);
+        if (down && y < this.deepest) {
+            this.deepest = y;
             this.shallowTicks = 0;
         } else if (down && ++this.shallowTicks > 1800) {
             this.finish(ModuleChat.body().warn("No way down from here").text(" (water, lava or ice). Go somewhere else and turn Auto Tunnel Runner on again."), null);
             return;
         }
-        if (this.path.isEmpty()) {
-            int y = feetY(me), x = me.method_31477(), z = me.method_31479();
+        if (this.walk.path().isEmpty()) {
             TunnelPath.Goal goal;
             if (down) {
                 // in stages, so what the server shows on the way is taken into account
@@ -515,9 +618,9 @@ public final class AutoTunnelModule extends ClientModule {
                     }
                 };
             } else {
-                goal = near(x + this.dirX * STRIP_STEP, y, z + this.dirZ * STRIP_STEP);
+                goal = near(me.method_31477() + this.dirX * STRIP_STEP, y, me.method_31479() + this.dirZ * STRIP_STEP);
             }
-            this.plan(mc, me, level, goal, () -> {
+            this.plan(mc, me, level, goal, true, () -> {
                 if (++this.stripTurns > 8) {
                     this.finish(ModuleChat.body().warn(down ? "No safe way down from here" : "No safe way ahead").text(" (lava, water or a cave). Auto Tunnel Runner stopped."), null);
                     return;
@@ -529,28 +632,16 @@ public final class AutoTunnelModule extends ClientModule {
                     int turn = this.dirX;
                     this.dirX = -this.dirZ;
                     this.dirZ = turn;
-                    this.search = null;
                 }
             });
             return;
         }
-        if (this.step >= this.path.size() - 1) {
-            this.path = List.of();
-            this.replans = 0;
-            if (!down) {
-                this.stripped += STRIP_STEP;
-                if (feetY(me) > this.digY.getInt() + 1) {
-                    this.stripped = 0;
-                }
-                this.enter(Phase.SEARCH);
+        if (this.advance(mc, me, level, 20, () -> this.finish(ModuleChat.body().warn("Stuck").text(", Auto Tunnel Runner stopped."), null)) && !down) {
+            this.stripped += STRIP_STEP;
+            if (TunnelWalk.feetY(me) > this.digY.getInt() + 1) {
+                this.stripped = 0;
             }
-            return;
-        }
-        if (!this.walk(mc, me, level)) {
-            this.path = List.of();
-            if (++this.replans > 20) {
-                this.finish(ModuleChat.body().warn("Stuck").text(", Auto Tunnel Runner stopped."), null);
-            }
+            this.enter(Phase.SEARCH);
         }
     }
 
@@ -563,22 +654,23 @@ public final class AutoTunnelModule extends ClientModule {
 
             @Override
             public double left(int x, int y, int z) {
-                return Math.abs(x - gx) + Math.abs(z - gz) + Math.max(0, Math.abs(y - gy) - 1);
+                int dx = Math.abs(x - gx), dz = Math.abs(z - gz);
+                return Math.max(dx, dz) + 0.414 * Math.min(dx, dz) + Math.max(0, Math.abs(y - gy) - 1);
             }
         };
     }
 
-    private void plan(class_310 mc, class_746 me, class_638 level, TunnelPath.Goal goal, Runnable failed) {
-        this.halt(mc);
-        if (!footing(me)) {
+    private void plan(class_310 mc, class_746 me, class_638 level, TunnelPath.Goal goal, boolean dig, Runnable failed) {
+        this.walk.stand(mc, me, level);
+        if (!TunnelWalk.footing(me)) {
             return;
         }
         if (this.search == null) {
-            this.search = new TunnelPath(level, feet(me), goal, this.dig.get());
+            this.search = new TunnelPath(level, feet(me), goal, dig, this.walk.avoid());
         }
         switch (this.search.step()) {
             case FOUND -> {
-                this.take(this.search);
+                this.walk.go(TunnelWalk.spots(this.search.path()), dig);
                 this.search = null;
             }
             case FAILED -> {
@@ -590,199 +682,30 @@ public final class AutoTunnelModule extends ClientModule {
         }
     }
 
-    private void take(TunnelPath p) {
-        this.path = p.path();
-        this.step = 0;
-        this.stuck = 0;
-        this.bestLeft = Double.MAX_VALUE;
-    }
-
-    // ---- moving -------------------------------------------------------------------------------------------------
-
-    /** One tick along the path: clears what is in the way, then walks. False when it does not get anywhere. */
-    private boolean walk(class_310 mc, class_746 me, class_638 level) {
-        class_2338 at = feet(me);
-        // further along already?
-        for (int i = Math.min(this.path.size() - 1, this.step + 3); i > this.step; i--) {
-            if (this.path.get(i).equals(at) && this.centred(me, i)) {
-                for (int k = this.step; k <= i; k++) {
-                    class_2338 p = this.path.get(k);
-                    this.visit(p.method_10263(), p.method_10264(), p.method_10260());
+    /** One tick along the way. True when its end is reached. When it gets lost, the way is planned again, tries times at most. */
+    private boolean advance(class_310 mc, class_746 me, class_638 level, int tries, Runnable giveUp) {
+        switch (this.walk.tick(mc, me, level)) {
+            case ARRIVED -> {
+                this.walk.drop();
+                this.replans = 0;
+                return true;
+            }
+            case LOST -> {
+                this.walk.drop();
+                if (this.walk.toolMissing()) {
+                    this.finish(ModuleChat.body().warn("No good pickaxe in the hotbar").text(", Auto Tunnel Runner stopped."), "No good pickaxe left");
+                } else if (++this.replans > tries) {
+                    giveUp.run();
                 }
-                this.step = i;
-                this.stuck = 0;
-                this.bestLeft = Double.MAX_VALUE;
-                break;
+            }
+            default -> {
             }
         }
-        if (this.step >= this.path.size() - 1) {
-            this.release(mc);
-            return true;
-        }
-        class_2338 from = this.path.get(this.step), to = this.path.get(this.step + 1);
-        class_2338 block = footing(me) ? this.inTheWay(level, from, to) : null;
-        if (block != null) {
-            return this.mine(mc, me, level, block);
-        }
-        this.stopMining(mc);
-        boolean straightDown = from.method_10263() == to.method_10263() && from.method_10260() == to.method_10260();
-        // aim at the end of the straight, level part for a calm view; the next cell decides what the feet do
-        class_2338 aim = to;
-        if (!straightDown) {
-            int dx = to.method_10263() - from.method_10263(), dz = to.method_10260() - from.method_10260();
-            for (int i = this.step + 2; i < Math.min(this.path.size(), this.step + 7); i++) {
-                class_2338 a = this.path.get(i - 1), b = this.path.get(i);
-                if (b.method_10263() - a.method_10263() != dx || b.method_10260() - a.method_10260() != dz || b.method_10264() != a.method_10264()) {
-                    break;
-                }
-                aim = b;
-            }
-        }
-        double gx = to.method_10263() + 0.5 - me.method_23317(), gz = to.method_10260() + 0.5 - me.method_23321();
-        double flat = Math.sqrt(gx * gx + gz * gz);
-        double left = flat + Math.abs(to.method_10264() - me.method_23318());
-        if (left < this.bestLeft - 0.05) {
-            this.bestLeft = left;
-            this.stuck = 0;
-        } else if (++this.stuck > 50) {
-            this.release(mc);
-            return false;
-        }
-        double ax = aim.method_10263() + 0.5 - me.method_23317(), az = aim.method_10260() + 0.5 - me.method_23321();
-        float want = flat < 0.12 && straightDown ? me.method_36454() : (float) Math.toDegrees(Math.atan2(-ax, az));
-        float off = turn(me, want, 8.0f);
-        class_315 o = mc.field_1690;
-        // sharp corners first turn, then go; in a drop only stay centred
-        boolean go = flat > 0.12 && Math.abs(off) < 30.0f && (me.method_24828() || to.method_10264() >= from.method_10264() || flat > 0.3);
-        boolean up = to.method_10264() > Math.floor(me.method_23318() + 0.01) && me.method_24828() && flat < 1.3 && Math.abs(off) < 30.0f;
-        boolean calm = aim != to && Math.abs(off) < 10.0f;
-        o.field_1894.method_23481(go);
-        // out of water a step up has to be swum
-        o.field_1903.method_23481(up || me.method_5799() && to.method_10264() >= from.method_10264());
-        o.field_1867.method_23481(go && calm && this.sprint.get());
-        if (!calm && me.method_5624()) {
-            me.method_5728(false);
-        }
-        this.keys = true;
-        return true;
+        return false;
     }
 
-    /** Standing well enough inside cell i to do what comes next: exact before a corner, a step or digging. */
-    private boolean centred(class_746 me, int i) {
-        class_2338 p = this.path.get(i);
-        double dx = Math.abs(p.method_10263() + 0.5 - me.method_23317()), dz = Math.abs(p.method_10260() + 0.5 - me.method_23321());
-        if (i == this.path.size() - 1) {
-            return dx < 0.3 && dz < 0.3;
-        }
-        class_2338 a = this.path.get(i - 1), b = this.path.get(i + 1);
-        boolean straight = b.method_10263() - p.method_10263() == p.method_10263() - a.method_10263() && b.method_10260() - p.method_10260() == p.method_10260() - a.method_10260()
-            && b.method_10264() == p.method_10264();
-        return straight || dx < 0.25 && dz < 0.25;
-    }
-
-    /** The next block between two cells of the path that has to go, from the top down. */
-    private class_2338 inTheWay(class_638 level, class_2338 from, class_2338 to) {
-        int x = to.method_10263(), z = to.method_10260(), low = to.method_10264(), high = Math.max(from.method_10264(), low) + 1;
-        if (from.method_10263() == x && from.method_10260() == z) {
-            high = from.method_10264() - 1;
-        } else if (low > from.method_10264()) {
-            class_2338 over = from.method_10086(2);
-            if (!TunnelPath.open(level, over.method_10263(), over.method_10264(), over.method_10260())) {
-                return over;
-            }
-        }
-        for (int y = high; y >= low; y--) {
-            class_2338 pos = new class_2338(x, y, z);
-            // blanked space is air to the client: nothing to hit until the server shows it
-            if (!level.method_8320(pos).method_26215() && !TunnelPath.open(level, x, y, z)) {
-                return pos;
-            }
-        }
-        return null;
-    }
-
-    /** Standing, or in water, where the feet bob and never rest for long. */
-    private static boolean footing(class_746 me) {
-        return me.method_24828() || me.method_5799();
-    }
-
-    private boolean mine(class_310 mc, class_746 me, class_638 level, class_2338 block) {
-        this.release(mc);
-        if (!TunnelPath.diggable(level, block.method_10263(), block.method_10264(), block.method_10260())) {
-            this.stopMining(mc);
-            return false; // changed since the way was planned, or lava showed up behind it
-        }
-        class_2680 state = level.method_8320(block);
-        if (!DigDown.tool(me, state)) {
-            this.finish(ModuleChat.body().warn("No good pickaxe in the hotbar").text(", Auto Tunnel Runner stopped."), "No good pickaxe left");
-            return true;
-        }
-        if (!block.equals(this.mining)) {
-            this.stopMining(mc);
-            this.mining = block;
-            this.miningTicks = 0;
-        }
-        if (++this.miningTicks > 400) {
-            this.stopMining(mc);
-            return false;
-        }
-        class_243 eye = me.method_33571();
-        double dx = block.method_10263() + 0.5 - eye.field_1352, dy = block.method_10264() + 0.5 - eye.field_1351, dz = block.method_10260() + 0.5 - eye.field_1350;
-        double flat = Math.sqrt(dx * dx + dz * dz);
-        float off = flat > 0.1 ? turn(me, (float) Math.toDegrees(Math.atan2(-dx, dz)), (float) -Math.toDegrees(Math.atan2(dy, flat))) : turn(me, me.method_36454(), dy < 0 ? 90.0f : -90.0f);
-        if (Math.abs(off) > 20.0f) {
-            return true;
-        }
-        class_2350 face = Math.abs(dy) > flat ? dy < 0 ? class_2350.field_11036 : class_2350.field_11033
-            : Math.abs(dx) > Math.abs(dz) ? dx > 0 ? class_2350.field_11039 : class_2350.field_11034 : dz > 0 ? class_2350.field_11043 : class_2350.field_11035;
-        if (mc.field_1761.method_2902(block, face)) {
-            me.method_6104(class_1268.field_5808);
-        }
-        return true;
-    }
-
-    /** Turns smoothly; returns how far the view is still off (degrees). */
-    private static float turn(class_746 me, float yaw, float pitch) {
-        float off = wrap(yaw - me.method_36454());
-        float by = Math.max(-28.0f, Math.min(28.0f, off * 0.6f));
-        if (Math.abs(off) < 1.5f) {
-            by = off;
-        }
-        me.method_36456(me.method_36454() + by);
-        float dp = pitch - me.method_36455();
-        me.method_36457(Math.max(-90.0f, Math.min(90.0f, me.method_36455() + Math.max(-28.0f, Math.min(28.0f, dp * 0.6f)))));
-        return off - by;
-    }
-
-    private static float wrap(float deg) {
-        deg %= 360.0f;
-        return deg >= 180.0f ? deg - 360.0f : deg < -180.0f ? deg + 360.0f : deg;
-    }
-
-    private void halt(class_310 mc) {
-        this.release(mc);
-        this.stopMining(mc);
-    }
-
-    private void release(class_310 mc) {
-        if (this.keys) {
-            this.keys = false;
-            mc.field_1690.field_1894.method_23481(false);
-            mc.field_1690.field_1903.method_23481(false);
-            mc.field_1690.field_1867.method_23481(false);
-        }
-    }
-
-    private void stopMining(class_310 mc) {
-        if (this.mining != null) {
-            this.mining = null;
-            if (mc.field_1761 != null) {
-                mc.field_1761.method_2925();
-            }
-        }
-    }
-
-    private void visit(int x, int y, int z) {
+    private void visit(class_746 me) {
+        int x = me.method_31477(), y = TunnelWalk.feetY(me), z = me.method_31479();
         // the neighbours too, so the other half of a wide tunnel does not count as a new one
         for (int dx = -1; dx <= 1; dx++) {
             for (int dy = -1; dy <= 1; dy++) {
@@ -793,12 +716,8 @@ public final class AutoTunnelModule extends ClientModule {
         }
     }
 
-    private static int feetY(class_746 me) {
-        return (int) Math.floor(me.method_23318() + 0.2);
-    }
-
     private static class_2338 feet(class_746 me) {
-        return new class_2338((int) Math.floor(me.method_23317()), feetY(me), (int) Math.floor(me.method_23321()));
+        return new class_2338((int) Math.floor(me.method_23317()), TunnelWalk.feetY(me), (int) Math.floor(me.method_23321()));
     }
 
     // ---- when to stop -------------------------------------------------------------------------------------------
@@ -887,7 +806,7 @@ public final class AutoTunnelModule extends ClientModule {
     }
 
     private void finish(ModuleChat.Body why, String toast) {
-        this.halt(class_310.method_1551());
+        this.walk.halt(class_310.method_1551());
         ModuleChat.sendAlways(this, why);
         if (toast != null) {
             ChallengeToast.addOrUpdate(new class_1799((class_1935) class_1802.field_8106), this.name(), class_2561.method_43470(toast), this.sound.get());
@@ -895,8 +814,9 @@ public final class AutoTunnelModule extends ClientModule {
         this.setEnabled(false);
     }
 
-    private static String heading(int dx, int dz) {
-        return dx > 0 ? "east" : dx < 0 ? "west" : dz > 0 ? "south" : "north";
+    private static String heading(double dx, double dz) {
+        String ns = dz > 0.38 ? "south" : dz < -0.38 ? "north" : "", ew = dx > 0.38 ? "east" : dx < -0.38 ? "west" : "";
+        return ns.isEmpty() || ew.isEmpty() ? ns + ew : ns + "-" + ew;
     }
 
     private void bar(String text) {
@@ -910,21 +830,50 @@ public final class AutoTunnelModule extends ClientModule {
 
     @EventHandler
     public void onRender3D(Render3DEvent event) {
-        if (!this.show.get() || class_310.method_1551().field_1687 == null) {
+        class_310 mc = class_310.method_1551();
+        if (mc.field_1687 == null || mc.field_1724 == null) {
+            return;
+        }
+        this.walk.frame(mc.field_1724, event.partialTick);
+        if (!this.show.get()) {
             return;
         }
         FoglessLines lines = FoglessLines.forFrame(event.partialTick);
         int c = this.color.argb() | 0xFF000000;
         TunnelMap.Tunnel t = this.tunnel;
         if (t != null && (this.phase == Phase.GO || this.phase == Phase.FOLLOW)) {
-            int l = (t.width() - 1) / 2, r = t.width() - l;
-            lines.box(t.alongX() ? new class_238(t.x(), t.y(), t.z() - l, t.x() + t.length(), t.y() + t.height(), t.z() + r)
-                : new class_238(t.x() - l, t.y(), t.z(), t.x() + r, t.y() + t.height(), t.z() + t.length()), c, 2.0f);
+            outline(lines, t, c);
         }
-        List<class_2338> p = this.path;
-        for (int i = Math.max(1, this.step + 1); i < p.size(); i++) {
-            class_2338 a = p.get(i - 1), b = p.get(i);
-            lines.line(a.method_10263() + 0.5, a.method_10264() + 0.15, a.method_10260() + 0.5, b.method_10263() + 0.5, b.method_10264() + 0.15, b.method_10260() + 0.5, Shapes.withAlpha(c, 0.8f), 2.0f);
+        List<TunnelWalk.Spot> p = this.walk.path();
+        for (int i = Math.max(1, this.walk.step() + 1); i < p.size(); i++) {
+            TunnelWalk.Spot a = p.get(i - 1), b = p.get(i);
+            lines.line(a.x(), a.y() + 0.15, a.z(), b.x(), b.y() + 0.15, b.z(), Shapes.withAlpha(c, 0.8f), 2.0f);
+        }
+    }
+
+    /** The four long edges of a tunnel, along its bends, and a frame at both ends. */
+    private static void outline(FoglessLines lines, TunnelMap.Tunnel t, int color) {
+        double half = t.width() * 0.5, y = t.y(), top = y + t.height(), oldL = 0.0, oldR = 0.0, oldLz = 0.0, oldRz = 0.0;
+        for (int i = 0, last = t.length() - 1; i <= last; i++) {
+            int a = Math.max(0, i - 3), b = Math.min(last, i + 3);
+            double dx = t.x(b) - t.x(a), dz = t.z(b) - t.z(a), way = Math.max(0.01, Math.hypot(dx, dz)), sx = -dz / way * half, sz = dx / way * half;
+            double lx = t.x(i) - sx, lz = t.z(i) - sz, rx = t.x(i) + sx, rz = t.z(i) + sz;
+            if (i > 0) {
+                for (double v = y; v <= top; v += t.height()) {
+                    lines.line(oldL, v, oldLz, lx, v, lz, color, 2.0f);
+                    lines.line(oldR, v, oldRz, rx, v, rz, color, 2.0f);
+                }
+            }
+            if (i == 0 || i == last) {
+                lines.line(lx, y, lz, rx, y, rz, color, 2.0f);
+                lines.line(lx, top, lz, rx, top, rz, color, 2.0f);
+                lines.line(lx, y, lz, lx, top, lz, color, 2.0f);
+                lines.line(rx, y, rz, rx, top, rz, color, 2.0f);
+            }
+            oldL = lx;
+            oldLz = lz;
+            oldR = rx;
+            oldRz = rz;
         }
     }
 }

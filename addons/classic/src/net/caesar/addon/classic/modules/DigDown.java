@@ -1,10 +1,8 @@
 package net.caesar.addon.classic.modules;
 
-import net.minecraft.class_1268;
 import net.minecraft.class_1661;
 import net.minecraft.class_1799;
 import net.minecraft.class_2338;
-import net.minecraft.class_2350;
 import net.minecraft.class_2680;
 import net.minecraft.class_310;
 import net.minecraft.class_3486;
@@ -27,7 +25,6 @@ final class DigDown {
 
     private final int targetY;
     private String problem = "";
-    private class_2338 mining;
     private double lowest = Double.MAX_VALUE;
     private long movedAt;
 
@@ -83,21 +80,13 @@ final class DigDown {
             me.method_36456((float) Math.toDegrees(Math.atan2(-dx, dz)));
         }
         me.method_36457((float) Math.min(90.0, Math.toDegrees(Math.atan2(down, flat))));
-        this.mining = block;
-        if (mc.field_1761.method_2902(block, class_2350.field_11036)) {
-            me.method_6104(class_1268.field_5808);
-        }
+        AttackHold.on(block.method_10063());
         return State.DIGGING;
     }
 
     /** Lets go of the block. */
     void stop(class_310 mc) {
-        if (this.mining != null) {
-            this.mining = null;
-            if (mc.field_1761 != null) {
-                mc.field_1761.method_2925();
-            }
-        }
+        AttackHold.off();
     }
 
     private State fail(String why) {

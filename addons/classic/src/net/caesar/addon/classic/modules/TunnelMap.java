@@ -3,6 +3,7 @@ package net.caesar.addon.classic.modules;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -10,6 +11,7 @@ import net.anubis.client.util.LevelUtil;
 import net.minecraft.class_1923;
 import net.minecraft.class_2246;
 import net.minecraft.class_2248;
+import net.minecraft.class_2338;
 import net.minecraft.class_2680;
 import net.minecraft.class_2818;
 import net.minecraft.class_2826;
@@ -17,15 +19,15 @@ import net.minecraft.class_638;
 import net.minecraft.class_7923;
 
 /**
- * Finds dug tunnels in the chunks around the player: the same rectangular cross-section (1x1, 1x2, 1x3 or up to 5x5)
- * with floor, walls and ceiling for a number of blocks in a straight line, also across chunk borders. Caves do not
- * stay that regular; mineshaft corridors are told apart by their wooden supports. Used by Auto Tunnel Runner.
+ * Knows the dug tunnels in the chunks around the player, whatever direction they run in. Reads a few chunks per tick, lets {@link TunnelTrace} follow what is open in
+ * them, and looks again wherever the ground has changed: servers with anti-xray show it bit by bit. Used by Auto Tunnel Runner.
  */
 final class TunnelMap {
     /** Tunnels are searched up to this height. */
     private static final int TOP = 62;
-    private static final int REFRESH_TICKS = 100, CELL_BUDGET = 3, TRACE_BUDGET = 8, MAX_LENGTH = 160, MAX_SIZE = 5;
-    private static final byte OTHER = 0, SOLID = 1, OPEN = 2, HIDDEN = 3, MINESHAFT = 4;
+    private static final int REFRESH_TICKS = 100, CELL_BUDGET = 3;
+    /** Time for following tunnels in one tick. */
+    private static final long TRACE_NANOS = 2_500_000L;
 
     enum Type {
         ONE("1x1"), TWO("2x1"), WIDE("3x3");
@@ -37,45 +39,93 @@ final class TunnelMap {
         }
     }
 
-    /** Line of floor-level cells in the middle of a tunnel; goes from (x, y, z) in the direction +X or +Z. */
-    record Tunnel(int x, int y, int z, boolean alongX, int length, int width, int height) {
+    /** The middle of a tunnel, block by block, at the height of its lowest open blocks. */
+    record Tunnel(TunnelTrace.Line line) {
         Type type() {
-            return this.height == 1 ? Type.ONE : this.width == 1 ? Type.TWO : Type.WIDE;
+            return this.line.height() == 1 ? Type.ONE : this.line.width() == 1 ? Type.TWO : Type.WIDE;
         }
 
-        int cellX(int i) {
-            return this.alongX ? this.x + i : this.x;
+        int length() {
+            return this.line.length();
         }
 
-        int cellZ(int i) {
-            return this.alongX ? this.z : this.z + i;
+        int y() {
+            return this.line.y();
         }
 
-        /** Index of the cell closest to a position. */
+        int width() {
+            return this.line.width();
+        }
+
+        int height() {
+            return this.line.height();
+        }
+
+        double x(int i) {
+            return this.line.x()[i];
+        }
+
+        double z(int i) {
+            return this.line.z()[i];
+        }
+
+        long cell(int i) {
+            return class_2338.method_10064(this.line.cellX(i), this.line.y(), this.line.cellZ(i));
+        }
+
+        boolean slanted() {
+            return !this.line.straight();
+        }
+
+        /** Distance from point i of its middle. */
+        double away(int i, double px, double pz) {
+            return Math.hypot(this.x(i) - px, this.z(i) - pz);
+        }
+
+        /** The point of its middle closest to a position. */
         int nearest(double px, double pz) {
-            int i = (int) Math.floor(this.alongX ? px - this.x : pz - this.z);
-            return Math.max(0, Math.min(this.length - 1, i));
+            int best = 0;
+            for (int i = 1; i < this.length(); i++) {
+                if (this.away(i, px, pz) < this.away(best, px, pz)) {
+                    best = i;
+                }
+            }
+            return best;
         }
 
         String size() {
-            return this.width == 1 && this.height == 1 ? "1x1" : this.width == 1 ? this.height + "x1" : this.width + "x" + this.height;
+            int w = this.width(), h = this.height();
+            return w == 1 && h == 1 ? "1x1" : w == 1 ? h + "x1" : w + "x" + h;
         }
     }
 
     private static final class Cells {
+        final int cx, cz;
         byte[] data;
         boolean any;
+        /** Tick of the last reading, and of the last time tunnels were followed from here. */
         int tick, traced = Integer.MIN_VALUE;
+        /** Counts how often something was different when the chunk was read. */
+        int version, hash;
+        /** Versions of this chunk and those around it when tunnels were last followed. */
+        int seen = -1;
         List<Tunnel> tunnels = List.of();
+
+        Cells(int cx, int cz) {
+            this.cx = cx;
+            this.cz = cz;
+        }
     }
 
     private static final Map<class_2248, Byte> KINDS = new IdentityHashMap<>();
 
     private final Long2ObjectOpenHashMap<Cells> chunks = new Long2ObjectOpenHashMap<>();
     private final LongOpenHashSet dirty = new LongOpenHashSet();
+    private final TunnelTrace trace = new TunnelTrace(this::at);
+    private List<Tunnel> all = List.of();
     private class_638 level;
     private int minY, height, ticks, minLength = 10;
-    private boolean overworld;
+    private boolean overworld, renew;
     // one-entry cache for lookups while tracing
     private long lastKey = Long.MIN_VALUE;
     private Cells last;
@@ -83,6 +133,8 @@ final class TunnelMap {
     void reset() {
         this.chunks.clear();
         this.dirty.clear();
+        this.all = List.of();
+        this.renew = false;
         this.level = null;
         this.last = null;
         this.lastKey = Long.MIN_VALUE;
@@ -92,7 +144,7 @@ final class TunnelMap {
         this.dirty.add(class_1923.method_8331(x >> 4, z >> 4));
     }
 
-    /** Reads and traces a few chunks per tick, nearest first. Returns true when everything in range is up to date. */
+    /** Reads and searches some chunks per tick, nearest first. Returns true when everything in range was searched at least once. */
     boolean tick(class_638 level, int px, int pz, int radius, int minLength) {
         if (level != this.level) {
             this.reset();
@@ -101,7 +153,7 @@ final class TunnelMap {
         }
         this.ticks++;
         this.minLength = minLength;
-        int cx = px >> 4, cz = pz >> 4, cells = CELL_BUDGET, traces = TRACE_BUDGET;
+        int cx = px >> 4, cz = pz >> 4, cells = CELL_BUDGET;
         boolean complete = true;
         for (int ring = 0; ring <= radius; ring++) {
             for (int dx = -ring; dx <= ring; dx++) {
@@ -123,37 +175,103 @@ final class TunnelMap {
             }
         }
         if (complete) {
-            for (int ring = 0; ring <= radius; ring++) {
-                for (int dx = -ring; dx <= ring; dx++) {
-                    for (int dz = -ring; dz <= ring; dz++) {
-                        Cells c = Math.max(Math.abs(dx), Math.abs(dz)) != ring ? null : this.chunks.get(class_1923.method_8331(cx + dx, cz + dz));
-                        if (c != null && c.traced < c.tick) {
-                            if (traces-- <= 0) {
-                                return false;
-                            }
-                            boolean first = c.traced == Integer.MIN_VALUE;
-                            this.trace(c, cx + dx, cz + dz);
-                            c.traced = this.ticks;
-                            complete &= !first;
-                        }
-                    }
-                }
-            }
+            complete = this.search(cx, cz, radius);
         }
         if (this.ticks % 100 == 0) {
-            this.chunks.long2ObjectEntrySet().removeIf(e -> Math.max(Math.abs(class_1923.method_8325(e.getLongKey()) - cx), Math.abs(class_1923.method_8332(e.getLongKey()) - cz)) > radius + 2);
+            this.renew |= this.chunks.long2ObjectEntrySet().removeIf(e -> Math.max(Math.abs(e.getValue().cx - cx), Math.abs(e.getValue().cz - cz)) > radius + 2);
             this.last = null;
             this.lastKey = Long.MIN_VALUE;
         }
         return complete;
     }
 
-    List<Tunnel> tunnels() {
-        List<Tunnel> out = new ArrayList<>();
+    /** Follows tunnels where the ground is new, as long as there is time in this tick. True when every chunk had its turn. */
+    private boolean search(int cx, int cz, int radius) {
+        long until = System.nanoTime() + TRACE_NANOS;
+        boolean first = true;
+        List<Cells> stale = new ArrayList<>();
         for (Cells c : this.chunks.values()) {
-            out.addAll(c.tunnels);
+            if (Math.max(Math.abs(c.cx - cx), Math.abs(c.cz - cz)) <= radius && c.seen != this.versions(c)) {
+                stale.add(c);
+            }
         }
-        return out;
+        // by turns the nearest and the one that has waited longest: some ground never stops changing
+        while (!stale.isEmpty()) {
+            Cells best = null;
+            for (Cells c : stale) {
+                if (best == null || (first && this.ticks % 2 == 0 ? near(c, cx, cz) < near(best, cx, cz) : c.traced < best.traced || c.traced == best.traced && near(c, cx, cz) < near(best, cx, cz))) {
+                    best = c;
+                }
+            }
+            if (!first && System.nanoTime() > until) {
+                break;
+            }
+            first = false;
+            stale.remove(best);
+            this.lastKey = Long.MIN_VALUE;
+            List<Tunnel> found = new ArrayList<>();
+            if (best.any) {
+                for (TunnelTrace.Line line : this.trace.scan(best.cx, best.cz, this.minY + 1, this.minY + this.height - 1, this.minLength)) {
+                    found.add(new Tunnel(line));
+                }
+            }
+            this.renew |= !found.isEmpty() || !best.tunnels.isEmpty();
+            best.tunnels = found;
+            best.seen = this.versions(best);
+            best.traced = this.ticks;
+        }
+        for (Cells c : stale) {
+            if (c.traced == Integer.MIN_VALUE) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static int near(Cells c, int cx, int cz) {
+        return (c.cx - cx) * (c.cx - cx) + (c.cz - cz) * (c.cz - cz);
+    }
+
+    private int versions(Cells c) {
+        int sum = 0;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                Cells n = this.chunks.get(class_1923.method_8331(c.cx + dx, c.cz + dz));
+                sum += n == null ? 0 : n.version;
+            }
+        }
+        return sum;
+    }
+
+    /** All tunnels, each of them once: a long one is found in every chunk it passes. */
+    List<Tunnel> tunnels() {
+        if (this.renew) {
+            this.renew = false;
+            List<Tunnel> found = new ArrayList<>(), out = new ArrayList<>();
+            for (Cells c : this.chunks.values()) {
+                found.addAll(c.tunnels);
+            }
+            found.sort((a, b) -> Integer.compare(b.length(), a.length()));
+            LongOpenHashSet taken = new LongOpenHashSet();
+            for (Tunnel t : found) {
+                int known = 0;
+                for (int i = 0; i < t.length(); i++) {
+                    known += taken.contains(t.cell(i)) ? 1 : 0;
+                }
+                if (known * 2 > t.length()) {
+                    continue;
+                }
+                out.add(t);
+                for (int i = 0; i < t.length(); i++) {
+                    int x = t.line.cellX(i), z = t.line.cellZ(i);
+                    for (int k = 0; k < 27; k++) {
+                        taken.add(class_2338.method_10064(x + k % 3 - 1, t.y() + k / 9 - 1, z + k / 3 % 3 - 1));
+                    }
+                }
+            }
+            this.all = out;
+        }
+        return this.all;
     }
 
     /** True for a column of the world that anti-xray blanked: a whole section of air under the surface. */
@@ -175,18 +293,28 @@ final class TunnelMap {
 
     private static byte kindOf(class_2248 b) {
         if (b == class_2246.field_10124 || b == class_2246.field_10543) {
-            return OPEN; // air and cave air
+            return TunnelTrace.OPEN; // air and cave air
         }
         String id = class_7923.field_41175.method_10221(b).method_12832();
-        if (id.equals("cobweb") || id.equals("oak_fence") || id.equals("dark_oak_fence") || id.equals("oak_planks") || id.equals("dark_oak_planks")) {
-            return MINESHAFT;
+        switch (id) {
+            case "cobweb", "oak_fence", "dark_oak_fence", "oak_planks", "dark_oak_planks":
+                return TunnelTrace.MINESHAFT;
+            case "tuff_bricks", "polished_tuff", "chiseled_tuff", "chiseled_tuff_bricks", "cracked_stone_bricks", "mossy_stone_bricks":
+                return TunnelTrace.CHAMBER;
+            case "water", "lava":
+                return TunnelTrace.LIQUID;
+            case "redstone_wire", "ladder", "tripwire", "string":
+                return TunnelTrace.OPEN;
+            default:
+        }
+        if (id.endsWith("rail")) {
+            return TunnelTrace.RAIL;
         }
         // what people leave in a tunnel without blocking it
-        if (id.endsWith("torch") || id.endsWith("rail") || id.endsWith("_carpet") || id.endsWith("_button") || id.endsWith("_sign")
-                || id.equals("redstone_wire") || id.equals("ladder") || id.equals("tripwire") || id.equals("string")) {
-            return OPEN;
+        if (id.endsWith("torch") || id.endsWith("_carpet") || id.endsWith("_button") || id.endsWith("_sign")) {
+            return TunnelTrace.OPEN;
         }
-        return b.method_9564().method_26225() ? SOLID : OTHER;
+        return id.startsWith("infested_") ? TunnelTrace.CHAMBER : b.method_9564().method_26225() ? TunnelTrace.SOLID : TunnelTrace.OTHER;
     }
 
     private void read(class_638 level, int cx, int cz, long key) {
@@ -195,7 +323,7 @@ final class TunnelMap {
         this.minY = chunk.method_31607();
         int n = Math.min(sections.length, (TOP - this.minY + 15) >> 4);
         this.height = Math.max(0, n * 16);
-        Cells c = this.chunks.computeIfAbsent(key, k -> new Cells());
+        Cells c = this.chunks.computeIfAbsent(key, k -> new Cells(cx, cz));
         if (c.data == null || c.data.length != this.height * 256) {
             c.data = new byte[this.height * 256];
         }
@@ -206,11 +334,11 @@ final class TunnelMap {
             class_2826 section = sections[i];
             int base = i * 4096;
             if (section == null || section.method_38292()) {
-                java.util.Arrays.fill(c.data, base, base + 4096, this.overworld && this.minY + i * 16 < 0 ? HIDDEN : OPEN);
+                Arrays.fill(c.data, base, base + 4096, this.overworld && this.minY + i * 16 < 0 ? TunnelTrace.HIDDEN : TunnelTrace.OPEN);
                 continue;
             }
-            if (!section.method_19523(s -> kind(s) != SOLID)) {
-                java.util.Arrays.fill(c.data, base, base + 4096, SOLID);
+            if (!section.method_19523(s -> kind(s) != TunnelTrace.SOLID)) {
+                Arrays.fill(c.data, base, base + 4096, TunnelTrace.SOLID);
                 continue;
             }
             c.any = true;
@@ -222,12 +350,17 @@ final class TunnelMap {
                 }
             }
         }
+        int hash = Arrays.hashCode(c.data);
+        if (c.version == 0 || hash != c.hash) {
+            c.hash = hash;
+            c.version++;
+        }
     }
 
     private byte at(int x, int y, int z) {
         int h = y - this.minY;
         if (h < 0 || h >= this.height) {
-            return OTHER;
+            return TunnelTrace.OTHER;
         }
         long key = class_1923.method_8331(x >> 4, z >> 4);
         if (key != this.lastKey) {
@@ -235,125 +368,6 @@ final class TunnelMap {
             this.last = this.chunks.get(key);
         }
         Cells c = this.last;
-        return c == null || c.data == null || c.data.length != this.height * 256 ? HIDDEN : c.data[h << 8 | (z & 15) << 4 | x & 15];
-    }
-
-    // ---- tracing ------------------------------------------------------------------------------------------------
-
-    private void trace(Cells c, int cx, int cz) {
-        this.lastKey = Long.MIN_VALUE;
-        if (!c.any) {
-            c.tunnels = List.of();
-            return;
-        }
-        List<Tunnel> out = new ArrayList<>();
-        int x0 = cx << 4, z0 = cz << 4;
-        for (int h = 1; h < this.height - 1; h++) {
-            for (int z = 0; z < 16; z++) {
-                for (int x = 0; x < 16; x++) {
-                    if (c.data[h << 8 | z << 4 | x] != OPEN || c.data[h - 1 << 8 | z << 4 | x] == OPEN) {
-                        continue;
-                    }
-                    this.traceFrom(x0 + x, this.minY + h, z0 + z, true, out);
-                    this.traceFrom(x0 + x, this.minY + h, z0 + z, false, out);
-                }
-            }
-        }
-        c.tunnels = out;
-    }
-
-    /** Adds the tunnel that starts at this floor cell, if one does. */
-    private void traceFrom(int x, int y, int z, boolean alongX, List<Tunnel> out) {
-        int sx = alongX ? 0 : 1, sz = alongX ? 1 : 0, dx = 1 - sx, dz = 1 - sz;
-        // the cross-section at this cell, which has to be its middle
-        int up = 1;
-        while (up <= MAX_SIZE && this.at(x, y + up, z) == OPEN) {
-            up++;
-        }
-        if (up > MAX_SIZE) {
-            return;
-        }
-        int left = 0, right = 0;
-        while (left <= MAX_SIZE && this.at(x - sx * (left + 1), y, z - sz * (left + 1)) == OPEN) {
-            left++;
-        }
-        while (right <= MAX_SIZE && this.at(x + sx * (right + 1), y, z + sz * (right + 1)) == OPEN) {
-            right++;
-        }
-        int width = left + 1 + right;
-        if (width > MAX_SIZE || left != (width - 1) / 2 || width > 1 && up < 2) {
-            return;
-        }
-        if (!this.slice(x, y, z, sx, sz, left, width, up) || this.slice(x - dx, y, z - dz, sx, sz, left, width, up)) {
-            return; // no walls, or the tunnel starts further back
-        }
-        int length = 1, good = 1, soft = 0, wood = 0;
-        for (int i = 1; i < MAX_LENGTH; i++) {
-            int px = x + dx * i, pz = z + dz * i;
-            if (this.slice(px, y, pz, sx, sz, left, width, up)) {
-                good++;
-                soft = 0;
-                length = i + 1;
-            } else if (++soft > width + 3 || !this.inside(px, y, pz, sx, sz, left, width, up)) {
-                break; // a crossing tunnel or a missing wall is fine for a few blocks
-            }
-        }
-        if (length < this.minLength || good * 4 < length * 3) {
-            return;
-        }
-        for (int i = -1; i <= length; i++) {
-            for (int s = -left - 1; s <= width - left; s++) {
-                for (int v = 0; v <= up; v++) {
-                    if (this.at(x + dx * i + sx * s, y + v, z + dz * i + sz * s) == MINESHAFT && ++wood >= 2) {
-                        return;
-                    }
-                }
-            }
-        }
-        out.add(new Tunnel(x, y, z, alongX, length, width, up));
-    }
-
-    private boolean inside(int x, int y, int z, int sx, int sz, int left, int width, int up) {
-        for (int s = -left; s < width - left; s++) {
-            for (int v = 0; v < up; v++) {
-                if (this.at(x + sx * s, y + v, z + sz * s) != OPEN) {
-                    return false;
-                }
-            }
-        }
-        return true;
-    }
-
-    /** The whole cross-section is open and floor, walls and ceiling close it (ores next to a tunnel are often gone). */
-    private boolean slice(int x, int y, int z, int sx, int sz, int left, int width, int up) {
-        if (!this.inside(x, y, z, sx, sz, left, width, up)) {
-            return false;
-        }
-        int gaps = 0, allowed = up == 1 ? 0 : width == 1 ? 1 : 2;
-        for (int s = -left; s < width - left; s++) {
-            if (closed(this.at(x + sx * s, y - 1, z + sz * s))) {
-                // floor
-            } else if (s == 0) {
-                return false;
-            } else {
-                gaps++;
-            }
-            if (!closed(this.at(x + sx * s, y + up, z + sz * s))) {
-                gaps++;
-            }
-        }
-        for (int v = 0; v < up; v++) {
-            if (!closed(this.at(x - sx * (left + 1), y + v, z - sz * (left + 1)))) {
-                gaps++;
-            }
-            if (!closed(this.at(x + sx * (width - left), y + v, z + sz * (width - left)))) {
-                gaps++;
-            }
-        }
-        return gaps <= allowed;
-    }
-
-    private static boolean closed(byte kind) {
-        return kind == SOLID || kind == OTHER;
+        return c == null || c.data == null || c.data.length != this.height * 256 ? TunnelTrace.HIDDEN : c.data[h << 8 | (z & 15) << 4 | x & 15];
     }
 }

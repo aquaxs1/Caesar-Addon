@@ -1,6 +1,7 @@
 package net.caesar.addon.classic.modules;
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -17,9 +18,9 @@ import net.minecraft.class_638;
 import net.minecraft.class_7923;
 
 /**
- * Way for a player through the blocks the client knows: walking, stepping up one block, dropping up to three, and,
+ * Way for a player through the blocks the client knows: walking, also across the corners where there is room, stepping up one block, dropping up to three, and,
  * if allowed, digging sideways, down and up in steps. Never next to lava, never into water, never over a deep drop.
- * The search runs in slices so a long one does not stall the game. Used by Auto Tunnel Runner.
+ * The search runs in slices so a long one does not stall the game. Used by Auto Tunnel Runner, {@link TunnelWalk} walks it.
  */
 final class TunnelPath {
     enum State {
@@ -35,7 +36,7 @@ final class TunnelPath {
 
     static final int MAX_DROP = 3;
     private static final int MAX_NODES = 40000, NODES_PER_STEP = 2500;
-    private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}, CORNERS = {{1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
 
     private static final class Node {
         final int x, y, z;
@@ -56,6 +57,7 @@ final class TunnelPath {
     private final class_638 level;
     private final Goal goal;
     private final boolean dig;
+    private final LongOpenHashSet avoid;
     private final double greed;
     private final Long2ObjectOpenHashMap<Node> nodes = new Long2ObjectOpenHashMap<>();
     private final PriorityQueue<Open> open = new PriorityQueue<>((a, b) -> Double.compare(a.total, b.total));
@@ -63,10 +65,12 @@ final class TunnelPath {
     private List<class_2338> path = List.of();
     private double cost;
 
-    TunnelPath(class_638 level, class_2338 start, Goal goal, boolean dig) {
+    /** avoid: cells and blocks the way must not go through. */
+    TunnelPath(class_638 level, class_2338 start, Goal goal, boolean dig, LongOpenHashSet avoid) {
         this.level = level;
         this.goal = goal;
         this.dig = dig;
+        this.avoid = avoid;
         // digging opens every direction, so lean harder towards the goal
         this.greed = dig ? 3.0 : 1.2;
         Node n = new Node(start.method_10263(), start.method_10264(), start.method_10260());
@@ -143,6 +147,13 @@ final class TunnelPath {
                 }
             }
         }
+        for (int[] d : CORNERS) {
+            // across a corner only where nothing has to go and nobody can slip off
+            int x = n.x + d[0], z = n.z + d[1];
+            if (LevelUtil.isLoaded(this.level, x >> 4, z >> 4) && this.room(x, n.y, z) && this.room(x, n.y, n.z) && this.room(n.x, n.y, z)) {
+                this.offer(n, x, n.y, z, 1.414);
+            }
+        }
         if (this.dig) {
             double below = this.clear(n.x, n.y - 1, n.z);
             if (below > 0.0) {
@@ -159,8 +170,16 @@ final class TunnelPath {
         }
     }
 
+    /** Room for a player who stands there. */
+    private boolean room(int x, int y, int z) {
+        return open(this.level, x, y, z) && open(this.level, x, y + 1, z) && floor(this.level, x, y - 1, z);
+    }
+
     private void offer(Node from, int x, int y, int z, double step) {
         long key = class_2338.method_10064(x, y, z);
+        if (this.avoid.contains(key)) {
+            return;
+        }
         Node n = this.nodes.get(key);
         double cost = from.cost + step;
         if (n == null) {
@@ -180,10 +199,10 @@ final class TunnelPath {
         if (open(this.level, x, y, z)) {
             return 0.0;
         }
-        if (!this.dig || !diggable(this.level, x, y, z)) {
+        class_2338 pos = new class_2338(x, y, z);
+        if (!this.dig || !diggable(this.level, x, y, z) || this.avoid.contains(pos.method_10063())) {
             return -1.0;
         }
-        class_2338 pos = new class_2338(x, y, z);
         class_2680 st = this.level.method_8320(pos);
         double hard = st.method_26215() ? 3.0 : st.method_26214(this.level, pos);
         boolean falls = this.level.method_8320(pos.method_10084()).method_26204() instanceof class_2346;
