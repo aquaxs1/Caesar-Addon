@@ -90,11 +90,15 @@ import net.minecraft.class_8589;
  * the chunk was loaded, mob numbers tell whether a mob was loaded before you came, plants tell how long a chunk had company in total (also when the owner is offline), and
  * light below Y 0 shows lamps. {@link RadarField} puts them together into one place and one honest percentage.
  *
+ * Where a server covers up the ground, most of that says nothing. But it leaves the topmost layers as they are, and there {@link HiddenMap} sees what players closed again: shafts under
+ * a lid of grass and rooms behind hidden doors.
+ *
  * Reads only what the server sends anyway, and sends nothing.
  */
 public final class BaseRadarModule extends ClientModule implements HudOverlayProvider {
     private static final String ALL = "Everything", ACTIVE = "Active Bases", USED = "Old Bases";
     private static final String NEAREST = "Nearest", LIKELIEST = "Likeliest";
+    private static final String CLOSED = "Closed", BOTH = "Closed And Open", OFF = "Off";
     /** Chunks beyond the ones you see in which a base can still be found. */
     static final int BEYOND = 12;
     private static final double TELEPORT = 64.0;
@@ -117,6 +121,8 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
     private static final int MOST = 5, SHOWN = 8;
     /** So many shafts are marked in the world, the nearest ones. */
     private static final int SHAFTS = 5;
+    /** Nobody takes obsidian to close a mere hole: such a shaft is worth going this many times as far. */
+    private static final double GUARDED = 2.0;
     /** Below this a place is only a guess: shown on the radar, not in the world. */
     private static final double GUESS = 0.15;
 
@@ -125,7 +131,7 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
     private final NumberSetting minTime = this.addSetting("min-time", new NumberSetting("Old Base Min Time (min)", 30.0f, 30.0f, 300.0f).step(30.0f));
     private final ModeSetting target = this.addSetting("target", new ModeSetting("Go To", LIKELIEST, LIKELIEST, NEAREST));
     private final BooleanSetting onlyDeep = this.addSetting("only-deep", new BooleanSetting("Only Under Y 0", false));
-    private final BooleanSetting showShafts = this.addSetting("show-shafts", new BooleanSetting("Show Shafts", true));
+    private final ModeSetting shaftMode = this.addSetting("shafts", new ModeSetting("Show Shafts", CLOSED, CLOSED, BOTH, OFF));
     private final BooleanSetting ignoreOwn = this.addSetting("ignore-own", new BooleanSetting("Ignore Own Places", true));
     private final BooleanSetting ignoreTorches = this.addSetting("ignore-torches", new BooleanSetting("Ignore Torches", true));
     private final BooleanSetting panel = this.addSetting("panel", new BooleanSetting("Radar Panel", true));
@@ -197,6 +203,8 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
 
     private volatile Desk desk;
     private volatile RadarCore.Shot shot = RadarCore.Shot.EMPTY;
+    /** The one the finds are from. */
+    private RadarCore.Shot sorted = RadarCore.Shot.EMPTY;
 
     /** Chunks were loaded before the module was turned on: what is in them is read once from the game. */
     private boolean late;
@@ -224,11 +232,13 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
     private int look;
     /** Places you skipped and places you have been to. */
     private final List<RadarCore.Find> skipped = new ArrayList<>(), been = new ArrayList<>();
-    /** Shafts nobody looked into yet, the nearest first, and those that lead down to a find. */
-    private List<ShaftMap.Shaft> shafts = List.of(), entrances = List.of();
+    /** Shafts to go to, the best first, and those that lead down to a find. */
+    private List<ShaftMap.Shaft> shafts = List.of(), ways = List.of();
+    private final List<ShaftMap.Shaft> skippedShafts = new ArrayList<>();
+    private boolean leads;
 
     public BaseRadarModule() {
-        super("base-radar", "Base Radar", "Finds bases up to 250 blocks away by what they do to the chunks around them. Where a server hides the ground it leads you to open shafts and sees what is down there when you pass above.", ModuleCategory.BASE_RAID);
+        super("base-radar", "Base Radar", "Finds bases up to 250 blocks away by what they do to the chunks around them. Where a server hides the ground it finds shafts and rooms that players closed again, which nobody sees from above.", ModuleCategory.BASE_RAID);
         BooleanSetting notifications = this.usesNotifications();
         this.sound.visibleWhen(notifications::get);
         this.minTime.visibleWhen(() -> !this.mode.is(ACTIVE));
@@ -236,7 +246,7 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             s.visibleWhen(this.panel::get);
         }
         this.markerY.visibleWhen(this.showChunks::get);
-        this.shaftColor.visibleWhen(this.showShafts::get);
+        this.shaftColor.visibleWhen(() -> !this.shaftMode.is(OFF));
         this.ignoreTorches.onChange(this.lampSeen::clear);
         this.addSetting("next", new ActionSetting("Next Place", this::skip));
         this.addSetting("check", new ActionSetting("Check Server", this::check));
@@ -291,12 +301,12 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
     }
 
     private void reset() {
-        this.shot = RadarCore.Shot.EMPTY;
+        this.shot = this.sorted = RadarCore.Shot.EMPTY;
         this.finds = List.of();
         this.flagged = Map.of();
         this.goal = null;
         this.shafts = List.of();
-        this.entrances = List.of();
+        this.ways = List.of();
         this.lampQueue.clear();
         this.lampSeen.clear();
         this.moving.clear();
@@ -309,6 +319,7 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         this.reset();
         this.places.clear();
         this.skipped.clear();
+        this.skippedShafts.clear();
         this.been.clear();
     }
 
@@ -319,6 +330,13 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
     }
 
     private void skip() {
+        if (!this.shafts.isEmpty() && !this.leads) {
+            ShaftMap.Shaft s = this.shafts.get(0);
+            this.skippedShafts.add(s);
+            RadarRecorder.note("skipped shaft " + s.x() + " " + s.z());
+            this.sort();
+            return;
+        }
         if (this.goal == null) {
             ModuleChat.send(this, "Nothing found yet.");
             return;
@@ -756,11 +774,12 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         if (me == null) {
             return;
         }
+        this.sorted = this.shot;
         double x = me.method_23317(), z = me.method_23321();
         Comparator<RadarCore.Find> nearest = Comparator.comparingDouble(f -> sq(f.x() - x) + sq(f.z() - z));
         // what stands on the ground is there for everybody to see, what lies below it is worth more
-        Comparator<RadarCore.Find> order = this.target.is(NEAREST) ? nearest : Comparator.comparing((RadarCore.Find f) -> !(f.deep() && this.isSure(f))).thenComparing(f -> -f.percent()).thenComparing(nearest);
-        this.finds = this.shot.finds().stream().filter(f -> f.area().chance() >= GUESS && this.wanted(f)).sorted(Comparator.comparing((RadarCore.Find f) -> !this.isSure(f)).thenComparing(order)).limit(SHOWN).toList();
+        Comparator<RadarCore.Find> order = this.target.is(NEAREST) ? nearest : Comparator.comparing((RadarCore.Find f) -> !(f.deep() && this.isSure(f))).thenComparing(RadarCore.Find::open).thenComparing(f -> -f.percent()).thenComparing(nearest);
+        this.finds = this.sorted.finds().stream().filter(f -> f.area().chance() >= GUESS && this.wanted(f)).sorted(Comparator.comparing((RadarCore.Find f) -> !this.isSure(f)).thenComparing(order)).limit(SHOWN).toList();
         for (RadarCore.Find f : this.finds) {
             // from above you see what stands on the ground, but not what lies below it
             double up = f.deep() ? f.y() - me.method_23318() : 0.0;
@@ -800,12 +819,42 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         if (news != null) {
             this.alert(news, Math.sqrt(sq(news.x() - x) + sq(news.z() - z)));
         }
-        this.shafts = !this.showShafts.get() ? List.of() : this.shot.shafts().stream().sorted(Comparator.comparingDouble(s -> s.away(x, z))).toList();
-        this.entrances = !this.showShafts.get() ? List.of() : this.shot.passed().stream().filter(s -> this.finds.stream().anyMatch(f -> f.deep() && this.isSure(f) && s.away(f.x(), f.z()) < SAME_BLOCKS)).toList();
+        this.shafts = this.shafts(x, z);
+        this.leads = this.leads(x, z);
+        this.ways = this.shaftMode.is(OFF) ? List.of() : this.sorted.passed().stream().filter(s -> this.finds.stream().anyMatch(f -> f.deep() && this.isSure(f) && s.away(f.x(), f.z()) < SAME_BLOCKS)).toList();
+    }
+
+    private List<ShaftMap.Shaft> shafts(double x, double z) {
+        List<ShaftMap.Shaft> out = new ArrayList<>();
+        if (!this.shaftMode.is(OFF)) {
+            out.addAll(this.sorted.closed());
+            out.addAll(this.ignoreOwn.get() ? List.of() : this.sorted.own());
+            out.addAll(this.shaftMode.is(BOTH) ? this.sorted.open() : List.of());
+        }
+        out.removeIf(s -> this.skippedShafts.stream().anyMatch(s::same));
+        Comparator<ShaftMap.Shaft> nearest = Comparator.comparingDouble(s -> s.away(x, z));
+        out.sort(this.target.is(NEAREST) ? nearest : Comparator.comparing((ShaftMap.Shaft s) -> !s.closed()).thenComparing(s -> s.away(x, z) / (s.closed() && s.lid().contains("obsidian") ? GUARDED : 1.0)));
+        return out;
+    }
+
+    /** The goal comes before the first shaft. What stands there for everybody to see was most likely raided long ago, so that has to wait until no closed shaft is left. */
+    private boolean leads(double x, double z) {
+        RadarCore.Find f = this.goal;
+        if (f == null || !this.isSure(f) || this.isDone(f)) {
+            return false;
+        }
+        ShaftMap.Shaft s = this.shafts.isEmpty() ? null : this.shafts.get(0);
+        return s == null || (this.target.is(NEAREST) ? sq(f.x() - x) + sq(f.z() - z) <= sq(s.away(x, z)) : !(f.open() && s.closed()));
     }
 
     static String title(RadarCore.Find f) {
         boolean online = f.area().online();
+        if (f.shut()) {
+            return "Closed room";
+        }
+        if (f.open() && f.percent() >= PingLevel.DEFAULT) {
+            return "Open base";
+        }
         if (f.percent() < PingLevel.DEFAULT) {
             return online && f.area().chance() >= 0.6 ? "Someone is there" : "Maybe a base";
         }
@@ -826,7 +875,7 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             out.add("hidden here: " + list(hidden));
         }
         if (!f.built().isEmpty()) {
-            out.add("stands there: " + list(f.built()));
+            out.add((f.shut() ? "closed off under the surface with " : "stands there: ") + list(f.built()));
         }
         if (a.changed() > 0) {
             out.add(a.changed() + " of " + a.seen() + " chunks changed before you came");
@@ -861,8 +910,8 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         }
     }
 
-    /** Seen in a recording from such a server: inside rock it uncovers only 16 blocks around you, in caves, long tunnels and rooms below Y 0 up to eight chunks, and a shaft all the way down. */
-    private static final String CAVES = "Pass above open shafts and walk through caves and tunnels below Y 0, there this server shows you the most";
+    /** Seen in a recording from such a server: inside rock it uncovers only 16 blocks around you, in caves, long tunnels and rooms below Y 0 up to eight chunks, and an open shaft all the way down. */
+    private static final String CAVES = "Walk through caves and tunnels below Y 0, there this server shows you the most";
 
     /** Which of the senses work on this server. */
     private void check() {
@@ -881,8 +930,12 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         int all = this.litChunks + this.darkChunks;
         ModuleChat.send(this, "Light below Y 0: " + (all < 40 ? "still looking" : this.litChunks == 0 ? "hidden by the server" : this.litChunks + " of " + all + " chunks have some"));
         ModuleChat.send(this, "Machines and storage in sight: " + (s.built() == 0 ? "none so far" : s.built() + (s.built() == 1 ? " place" : " places")));
+        ModuleChat.send(this, "Shafts that players closed again: " + (s.closed().isEmpty() ? "none around here" : s.closed().size() + " around here"));
+        long rooms = s.finds().stream().filter(RadarCore.Find::shut).count();
+        ModuleChat.send(this, "Rooms closed off under the surface: " + (rooms == 0 ? "none around here" : rooms + " around here"));
         if (tricks.covers()) {
-            ModuleChat.send(this, "Open shafts nobody looked into yet: " + s.shafts().size() + ". " + CAVES);
+            ModuleChat.send(this, "Open shafts: " + s.open().size() + (this.shaftMode.is(BOTH) || s.open().isEmpty() ? "" : ", not marked because somebody was down there before you"));
+            ModuleChat.send(this, CAVES);
         }
         if (s.fresh() > 0) {
             ModuleChat.send(this, s.fresh() + " chunks were made just now, nobody has ever been there.");
@@ -901,6 +954,24 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
 
     RadarCore.Find findIn(long chunkKey) {
         return this.flagged.get(chunkKey);
+    }
+
+    /** The finds take this chunk and the ones around it into account. */
+    boolean knows(int cx, int cz) {
+        for (int x = cx - 1; x <= cx + 1; x++) {
+            for (int z = cz - 1; z <= cz + 1; z++) {
+                if (!this.sorted.marks().containsKey(RadarCore.key(x, z)) && this.level != null && this.level.method_2935().method_12123(x, z)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** What is found around there stands in the open, see {@link RadarCore.Find}. */
+    boolean isOpen(double x, double z) {
+        List<RadarCore.Find> near = this.sorted.finds().stream().filter(f -> sq(f.x() - x) + sq(f.z() - z) < SAME_BLOCKS * SAME_BLOCKS).toList();
+        return !near.isEmpty() && near.stream().allMatch(RadarCore.Find::open);
     }
 
     // ---- drawing ------------------------------------------------------------------------------------------------
@@ -936,7 +1007,7 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
                 double r = s.what().startsWith("light") ? 0.5 : 0.55;
                 lines.box(new class_238(s.x() - r, s.y() - r, s.z() - r, s.x() + r, s.y() + r, s.z() + r), rgb, 2.0f);
             }
-            if (here && this.tracer.get()) {
+            if (here && this.tracer.get() && (this.leads || this.shafts.isEmpty())) {
                 lines.line(ahead(eye), new class_243(f.x(), Double.isNaN(f.y()) ? y : f.y(), f.z()), Shapes.withAlpha(rgb, 0.75f), 2.0f);
             }
         }
@@ -948,29 +1019,29 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         return eye.method_1019(class_243.method_1030(camera.method_19329(), camera.method_19330()));
     }
 
-    /** A line up from each of the nearest shafts, and around the first of them the ring you have to get into. */
+    /** A line up from each of the nearest shafts. Closed ones have a box around the lid, and around the first one, if it is open, there is the ring you have to get into. */
     private void drawShafts(FoglessLines lines, class_243 eye) {
         int rgb = this.shaftColor.argb();
-        for (ShaftMap.Shaft s : this.entrances) {
+        for (ShaftMap.Shaft s : this.ways) {
             lines.line(new class_243(s.x() + 0.5, s.bottom(), s.z() + 0.5), new class_243(s.x() + 0.5, 200.0, s.z() + 0.5), Shapes.withAlpha(rgb, 0.8f), 2.5f);
         }
         for (int i = 0; i < Math.min(SHAFTS, this.shafts.size()); i++) {
             ShaftMap.Shaft s = this.shafts.get(i);
             double x = s.x() + 0.5, z = s.z() + 0.5;
             lines.line(new class_243(x, s.bottom(), z), new class_243(x, 200.0, z), Shapes.withAlpha(rgb, i == 0 ? 0.8f : 0.4f), i == 0 ? 2.5f : 1.5f);
+            if (s.closed()) {
+                lines.box(new class_238(s.x() - 0.02, s.top() - 0.02, s.z() - 0.02, s.x() + 1.02, s.top() + 1.02, s.z() + 1.02), rgb | 0xFF000000, 2.0f);
+            }
             if (i > 0) {
                 continue;
             }
-            Shapes.ring(lines, x, Math.max(s.top() + 1.5, Math.min(eye.field_1351 - 3.0, 200.0)), z, ShaftMap.REACH, 0, Shapes.withAlpha(rgb, 0.8f), 2.0f, 40);
-            if (this.tracer.get() && !this.guides()) {
+            if (!s.closed()) {
+                Shapes.ring(lines, x, Math.max(s.top() + 1.5, Math.min(eye.field_1351 - 3.0, 200.0)), z, ShaftMap.REACH, 0, Shapes.withAlpha(rgb, 0.8f), 2.0f, 40);
+            }
+            if (this.tracer.get() && !this.leads) {
                 lines.line(ahead(eye), new class_243(x, s.top() + 1.0, z), Shapes.withAlpha(rgb, 0.6f), 1.5f);
             }
         }
-    }
-
-    /** There is a find to go to, so the shafts have to wait. */
-    private boolean guides() {
-        return this.goal != null && this.isSure(this.goal) && !this.isDone(this.goal);
     }
 
     /** What the radar knows about the chunks around, as tinted squares on the ground. */
@@ -1001,12 +1072,8 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         if (!this.labels.get() || eye == null) {
             return;
         }
-        for (int i = 0; i < Math.min(SHAFTS, this.shafts.size()); i++) {
-            this.label(event, eye, this.shafts.get(i), "SHAFT", i == 0 ? 0.8f : 0.6f);
-        }
-        for (ShaftMap.Shaft s : this.entrances) {
-            this.label(event, eye, s, "WAY DOWN", 0.8f);
-        }
+        // what counts most comes first, the others leave their text out where it would cover that
+        List<float[]> cards = new ArrayList<>();
         for (RadarCore.Find f : this.finds) {
             if (!this.isSure(f)) {
                 continue;
@@ -1014,13 +1081,19 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             double y = Double.isNaN(f.y()) ? this.markerY.get() : f.y();
             class_243 at = new class_243(f.x(), y + 1.0, f.z());
             double distance = Math.sqrt(sq(f.x() - eye.field_1352) + sq(f.z() - eye.field_1350));
-            Markers.draw(event.graphics, mc, eye, at, f.alone() ? "OLD BASE" : "BASE", f.percent() + "%", Markers.distance(distance) + (Double.isNaN(f.y()) ? "" : "  Y " + (int) Math.floor(f.y())) + (f.spots().isEmpty() ? "  +-" + Math.round(f.area().off()) + "m" : ""),
-                this.color(f), f == this.goal ? 1.0f : 0.8f);
+            Markers.draw(event.graphics, mc, eye, at, f.shut() ? "CLOSED ROOM" : f.open() ? "OPEN BASE" : f.alone() ? "OLD BASE" : "BASE", f.percent() + "%", Markers.distance(distance) + (Double.isNaN(f.y()) ? "" : "  Y " + (int) Math.floor(f.y())) + (f.spots().isEmpty() ? "  +-" + Math.round(f.area().off()) + "m" : ""),
+                this.color(f), f == this.goal ? 1.0f : 0.8f, cards);
+        }
+        for (ShaftMap.Shaft s : this.ways) {
+            this.label(event, eye, s, "WAY DOWN", 0.8f, cards);
+        }
+        for (int i = 0; i < Math.min(SHAFTS, this.shafts.size()); i++) {
+            this.label(event, eye, this.shafts.get(i), this.shafts.get(i).closed() ? "CLOSED SHAFT" : "SHAFT", i == 0 ? 0.8f : 0.6f, cards);
         }
     }
 
-    private void label(Render2DEvent event, class_243 eye, ShaftMap.Shaft s, String title, float scale) {
-        Markers.draw(event.graphics, class_310.method_1551(), eye, new class_243(s.x() + 0.5, s.top() + 3.0, s.z() + 0.5), title, "Y " + s.bottom(), Markers.distance(s.away(eye.field_1352, eye.field_1350)), this.shaftColor.argb() | 0xFF000000, scale);
+    private void label(Render2DEvent event, class_243 eye, ShaftMap.Shaft s, String title, float scale, List<float[]> cards) {
+        Markers.draw(event.graphics, class_310.method_1551(), eye, new class_243(s.x() + 0.5, s.top() + 3.0, s.z() + 0.5), title, "Y " + (s.closed() ? s.top() : s.bottom()), Markers.distance(s.away(eye.field_1352, eye.field_1350)), this.shaftColor.argb() | 0xFF000000, scale, cards);
     }
 
     @Override
@@ -1073,13 +1146,17 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         float tx = x + 88.0f * u, right = x + w - 10.0f * u;
         RadarCore.Find f = this.goal;
         RadarCore.Shot s = this.shot;
-        if (!this.shafts.isEmpty() && !this.guides()) {
+        if (!this.shafts.isEmpty() && !this.leads) {
             ShaftMap.Shaft shaft = this.shafts.get(0);
             int rgb = this.shaftColor.argb() & 0xFFFFFF, more = this.shafts.size() - 1;
-            text(dl, tx, y + 9.0f * u, 11.0f * u, 0xF4F0E9, "Shaft down to Y " + shaft.bottom());
-            text(dl, tx, y + 25.0f * u, 10.0f * u, rgb, way(eye, yaw, shaft.x() + 0.5, shaft.z() + 0.5));
-            text(dl, tx, y + 40.0f * u, 8.5f * u, 0xB4B4BE, "Pass above it to see what is inside");
-            text(dl, tx, y + 52.0f * u, 7.5f * u, 0x84848E, more == 0 ? "The last one around here" : more + (more == 1 ? " more shaft" : " more shafts") + " around here");
+            boolean waits = f != null && this.isSure(f) && !this.isDone(f);
+            text(dl, tx, y + 9.0f * u, 11.0f * u, 0xF4F0E9, shaft.closed() ? "Closed shaft" : "Shaft down to Y " + shaft.bottom());
+            text(dl, tx, y + (waits ? 23.0f : 25.0f) * u, 10.0f * u, rgb, way(eye, yaw, shaft.x() + 0.5, shaft.z() + 0.5) + (shaft.closed() ? ", Y " + shaft.top() : ""));
+            fit(dl, tx, right, y + (waits ? 36.0f : 40.0f) * u, 8.5f * u, 0xB4B4BE, shaft.closed() ? "Under " + (shaft.lid().isEmpty() ? "a lid" : shaft.lid()) + ", goes down past Y " + shaft.bottom() : "Pass above it to see what is inside");
+            text(dl, tx, y + (waits ? 46.0f : 52.0f) * u, 7.5f * u, 0x84848E, more == 0 ? "The last one around here" : more + (more == 1 ? " more shaft" : " more shafts") + " around here");
+            if (waits) {
+                fit(dl, tx, right, y + 55.5f * u, 7.5f * u, this.color(f) & 0xFFFFFF, title(f) + " " + f.percent() + "%: " + way(eye, yaw, f.x(), f.z()));
+            }
             this.senses(dl, tx, y + h - 17.0f * u, u, s, null);
             return;
         }
@@ -1104,15 +1181,17 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         String way = there ? Double.isNaN(f.y()) || Math.abs(up) < 4.0 ? "You are there" : up < 0.0 ? "Below you, " + Math.round(-up) + "m down" : "Above you, " + Math.round(up) + "m up"
             : way(eye, yaw, f.x(), f.z()) + (Double.isNaN(f.y()) ? "" : ", Y " + (int) Math.floor(f.y()));
         text(dl, tx, y + 23.0f * u, 10.0f * u, rgb, way);
-        List<String> why = why(f);
-        for (int i = 0; i < Math.min(3, why.size()); i++) {
-            String line = why.get(i);
-            float small = 8.0f * u, wide = ImGui.calcTextSizeX(line) * small / ImGui.getFontSize();
-            text(dl, tx, y + (36.0f + 10.0f * i) * u, wide <= right - tx ? small : (float) Math.floor(small * (right - tx) / wide), 0xA6A6B0, line);
+        List<String> rows = rows(why(f), right - tx, 8.0f * u);
+        boolean many = rows.size() > 3;
+        if (many) {
+            rows = rows(why(f), right - tx, 7.0f * u);
+        }
+        for (int i = 0; i < Math.min(many ? 4 : 3, rows.size()); i++) {
+            text(dl, tx, y + (36.0f + (many ? 7.6f : 10.0f) * i) * u, (many ? 7.0f : 8.0f) * u, 0xA6A6B0, rows.get(i));
         }
         String down = this.down(f, eye, yaw);
-        if (down != null && why.size() < 3) {
-            text(dl, tx, y + (36.0f + 10.0f * why.size()) * u, 8.0f * u, this.shaftColor.argb() & 0xFFFFFF, down);
+        if (down != null && rows.size() < 3) {
+            text(dl, tx, y + (36.0f + 10.0f * rows.size()) * u, 8.0f * u, this.shaftColor.argb() & 0xFFFFFF, down);
         }
         this.senses(dl, tx, y + h - 17.0f * u, u, s, f);
         float by = y + h - 5.0f * u, full = right - tx;
@@ -1123,9 +1202,13 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
     /** The shaft that leads down to this find, or the next one to look into. */
     private String down(RadarCore.Find f, class_243 eye, float yaw) {
         if (f.deep()) {
-            return this.entrances.stream().filter(s -> s.away(f.x(), f.z()) < SAME_BLOCKS).min(Comparator.comparingDouble(s -> s.away(f.x(), f.z()))).map(s -> "Way down: shaft " + way(eye, yaw, s.x() + 0.5, s.z() + 0.5)).orElse(null);
+            return this.ways.stream().filter(s -> s.away(f.x(), f.z()) < SAME_BLOCKS).min(Comparator.comparingDouble(s -> s.away(f.x(), f.z()))).map(s -> "Way down: shaft " + way(eye, yaw, s.x() + 0.5, s.z() + 0.5)).orElse(null);
         }
-        return this.shafts.isEmpty() ? null : "Next shaft: " + way(eye, yaw, this.shafts.get(0).x() + 0.5, this.shafts.get(0).z() + 0.5) + ", down to Y " + this.shafts.get(0).bottom();
+        if (this.shafts.isEmpty()) {
+            return null;
+        }
+        ShaftMap.Shaft s = this.shafts.get(0);
+        return (s.closed() ? "Closed shaft: " : "Next shaft: ") + way(eye, yaw, s.x() + 0.5, s.z() + 0.5) + (s.closed() ? "" : ", down to Y " + s.bottom());
     }
 
     /** How far it is and which way to turn. */
@@ -1200,6 +1283,30 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             dl.addCircleFilled(cx + sx, cy + sy, sure ? 3.0f : 2.0f, abgr(rgb, sure ? 1.0f : 0.5f), 16);
         }
         dl.addTriangleFilled(cx, cy - 4.0f, cx - 3.0f, cy + 3.0f, cx + 3.0f, cy + 3.0f, abgr(0xFFFFFF, 0.95f));
+    }
+
+    /** Text that gets smaller where it would not fit between these two. */
+    private static void fit(ImDrawList dl, float x, float right, float y, float size, int rgb, String s) {
+        float wide = ImGui.calcTextSizeX(s) * size / ImGui.getFontSize();
+        text(dl, x, y, wide <= right - x ? size : (float) Math.floor(size * (right - x) / wide), rgb, s);
+    }
+
+    /** Breaks these sentences into rows of this width; where one goes on it starts further in. */
+    private static List<String> rows(List<String> sentences, float width, float size) {
+        List<String> out = new ArrayList<>();
+        for (String s : sentences) {
+            String row = "";
+            for (String word : s.split(" ")) {
+                String longer = row.isBlank() ? row + word : row + " " + word;
+                if (!row.isBlank() && ImGui.calcTextSizeX(longer) * size / ImGui.getFontSize() > width) {
+                    out.add(row);
+                    longer = "  " + word;
+                }
+                row = longer;
+            }
+            out.add(row);
+        }
+        return out;
     }
 
     private static void text(ImDrawList dl, float x, float y, float size, int rgb, String s) {

@@ -1,6 +1,6 @@
 # Tests for Base Radar
 
-The core of the module (`RadarStates`, `ChunkPrint`, `GrowthClock`, `IdClock`, `ShaftMap`, `RadarField`, `RadarCore`) knows nothing about the game's classes. So real packets of a
+The core of the module (`RadarStates`, `ChunkPrint`, `GrowthClock`, `IdClock`, `GroundMap`, `ShaftMap`, `HiddenMap`, `RadarField`, `RadarCore`) knows nothing about the game's classes. So real packets of a
 server can be recorded once and played back to it as often as needed, in seconds.
 
 **Recording** (local Paper 1.21.11 server in offline mode, never a foreign server)
@@ -16,13 +16,14 @@ server can be recorded once and played back to it as often as needed, in seconds
 **Playing back**
 - `states.txt` has the texts of all block states in the order of their numbers, one per line (`kelp[age=3]`), `solid.txt` one character for each of them in the same order, `1` for a closed cube (the game's `isSolidRender`).
   Both come from the game's own list of block states
-- `javac -d out <modules>/{RadarStates,ChunkPrint,GrowthClock,ShaftMap,RadarField,IdClock,RadarCore}.java *.java`
+- `javac -d out <modules>/{RadarStates,ChunkPrint,GrowthClock,GroundMap,ShaftMap,HiddenMap,RadarField,IdClock,RadarCore}.java *.java`
 - `java -Xmx4g -cp out net.caesar.addon.advanced.modules.CoreTest <recording> <visits.json> 99 <what the server hides>`. The last argument changes the recorded chunks first: `none`, `hide` (one block below Y 0),
   `remap` (one block below Y 0, but the old list is still sent), `ages` and `agesd` (ages of kelp and cave vines, amethyst); several with commas
 - `WhyMap <recording> <visits.json> <label> <place>` prints what is known about each chunk
 - `LampStats` counts natural light below Y 0. `OddShare` shows which blocks tell of a change in how many chunks: anything near 100 % is made by the server itself. `Pal` prints the block lists of single sections, `FreshMiss` lists freshly made chunks that are not recognised as such
 - `reg.sh <classes>` plays back everything there is and prints one short table: run it after every change to the core
 - `edge.sh <classes>` does the same for the recordings of `border.py`, where every find is a false one. `EdgeKinds` lists what the core takes for changes near a base and far from it
+- `HiddenCount none|cover <recording>...` counts closed shafts and rooms (`HiddenMap`) in as many recordings as there are, every chunk once. `cover` first hides natural land the way a real server does
 - `gjson.py <name>` makes the list of visits for a recording that has none, one per teleport (for the bots that make the world in `wild.py`)
 
 - Recordings of players are private, their places are not for anybody else: they never go into this repository, and neither do coordinates from them
@@ -48,6 +49,11 @@ server can be recorded once and played back to it as often as needed, in seconds
   numbers. `RadarCore.Tricks` recognises them now. The raided farm at the end of the recording shows with 98 %, by its hoppers, chests, pistons, observers and concrete, 25 seconds before the player is down there
 - Open shafts (`ShaftMap`): 22 narrow holes of 25 blocks and more that end below Y 20 in 31,760 natural chunks, 78 in the 11,623 chunks of that recording. The server shows all of a shaft as soon as the
   player is within 16 blocks sideways, also when flying past high above it
+- Closed shafts and rooms (`HiddenMap`): that server sends every section from the one with the lowest spot of a chunk's surface on upward as it is, at any distance, and plain rock in place of all below.
+  Natural land covered up the same way (`HiddenCount cover`): 1 shaft (a single block of air under stone) and no room in 31,760 chunks, uncovered none of either. The recording: 73 shafts, about 15 in view after
+  each teleport, and 6 rooms, one of them behind a hidden piston door. What lies at the bottom of the shafts is not known, the player went to none of them
+- Tried and left out, because it tells nothing there or nature has it as well: single blocks of cobblestone, cobbled deepslate and obsidian in the ground (most have solid ground below, they fill a hole), holes under
+  trapdoors (4 in the recording), closed rooms without anything in them (mineshafts), shafts full of water (the ones that are left are at the bottom of open holes)
 - "Machines and storage in sight" needs amounts that none of 31,760 natural chunks reaches (`RadarCore.Gear`), counted in worlds of this version with structures
 - Paper's own anti-xray adds its ores behind the states read from disk (engine mode 2 and 3) or plain stone (mode 1) and swaps the ground. That is why ores and plain ground do not take part in reading the history
 - Known limit: chunks stay in the server's memory while anybody is within 21 chunks. Where another player stood on your spot a few minutes before you and the base is close enough to keep those chunks loaded,

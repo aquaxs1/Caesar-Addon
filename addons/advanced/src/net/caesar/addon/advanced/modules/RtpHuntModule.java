@@ -2,9 +2,11 @@ package net.caesar.addon.advanced.modules;
 
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import net.anubis.client.chat.ModuleChat;
 import net.anubis.client.config.FriendStore;
@@ -73,6 +75,7 @@ public final class RtpHuntModule extends ClientModule {
     private final StringSetting custom = this.addSetting("custom-command", new StringSetting("Custom Command", "rtp").hint("Without the slash, e.g. rtp east"));
     private final StringSetting menuItem = this.addSetting("menu-item", new StringSetting("Menu Item", "").hint("Clicked if the command opens a menu, e.g. overworld"));
     private final NumberSetting minPercent = this.addSetting("min-percent", new NumberSetting("Min Percent", PingLevel.DEFAULT, 20.0f, 99.0f).step(1.0f));
+    private final BooleanSetting openBases = this.addSetting("open-bases", new BooleanSetting("Stop At Open Bases", false));
     private final NumberSetting scanTime = this.addSetting("scan-time", new NumberSetting("Scan Time (s)", 8.0f, 2.0f, 30.0f).step(0.5f));
     private final NumberSetting finderWait = this.addSetting("finder-wait", new NumberSetting("Wait For Base Finder (s)", 20.0f, 0.0f, 60.0f).step(1.0f));
     private final NumberSetting delay = this.addSetting("delay", new NumberSetting("RTP Delay (s)", 6.0f, 3.0f, 120.0f).step(0.5f));
@@ -453,6 +456,16 @@ public final class RtpHuntModule extends ClientModule {
         return net.anubis.client.module.ModuleRegistry.get(type) instanceof ClientModule m && m.isEnabled();
     }
 
+    /** Base Radar when it is on and has a say here: bases that stand there for everybody to see do not count, others were there before. */
+    private BaseRadarModule judge() {
+        return !this.openBases.get() && net.anubis.client.module.ModuleRegistry.get(BaseRadarModule.class) instanceof BaseRadarModule m && m.isEnabled() ? m : null;
+    }
+
+    /** Nothing but these two saw it, and they see such bases as well. */
+    private static boolean isSight(String modules) {
+        return modules != null && Set.of("Base Radar", "Base Finder").containsAll(List.of(modules.split(" \\+ ")));
+    }
+
     /** The strongest new find near you at or above Min Percent, or null. Finds at the start spot do not count. */
     private BaseFinderModule.Hit newHit(class_310 mc, class_746 me, BaseFinderModule finder) {
         int radius = mc.field_1690.method_38521() + 1;
@@ -460,14 +473,24 @@ public final class RtpHuntModule extends ClientModule {
         int cz = (int) Math.floor(me.method_23321()) >> 4;
         String dim = Markers.dimension(mc.field_1687.method_27983());
         BaseFinderModule.Hit best = null;
-        while (!this.offers.isEmpty()) {
-            FindLog.Entry e = this.offers.poll();
+        BaseRadarModule judge = this.judge();
+        for (Iterator<FindLog.Entry> it = this.offers.iterator(); it.hasNext();) {
+            FindLog.Entry e = it.next();
+            boolean seen = judge != null && isSight(e.modules);
+            // it has to have read that chunk first
+            if (seen && !judge.knows(e.cx, e.cz)) {
+                continue;
+            }
+            it.remove();
             // Base Radar also finds bases that lie beyond the chunks you see
             int reach = e.modules != null && e.modules.contains("Base Radar") ? radius + BaseRadarModule.BEYOND : radius;
             if (e.pct < this.minPercent.getInt() || !e.dimension.equals(dim) || Math.abs(e.cx - cx) > reach || Math.abs(e.cz - cz) > reach) {
                 continue;
             }
             if (this.loop.landings() == 0 && Math.abs(e.cx - this.startChunkX) <= reach && Math.abs(e.cz - this.startChunkZ) <= reach) {
+                continue;
+            }
+            if (seen && judge.isOpen(e.x(), e.z())) {
                 continue;
             }
             long key = class_1923.method_8331(e.cx, e.cz);
@@ -494,6 +517,9 @@ public final class RtpHuntModule extends ClientModule {
                 continue;
             }
             if (this.loop.landings() == 0 && Math.abs(hx - this.startChunkX) <= radius && Math.abs(hz - this.startChunkZ) <= radius) {
+                continue;
+            }
+            if (judge != null && (!judge.knows(hx, hz) || judge.isOpen(hit.x(), hit.z()))) {
                 continue;
             }
             return hit;

@@ -85,9 +85,9 @@ public class Play {
 
     static void look(RadarCore core, double t, double x, double z) {
         RadarCore.Shot s = core.look((long) (t * 1000.0), 0.05, 5);
-        StringBuilder b = new StringBuilder(String.format(Locale.ROOT, "%6.1f at %.0f %.0f: chunks %d changed %d old %d/%d grown %d/%d fresh %d built %d shafts %d%s%s%s", t, x, z, s.chunks(), s.changed(), s.old(), s.mobs(), s.grown(), s.plants(), s.fresh(), s.built(), s.shafts().size(),
+        StringBuilder b = new StringBuilder(String.format(Locale.ROOT, "%6.1f at %.0f %.0f: chunks %d changed %d old %d/%d grown %d/%d fresh %d built %d closed %d open %d%s%s%s", t, x, z, s.chunks(), s.changed(), s.old(), s.mobs(), s.grown(), s.plants(), s.fresh(), s.built(), s.closed().size(), s.open().size(),
             s.tricks().covers() ? " covers" : "", s.tricks().numbers() ? " numbers" : "", s.tricks().ages() ? " ages" : ""));
-        for (RadarCore.Find f : s.finds()) b.append(String.format(Locale.ROOT, "%n         %d%% (%.0f) %s at %.0f %.0f, %.0f away, +-%.0f, minutes %.0f grown %.0f changed %d old %d spots %d y %.0f %s", f.percent(), f.area().chance() * 100, f.area().online() ? "ON" : "off", f.x(), f.z(), Math.hypot(f.x() - x, f.z() - z), f.area().off(), f.area().minutes(), f.area().grown(), f.area().changed(), f.area().old(), f.spots().size(), f.y(), f.built()));
+        for (RadarCore.Find f : s.finds()) b.append(String.format(Locale.ROOT, "%n         %d%% (%.0f) %s at %.0f %.0f, %.0f away, +-%.0f, minutes %.0f grown %.0f changed %d old %d spots %d y %.0f %s%s", f.percent(), f.area().chance() * 100, f.area().online() ? "ON" : "off", f.x(), f.z(), Math.hypot(f.x() - x, f.z() - z), f.area().off(), f.area().minutes(), f.area().grown(), f.area().changed(), f.area().old(), f.spots().size(), f.y(), f.built(), f.shut() ? " shut" : f.open() ? " open" : ""));
         System.out.println(b);
     }
 }

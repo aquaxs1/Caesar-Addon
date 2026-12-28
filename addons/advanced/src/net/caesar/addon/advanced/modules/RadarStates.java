@@ -16,8 +16,8 @@ final class RadarStates {
     private final byte[] kind, age, gear;
     /** See {@link #worth}. */
     private final byte[] worth;
-    /** Blocks that do not hide what is behind them. */
-    private final boolean[] clear;
+    /** Blocks that do not hide what is behind them, and those of them that are water or lava or stand in it. */
+    private final boolean[] clear, wet;
     /** Blocks nature never puts anywhere, and those only villages have, so that they mean something below Y 0 alone. */
     private final boolean[] made, village;
     private final boolean[] entity;
@@ -52,6 +52,7 @@ final class RadarStates {
         this.gear = new byte[size];
         this.worth = new byte[size];
         this.clear = new boolean[size];
+        this.wet = new boolean[size];
         this.cover = new boolean[size];
         this.structure = new boolean[size];
         this.homes = new boolean[size];
@@ -77,6 +78,7 @@ final class RadarStates {
             this.gear[i] = gear(name);
             this.worth[i] = worth(name);
             this.clear[i] = !hidesOthers.test(i);
+            this.wet[i] = isWet(name) || s.contains("waterlogged=true");
             this.cover[i] = isCover(name);
             this.structure[i] = isStructure(name);
             this.homes[i] = name.equals("bell") || name.equals("dirt_path");
@@ -211,6 +213,13 @@ final class RadarStates {
         };
     }
 
+    private static boolean isWet(String name) {
+        return switch (name) {
+            case "water", "lava", "bubble_column", "kelp", "kelp_plant", "seagrass", "tall_seagrass" -> true;
+            default -> false;
+        };
+    }
+
     private static boolean isStructure(String name) {
         return switch (name) {
             case "trial_spawner", "vault", "tuff_bricks", "chiseled_tuff_bricks", "reinforced_deepslate", "end_portal_frame" -> true;
@@ -250,8 +259,17 @@ final class RadarStates {
         return id >= 0 && id < this.clear.length && this.clear[id];
     }
 
+    boolean isWet(int id) {
+        return id >= 0 && id < this.wet.length && this.wet[id];
+    }
+
     boolean isCover(int id) {
         return id >= 0 && id < this.cover.length && this.cover[id];
+    }
+
+    /** The one rock a server sends in place of all the ground it hides. */
+    boolean isRock(int id, boolean deep) {
+        return this.name(id).equals(deep ? "deepslate" : "stone");
     }
 
     boolean isStructure(int id) {

@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Collects what the server sent about each chunk for {@link BaseRadarModule} and asks {@link RadarField} what it means. Knows nothing about
@@ -47,8 +48,8 @@ final class RadarCore {
         }
     }
 
-    /** A farm in the air and the base under it are two places. */
-    private static final int ABOVE = 0, BELOW = 1;
+    /** A farm in the air and the base under it are two places, and so are a ruin and the closed room beside it, see {@link HiddenMap}. */
+    private static final int ABOVE = 0, BELOW = 1, SHUT = 2;
 
     /** Machines and storage of one chunk: the kind of each by its place, see {@link ChunkPrint#places}, and how many there are of each kind. What was seen once stays, also when it is covered up again. */
     private static final class Gear {
@@ -104,10 +105,10 @@ final class RadarCore {
         /** When you were first sent this chunk; mobs from after that may have been loaded by you. */
         long first;
         List<Spot> found = List.of(), lamps = List.of();
-        /** Machines and storage that can be seen, {@link #ABOVE} the ground and {@link #BELOW} it. Null when there are none. */
-        final Gear[] gear = new Gear[2];
+        /** Machines and storage that can be seen, {@link #ABOVE} the ground and {@link #BELOW} it, and which of them are {@link #SHUT} in right now. Null when there are none. */
+        final Gear[] gear = new Gear[3];
         /** Log odds of what the chunk has of them together with the chunks beside it; 0 where one of those has more. */
-        final double[] built = new double[2];
+        final double[] built = new double[3];
         boolean structure, village;
 
         Fact(int cx, int cz, long at) {
@@ -118,15 +119,20 @@ final class RadarCore {
 
         /** There is more than what stands in plain sight: something hidden, or lamps. */
         boolean hides() {
-            return this.cell.trace > this.built[ABOVE] + this.built[BELOW];
+            return this.cell.trace > this.built();
+        }
+
+        double built() {
+            return this.built[ABOVE] + this.built[BELOW] + this.built[SHUT];
         }
     }
 
     /**
-     * A find: the area plus the height and the exact places in it, best first. built: what stands there openly, by name. alone: this server shows whether somebody is
-     * around, and nobody is.
+     * A find: the area plus the height and the exact places in it, best first. built: what stands there openly, by name. shut: some of that is in a room right below the
+     * surface that has no way out. open: the server covers up its ground, but this stands above it for everybody to see and nothing else tells of a base, so others were there before.
+     * alone: this server shows whether somebody is around, and nobody is.
      */
-    record Find(RadarField.Area area, double y, List<Spot> spots, boolean own, Map<String, Integer> built, boolean alone) {
+    record Find(RadarField.Area area, double y, List<Spot> spots, boolean own, Map<String, Integer> built, boolean shut, boolean open, boolean alone) {
         /** Where to go: the clearest exact place, or the middle of the area. */
         double x() {
             return this.spots.isEmpty() ? this.area.x() : this.spots.get(0).x();
@@ -143,7 +149,7 @@ final class RadarCore {
 
         /** An exact place below the ground, where nobody finds it by looking around. */
         boolean deep() {
-            return this.exact() && this.y < ChunkPrint.DEEP_TOP;
+            return this.exact() && (this.shut || this.y < ChunkPrint.DEEP_TOP);
         }
 
         /** Chance for a base there. That somebody is there is one thing, but players also just pass by: the longer somebody stayed, the more it is a base. */
@@ -166,10 +172,13 @@ final class RadarCore {
         static final Tricks NONE = new Tricks(false, false, false);
     }
 
-    /** Everything the module shows; never changed after it was made. built: chunks with machines or storage in sight. shafts: those to look into and those you passed, only where the server covers up the ground. */
+    /**
+     * Everything the module shows; never changed after it was made. built: chunks with machines or storage in sight. closed: shafts somebody closed again, own: those where you have been for long.
+     * open: shafts to look into, passed: those you were close to, both only where the server covers up the ground.
+     */
     record Shot(List<Find> finds, Map<Long, Integer> marks, int chunks, int changed, int mobs, int old, int plants, int grown, int fresh, int spots, int built, double idsPerSecond, Tricks tricks,
-        List<ShaftMap.Shaft> shafts, List<ShaftMap.Shaft> passed, long time) {
-        static final Shot EMPTY = new Shot(List.of(), Map.of(), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.0, Tricks.NONE, List.of(), List.of(), 0L);
+        List<ShaftMap.Shaft> closed, List<ShaftMap.Shaft> own, List<ShaftMap.Shaft> open, List<ShaftMap.Shaft> passed, long time) {
+        static final Shot EMPTY = new Shot(List.of(), Map.of(), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.0, Tricks.NONE, List.of(), List.of(), List.of(), List.of(), 0L);
     }
 
     private record Stand(int cx, int cz, long from) {
@@ -179,7 +188,9 @@ final class RadarCore {
     private final ChunkPrint print;
     private final GrowthClock clock;
     private final IdClock ids = new IdClock();
+    private final GroundMap ground;
     private final ShaftMap shafts;
+    private final HiddenMap hidden;
     private RadarField field;
     private int sim = 5, view = 8, ownSim = 5;
 
@@ -218,7 +229,9 @@ final class RadarCore {
         this.states = states;
         this.print = new ChunkPrint(states);
         this.clock = new GrowthClock(states);
-        this.shafts = new ShaftMap(states);
+        this.ground = new GroundMap(states);
+        this.shafts = new ShaftMap(this.ground);
+        this.hidden = new HiddenMap(this.ground, states);
         this.field = new RadarField(this.sim, this.view);
         this.lightHigh = states.blocks() * 2;
         this.lightLow = this.lightHigh + 1;
@@ -327,9 +340,12 @@ final class RadarCore {
                 this.left.put(key, now);
             }
             this.shafts.leave();
+            this.hidden.leave();
         } else {
             this.shafts.clear();
+            this.hidden.clear();
         }
+        this.ground.clear();
         this.facts.clear();
         this.track.clear();
         this.live.clear();
@@ -361,6 +377,7 @@ final class RadarCore {
         }
         this.until = now;
         this.shafts.stand(x, z);
+        this.hidden.stand(x, z);
     }
 
     /** How long you have been close enough to this chunk to make it work. */
@@ -475,7 +492,7 @@ final class RadarCore {
         this.see(f);
     }
 
-    /** What players built there, and the way down into the ground. */
+    /** What players built there, and the ground. */
     private void see(Fact f) {
         f.structure |= this.print.structure;
         f.village |= this.print.village;
@@ -487,14 +504,15 @@ final class RadarCore {
             int id = this.print.deepStates[i];
             this.gear(f, this.print.deep[i]).put(this.print.deep[i], this.states.name(id), this.states.worth(id));
         }
-        // the first chunks have to tell whether there is any need for it
-        if (this.print.blank || this.sent <= ENOUGH || this.covers()) {
-            this.shafts.chunk(f.cell.cx, f.cell.cz, this.print);
-        }
+        this.ground.chunk(f.cell.cx, f.cell.cz, this.print);
+    }
+
+    private int side(int place) {
+        return ChunkPrint.isDeep(this.print.lowestSection(), place >> 8) ? BELOW : ABOVE;
     }
 
     private Gear gear(Fact f, int place) {
-        int side = ChunkPrint.isDeep(this.print.lowestSection(), place >> 8) ? BELOW : ABOVE;
+        int side = this.side(place);
         if (f.gear[side] == null) {
             f.gear[side] = new Gear();
         }
@@ -651,7 +669,7 @@ final class RadarCore {
             f.structure |= this.states.isStructure(is) && place >> 12 <= ChunkPrint.STRUCTURE_TOP - this.print.lowestSection();
             f.village |= this.states.isVillageMark(is);
         }
-        this.shafts.blocks(cx, cz, changes);
+        this.ground.blocks(cx, cz, changes);
         if (work) {
             this.change(cx, cz, now);
         }
@@ -753,8 +771,8 @@ final class RadarCore {
         List<RadarField.Cell> cells = new ArrayList<>(this.facts.size());
         Map<Long, Integer> marks = new HashMap<>(this.facts.size() * 2);
         int changed = 0, mobs = 0, old = 0, plants = 0, grown = 0, fresh = 0, spots = 0, built = 0;
+        this.ground.keep(this.facts.keySet());
         this.judgeGear();
-        this.shafts.keep(this.facts.keySet());
         Set<Long> newLand = new HashSet<>();
         for (Map.Entry<Long, Fact> e : this.facts.entrySet()) {
             if (this.isFresh(e.getValue()) || this.isEdge(e.getValue())) {
@@ -797,7 +815,7 @@ final class RadarCore {
                 mark |= LAMP;
                 spots++;
             }
-            built += (f.built[ABOVE] > 0.0 ? 1 : 0) + (f.built[BELOW] > 0.0 ? 1 : 0);
+            built += (f.built[ABOVE] > 0.0 ? 1 : 0) + (f.built[BELOW] > 0.0 ? 1 : 0) + (f.built[SHUT] > 0.0 ? 1 : 0);
             marks.put(e.getKey(), mark);
         }
         List<Find> finds = new ArrayList<>();
@@ -820,8 +838,10 @@ final class RadarCore {
                 finds.add(this.describe(RadarField.Area.of(b.f.cell, b.chance(), b.weight()), b));
             }
         }
+        Map<Boolean, List<ShaftMap.Shaft>> closed = this.hidden.shafts().stream().collect(Collectors.partitioningBy(s -> this.home(s.x() >> 4, s.z() >> 4) > HOME_MS));
         return new Shot(List.copyOf(finds), Map.copyOf(marks), this.facts.size(), changed, mobs, old, plants, grown, fresh, spots, built, this.ids.rate(),
-            new Tricks(this.covers(), this.ids.madeUp(), this.noAges()), this.covers() ? List.copyOf(this.shafts.find()) : List.of(), List.copyOf(this.shafts.visited()), now);
+            new Tricks(this.covers(), this.ids.madeUp(), this.noAges()), closed.get(false), closed.get(true), this.covers() ? List.copyOf(this.shafts.find()) : List.of(),
+            List.copyOf(this.shafts.visited()), now);
     }
 
     /**
@@ -838,6 +858,8 @@ final class RadarCore {
     private static final int STRUCTURE_REACH = 2, VILLAGE_REACH = 4;
     /** The same for what nature does not have below ground: from this worth on it counts. The chunks without players had none of it, eleven minutes on a server with many players only a stray ender chest and one base. */
     private static final double DEEP_LEAST = 3.0, DEEP_SAYS = 6.0, DEEP_DOUBLE = 2.0;
+    /** What the first thing in a closed room says, and how much more it is each time there are twice as many. Nature has no such rooms, but a lone ender chest may be all there is. */
+    private static final double SHUT_SAYS = 8.0, SHUT_DOUBLE = 2.0;
     /** A base has both, so the weaker one adds only this much of what it says. */
     private static final double SECOND = 0.4;
     private static final double MAX_BUILT = 12.0;
@@ -862,7 +884,7 @@ final class RadarCore {
     private List<Build> builds() {
         List<Build> out = new ArrayList<>();
         for (Fact f : this.facts.values()) {
-            for (int side = ABOVE; side <= BELOW; side++) {
+            for (int side = ABOVE; side <= SHUT; side++) {
                 if (f.built[side] > 0.0) {
                     out.add(new Build(f, side));
                 }
@@ -875,7 +897,15 @@ final class RadarCore {
     /** Adds up what stands in each chunk and the eight around it, and gives it to the one with the most. */
     private void judgeGear() {
         for (Fact f : this.facts.values()) {
-            for (int side = ABOVE; side <= BELOW; side++) {
+            f.gear[SHUT] = null;
+        }
+        for (HiddenMap.Room r : this.hidden.rooms()) {
+            Fact f = this.facts.get(key(r.cx(), r.cz()));
+            f.gear[SHUT] = f.gear[SHUT] == null ? new Gear() : f.gear[SHUT];
+            r.things().forEach(f.gear[SHUT]::put);
+        }
+        for (Fact f : this.facts.values()) {
+            for (int side = ABOVE; side <= SHUT; side++) {
                 f.built[side] = f.gear[side] == null ? 0.0 : this.judgeGear(f, side);
             }
         }
@@ -883,7 +913,7 @@ final class RadarCore {
 
     private double judgeGear(Fact f, int side) {
         int[] sum = new int[RadarStates.GEARS];
-        int worth = 0, size = f.gear[side].size();
+        int worth = 0, total = 0, size = f.gear[side].size();
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
                 Fact o = this.facts.get(key(f.cell.cx + dx, f.cell.cz + dz));
@@ -895,10 +925,17 @@ final class RadarCore {
                     return 0.0;
                 }
                 worth += g.worth;
+                total += g.total;
                 for (int k = 0; k < sum.length; k++) {
                     sum[k] += g.count[k];
                 }
+                if (side != SHUT && o.gear[SHUT] != null) {
+                    o.gear[SHUT].at.forEach((place, kind) -> sum[kind] -= this.side(place) == side ? 1 : 0);
+                }
             }
+        }
+        if (side == SHUT) {
+            return Math.min(MAX_BUILT, more(total, 1.0, SHUT_SAYS, SHUT_DOUBLE));
         }
         double weight = 0.0, deep = more(worth, DEEP_LEAST, DEEP_SAYS, DEEP_DOUBLE);
         if (!this.around(f, STRUCTURE_REACH, false)) {
@@ -977,7 +1014,7 @@ final class RadarCore {
                 best = Math.max(best, s.weight);
             }
         }
-        f.cell.trace = f.built[ABOVE] + f.built[BELOW] + (best == 0.0 ? 0.0 : Math.min(9.5, best + Math.min(2.6, more - best * 0.12)));
+        f.cell.trace = f.built() + (best == 0.0 ? 0.0 : Math.min(9.5, best + Math.min(2.6, more - best * 0.12)));
         f.cell.hint = Math.min(2.0, hint);
     }
 
@@ -1033,7 +1070,8 @@ final class RadarCore {
         }
         double x = all.isEmpty() ? a.x() : all.get(0).x, z = all.isEmpty() ? a.z() : all.get(0).z;
         boolean own = this.home((int) Math.floor(x / 16.0), (int) Math.floor(z / 16.0)) > HOME_MS, tells = !this.covers() && !this.ids.madeUp();
-        return new Find(a, y, List.copyOf(all), own, built, tells && !a.online() && a.seen() + a.mobs() >= 3);
+        boolean seen = this.covers() && build != null && build.side == ABOVE && spots.isEmpty() && a.changed() + a.old() == 0 && a.grown() == 0.0;
+        return new Find(a, y, List.copyOf(all), own, built, build != null && build.side == SHUT, seen, tells && !a.online() && a.seen() + a.mobs() >= 3);
     }
 
     private static final int MAX_SPOTS = 24;
@@ -1051,8 +1089,10 @@ final class RadarCore {
                     continue;
                 }
                 g.at.forEach((at, kind) -> {
-                    machines.merge(GEAR[kind], 1, Integer::sum);
-                    open.add(this.spot(f, at, GEAR[kind], b.weight()));
+                    if (b.side == SHUT || f.gear[SHUT] == null || !f.gear[SHUT].at.containsKey(at)) {
+                        machines.merge(GEAR[kind], 1, Integer::sum);
+                        open.add(this.spot(f, at, GEAR[kind], b.weight()));
+                    }
                 });
                 g.deep.forEach((at, what) -> {
                     if (!g.at.containsKey(at)) {

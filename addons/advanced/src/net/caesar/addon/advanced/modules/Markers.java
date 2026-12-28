@@ -1,5 +1,7 @@
 package net.caesar.addon.advanced.modules;
 
+import java.util.ArrayList;
+import java.util.List;
 import net.anubis.client.gui.WorldLabel;
 import net.minecraft.class_1937;
 import net.minecraft.class_243;
@@ -28,6 +30,11 @@ public final class Markers {
     }
 
     public static void draw(class_332 graphics, class_310 mc, class_243 eye, class_243 at, String title, String detail, String sub, int accent, float scale) {
+        draw(graphics, mc, eye, at, title, detail, sub, accent, scale, new ArrayList<>());
+    }
+
+    /** cards: left, top, right and bottom of the texts drawn so far in this picture. Where one is in the way only the small square is drawn. */
+    static void draw(class_332 graphics, class_310 mc, class_243 eye, class_243 at, String title, String detail, String sub, int accent, float scale, List<float[]> cards) {
         double distance = at.method_1022(eye);
         float alpha = Math.min(1.0f, Math.max(0.0f, (float) (distance - 2.0) / 4.0f));
         if (alpha <= 0.02f) {
@@ -52,6 +59,12 @@ public final class Markers {
         graphics.method_25294(-1, -1, 2, 2, marker);
         int left = -width / 2;
         int top = -7 - height;
+        float[] card = {screen[0] + left * scale, screen[1] + top * scale, screen[0] + (left + width) * scale, screen[1] + (top + height) * scale};
+        if (cards.stream().anyMatch(c -> c[0] < card[2] && card[0] < c[2] && c[1] < card[3] && card[1] < c[3])) {
+            pose.popMatrix();
+            return;
+        }
+        cards.add(card);
         graphics.method_25294(left, top, left + width, top + height, fade(0xFF101014, alpha * 0.55f));
         graphics.method_25294(left, top + height - 1, left + width, top + height, marker);
         graphics.method_51433(font, title, left + 3, top + 3, marker, true);
