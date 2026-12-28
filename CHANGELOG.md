@@ -1,6 +1,6 @@
 # Changelog
 
-## Caesar Addon 2.2.7 / Caesar Client 2.2.7 (+ Mobile)
+## Caesar Addon 2.2.7 / Caesar Client 2.2.7 (+ Mobile), 2026-12-28
 New look, inspired by a free example client. That client has no license, so it was only looked at: every line, shader and picture here is own work.
 - GUI Style "Liquid Glass" (new default for new installs): panels like thick glass. A shader blurs the game behind them and bends it at the rim, splits the colours a little there, and edges and tiles light up near the mouse (Glass, GlassHookMixin). Modules are cards with an own icon each, the settings slide in next to them, and all tabs of the dock (HUD, Theme, Settings, Config, Friends), colour pickers, lists and the item, enchantment and block windows are drawn in the same look (LiquidPanel, LiquidDock, LiquidWidgets, SoftRows, SoftSkin). Switching a module on throws a little confetti. Settings of GUI Style: Glass Darkness, Glass Blur, Edge Refraction, Float With Mouse, Confetti On Enable. Where the shader does not work the same shapes are drawn without it
 - Movement: everything runs on springs (Spring). Dragged panels tilt and swing, cards glide to their new places when the list changes, the marker of the tabs stretches, HUD widgets slide onto the guide lines (HudMotionMixin). "Swing When Dragged" in Menu Animations switches the swinging off
