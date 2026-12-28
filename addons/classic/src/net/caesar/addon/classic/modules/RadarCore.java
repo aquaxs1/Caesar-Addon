@@ -109,6 +109,8 @@ final class RadarCore {
         final Gear[] gear = new Gear[3];
         /** Log odds of what the chunk has of them together with the chunks beside it; 0 where one of those has more. */
         final double[] built = new double[3];
+        /** Things stand there to be seen, but they are what a loot drop or a raid left behind, see {@link #isLeft}. */
+        boolean looted;
         boolean structure, village;
 
         Fact(int cx, int cz, long at) {
@@ -176,9 +178,10 @@ final class RadarCore {
      * Everything the module shows; never changed after it was made. built: chunks with machines or storage in sight. closed: shafts somebody closed again, own: those where you have been for long.
      * open: shafts to look into, passed: those you were close to, both only where the server covers up the ground.
      */
+    /** looted: chunks with the remains of loot drops and raided places, these are no finds. */
     record Shot(List<Find> finds, Map<Long, Integer> marks, int chunks, int changed, int mobs, int old, int plants, int grown, int fresh, int spots, int built, double idsPerSecond, Tricks tricks,
-        List<ShaftMap.Shaft> closed, List<ShaftMap.Shaft> own, List<ShaftMap.Shaft> open, List<ShaftMap.Shaft> passed, long time) {
-        static final Shot EMPTY = new Shot(List.of(), Map.of(), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.0, Tricks.NONE, List.of(), List.of(), List.of(), List.of(), 0L);
+        List<ShaftMap.Shaft> closed, List<ShaftMap.Shaft> own, List<ShaftMap.Shaft> open, List<ShaftMap.Shaft> passed, List<Long> looted, long time) {
+        static final Shot EMPTY = new Shot(List.of(), Map.of(), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.0, Tricks.NONE, List.of(), List.of(), List.of(), List.of(), List.of(), 0L);
     }
 
     private record Stand(int cx, int cz, long from) {
@@ -841,7 +844,7 @@ final class RadarCore {
         Map<Boolean, List<ShaftMap.Shaft>> closed = this.hidden.shafts().stream().collect(Collectors.partitioningBy(s -> this.home(s.x() >> 4, s.z() >> 4) > HOME_MS));
         return new Shot(List.copyOf(finds), Map.copyOf(marks), this.facts.size(), changed, mobs, old, plants, grown, fresh, spots, built, this.ids.rate(),
             new Tricks(this.covers(), this.ids.madeUp(), this.noAges()), closed.get(false), closed.get(true), this.covers() ? List.copyOf(this.shafts.find()) : List.of(),
-            List.copyOf(this.shafts.visited()), now);
+            List.copyOf(this.shafts.visited()), this.facts.entrySet().stream().filter(e -> e.getValue().looted).map(Map.Entry::getKey).toList(), now);
     }
 
     /**
@@ -862,6 +865,8 @@ final class RadarCore {
     private static final double SHUT_SAYS = 8.0, SHUT_DOUBLE = 2.0;
     /** A base has both, so the weaker one adds only this much of what it says. */
     private static final double SECOND = 0.4;
+    /** A base that is still in use has at least this many chests, hoppers and shulker boxes. */
+    private static final int STORAGE = 3;
     private static final double MAX_BUILT = 12.0;
 
     /** Something to be seen that players built, around the chunk that has the most of it. */
@@ -898,6 +903,7 @@ final class RadarCore {
     private void judgeGear() {
         for (Fact f : this.facts.values()) {
             f.gear[SHUT] = null;
+            f.looted = false;
         }
         for (HiddenMap.Room r : this.hidden.rooms()) {
             Fact f = this.facts.get(key(r.cx(), r.cz()));
@@ -937,6 +943,10 @@ final class RadarCore {
         if (side == SHUT) {
             return Math.min(MAX_BUILT, more(total, 1.0, SHUT_SAYS, SHUT_DOUBLE));
         }
+        if (this.isLeft(f, side, sum)) {
+            f.looted = true;
+            return 0.0;
+        }
         double weight = 0.0, deep = more(worth, DEEP_LEAST, DEEP_SAYS, DEEP_DOUBLE);
         if (!this.around(f, STRUCTURE_REACH, false)) {
             boolean village = this.around(f, VILLAGE_REACH, true);
@@ -945,6 +955,46 @@ final class RadarCore {
             }
         }
         return Math.min(MAX_BUILT, Math.max(weight, deep) + SECOND * Math.min(weight, deep));
+    }
+
+    /**
+     * What is left of a loot drop or of a base that was raided. Loot drops are held under water, so that nothing blows up: chests, barrels and ender chests stand right in it, and that is
+     * where nobody keeps his things. And where a server covers up its ground, machines, furnaces or ender chests above it without storage beside them are flying machines somebody
+     * let go, or a base whose chests are gone.
+     */
+    private boolean isLeft(Fact f, int side, int[] sum) {
+        int stores = 0, sunk = 0;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                Fact o = this.facts.get(key(f.cell.cx + dx, f.cell.cz + dz));
+                if (o == null || o.gear[side] == null) {
+                    continue;
+                }
+                for (Map.Entry<Integer, Byte> e : o.gear[side].at.entrySet()) {
+                    if (e.getValue() == RadarStates.STORE || e.getValue() == RadarStates.ENDER) {
+                        stores++;
+                        sunk += this.isSunk(o, e.getKey()) ? 1 : 0;
+                    }
+                }
+            }
+        }
+        // the inner ones of a large heap touch no water
+        if (stores > 0 && sunk * 2 >= stores) {
+            sum[RadarStates.STORE] = 0;
+            sum[RadarStates.ENDER] = 0;
+        }
+        int all = 0;
+        for (int n : sum) {
+            all += n;
+        }
+        return all == 0 && sunk > 0 || side == ABOVE && this.covers() && sum[RadarStates.STORE] + sum[RadarStates.HOPPER] + sum[RadarStates.SHULKER] < STORAGE;
+    }
+
+    /** There is water in it, on top of it or on two sides of it. */
+    private boolean isSunk(Fact f, int place) {
+        int x = f.cell.cx * 16 + (place & 15), y = place >> 8, z = f.cell.cz * 16 + (place >> 4 & 15);
+        int sides = (this.ground.isWet(x + 1, y, z) ? 1 : 0) + (this.ground.isWet(x - 1, y, z) ? 1 : 0) + (this.ground.isWet(x, y, z + 1) ? 1 : 0) + (this.ground.isWet(x, y, z - 1) ? 1 : 0);
+        return sides > 1 || this.ground.isWet(x, y, z) || this.ground.isWet(x, y + 1, z);
     }
 
     private static double more(int count, double least, double says, double twice) {

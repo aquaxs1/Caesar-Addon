@@ -933,6 +933,9 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         ModuleChat.send(this, "Shafts that players closed again: " + (s.closed().isEmpty() ? "none around here" : s.closed().size() + " around here"));
         long rooms = s.finds().stream().filter(RadarCore.Find::shut).count();
         ModuleChat.send(this, "Rooms closed off under the surface: " + (rooms == 0 ? "none around here" : rooms + " around here"));
+        if (!s.looted().isEmpty()) {
+            ModuleChat.send(this, "Loot drops and raided places: " + s.looted().size() + " around here, not marked");
+        }
         if (tricks.covers()) {
             ModuleChat.send(this, "Open shafts: " + s.open().size() + (this.shaftMode.is(BOTH) || s.open().isEmpty() ? "" : ", not marked because somebody was down there before you"));
             ModuleChat.send(this, CAVES);
@@ -968,10 +971,11 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         return true;
     }
 
-    /** What is found around there stands in the open, see {@link RadarCore.Find}. */
+    /** What is found around there stands in the open, see {@link RadarCore.Find}, or is what a loot drop or a raid left behind. */
     boolean isOpen(double x, double z) {
         List<RadarCore.Find> near = this.sorted.finds().stream().filter(f -> sq(f.x() - x) + sq(f.z() - z) < SAME_BLOCKS * SAME_BLOCKS).toList();
-        return !near.isEmpty() && near.stream().allMatch(RadarCore.Find::open);
+        boolean looted = this.sorted.looted().stream().anyMatch(k -> sq(RadarCore.keyX(k) * 16 + 8 - x) + sq(RadarCore.keyZ(k) * 16 + 8 - z) < SAME_BLOCKS * SAME_BLOCKS);
+        return (looted || !near.isEmpty()) && near.stream().allMatch(RadarCore.Find::open);
     }
 
     // ---- drawing ------------------------------------------------------------------------------------------------

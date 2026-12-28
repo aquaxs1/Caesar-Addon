@@ -54,6 +54,8 @@ server can be recorded once and played back to it as often as needed, in seconds
   each teleport, and 6 rooms, one of them behind a hidden piston door. What lies at the bottom of the shafts is not known, the player went to none of them
 - Tried and left out, because it tells nothing there or nature has it as well: single blocks of cobblestone, cobbled deepslate and obsidian in the ground (most have solid ground below, they fill a hole), holes under
   trapdoors (4 in the recording), closed rooms without anything in them (mineshafts), shafts full of water (the ones that are left are at the bottom of open holes)
+- Loot drops and raided places (`RadarCore.isLeft`) in three recordings from a server that covers its ground: heaps of up to 130 chests or 52 ender chests in the water, single flying machines and camps
+  without storage are left out, the farm and the bases with chests on dry ground stay
 - "Machines and storage in sight" needs amounts that none of 31,760 natural chunks reaches (`RadarCore.Gear`), counted in worlds of this version with structures
 - Paper's own anti-xray adds its ores behind the states read from disk (engine mode 2 and 3) or plain stone (mode 1) and swaps the ground. That is why ores and plain ground do not take part in reading the history
 - Known limit: chunks stay in the server's memory while anybody is within 21 chunks. Where another player stood on your spot a few minutes before you and the base is close enough to keep those chunks loaded,
