@@ -9,7 +9,8 @@ public class Replay {
     static RadarStates states;
     static RadarStates states() throws IOException {
         List<String> s = Files.readAllLines(Path.of("/tmp/w/radar/states.txt"));
-        return states = new RadarStates(s.size(), s::get, i -> false);
+        String solid = Files.readString(Path.of("/tmp/w/radar/solid.txt"));
+        return states = new RadarStates(s.size(), s::get, i -> false, i -> solid.charAt(i) == '1');
     }
     static final class Chunk { double t; int cx, cz; byte[] data; int skyMask, skyEmpty, blockMask, blockEmpty; byte[][] sky, block; int[][] be; }
     static final class Ent { double t; int id; double x, y, z; String type; }

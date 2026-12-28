@@ -38,8 +38,8 @@ public class CoreTest {
                 StringBuilder b = new StringBuilder(String.format(Locale.ROOT, "%-5s %-8s ", str(s, "lab"), str(s, "site")));
                 b.append(String.format(Locale.ROOT, "chunks %d changed %d old %d/%d grown %d/%d fresh %d | ", shot.chunks(), shot.changed(), shot.old(), shot.mobs(), shot.grown(), shot.plants(), shot.fresh()));
                 if (shot.finds().isEmpty()) b.append("nothing");
-                for (RadarCore.Find f : shot.finds()) b.append(String.format(Locale.ROOT, "%d%% (%.0f) %s off %.0f (+-%.0f) dx %.0f dz %.0f %s%s ;  ", f.percent(), f.area().chance() * 100, f.area().online() ? "ON" : "off", Math.hypot(f.area().x() - bx, f.area().z() - bz), f.area().off(), f.area().x() - bx, f.area().z() - bz,
-                    f.area().minutes() > 0 ? String.format(Locale.ROOT, "%.0fmin ", f.area().minutes()) : "", f.area().grown() > 0 ? String.format(Locale.ROOT, "grown%.0f ", f.area().grown()) : ""));
+                for (RadarCore.Find f : shot.finds()) b.append(String.format(Locale.ROOT, "%d%% (%.0f) %s off %.0f (+-%.0f) dx %.0f dz %.0f %s%s%s ;  ", f.percent(), f.area().chance() * 100, f.area().online() ? "ON" : "off", Math.hypot(f.area().x() - bx, f.area().z() - bz), f.area().off(), f.area().x() - bx, f.area().z() - bz,
+                    f.area().minutes() > 0 ? String.format(Locale.ROOT, "%.0fmin ", f.area().minutes()) : "", f.area().grown() > 0 ? String.format(Locale.ROOT, "grown%.0f ", f.area().grown()) : "", f.built().isEmpty() ? "" : "y " + (int) f.y() + " " + f.built()));
                 System.out.println(b);
             }
             if (i == ev.size()) break;

@@ -23,6 +23,8 @@ final class ChunkPrint {
     private static final int PADDING = 16;
     /** Highest section such structures reach. Further up their stones are the walls of a base. */
     static final int STRUCTURE_TOP = 1;
+    /** Below this height is what lies under the ground or the sea. */
+    static final int DEEP_TOP = 40;
 
     /** A block players use that is listed without being there: gone since the chunk was loaded, or hidden by the server. id: its number as in {@link #has}. */
     record Trace(int id, String name, int sectionY) {
@@ -65,6 +67,9 @@ final class ChunkPrint {
     /** Machines and storage blocks that stand there to be seen, and how many there are: kind << 24 | y from the bottom of the world << 8 | z << 4 | x, see {@link RadarStates#gear}. */
     int[] places = new int[64];
     int placeCount;
+    /** What nature does not have down there, see {@link RadarStates#worth}: its place as above without the kind, and its state. */
+    int[] deep = new int[64], deepStates = new int[64];
+    int deepCount;
     /** Part of a trial chamber, an ancient city or a stronghold: machines and chests in it are not built by players. Or part of a village, that has some as well. */
     boolean structure, village;
 
@@ -90,6 +95,7 @@ final class ChunkPrint {
         this.structure = false;
         this.village = false;
         this.placeCount = 0;
+        this.deepCount = 0;
         if (this.cells.length < sectionCount) {
             this.cells = new short[sectionCount][CELLS];
             this.palettes = new int[sectionCount][];
@@ -222,10 +228,11 @@ final class ChunkPrint {
     /** Counts what players build with, as far as it can be seen. */
     private void gear(int s) {
         int[] palette = this.palettes[s];
+        int top = isDeep(this.lowest, s << 4) ? DEEP_TOP - this.lowest * 16 << 8 : 0;
         if (palette != null) {
             boolean any = false;
             for (int id : palette) {
-                any |= this.states.gear(id) != RadarStates.NONE;
+                any |= this.states.gear(id) != RadarStates.NONE || top > 0 && this.states.worth(id) > 0;
                 this.structure |= this.states.isStructure(id) && this.lowest + s <= STRUCTURE_TOP;
                 this.village |= this.states.isVillageMark(id);
             }
@@ -235,15 +242,28 @@ final class ChunkPrint {
         }
         short[] cells = this.cells[s];
         for (int n = 0; n < CELLS; n++) {
-            int v = cells[n] & 0xFFFF;
-            byte kind = this.states.gear(palette == null ? v : v < palette.length ? palette[v] : -1);
+            int v = cells[n] & 0xFFFF, id = palette == null ? v : v < palette.length ? palette[v] : -1, place = s << 12 | n;
+            byte kind = this.states.gear(id);
             if (kind != RadarStates.NONE) {
                 if (this.placeCount == this.places.length) {
                     this.places = Arrays.copyOf(this.places, this.placeCount * 2);
                 }
-                this.places[this.placeCount++] = kind << 24 | s << 12 | n;
+                this.places[this.placeCount++] = kind << 24 | place;
+            }
+            if (place < top && this.states.worth(id) > 0) {
+                if (this.deepCount == this.deep.length) {
+                    this.deep = Arrays.copyOf(this.deep, this.deepCount * 2);
+                    this.deepStates = Arrays.copyOf(this.deepStates, this.deepCount * 2);
+                }
+                this.deep[this.deepCount] = place;
+                this.deepStates[this.deepCount++] = id;
             }
         }
+    }
+
+    /** y counts from the bottom of the world. Only the overworld goes below Y 0, and there nature has none of these blocks this far down. */
+    static boolean isDeep(int lowestSection, int y) {
+        return lowestSection < 0 && y + lowestSection * 16 < DEEP_TOP;
     }
 
     /**

@@ -14,6 +14,10 @@ final class RadarStates {
     static final byte NONE = 0, HOPPER = 1, STORE = 2, ENDER = 3, SHULKER = 4, FURNACE = 5, OBSERVER = 6, PISTON = 7, DISPENSER = 8, WIRE = 9, CRAFTER = 10, BEACON = 11, ENCHANTING = 12, GEARS = 13;
 
     private final byte[] kind, age, gear;
+    /** See {@link #worth}. */
+    private final byte[] worth;
+    /** Blocks that do not hide what is behind them. */
+    private final boolean[] clear;
     /** Blocks nature never puts anywhere, and those only villages have, so that they mean something below Y 0 alone. */
     private final boolean[] made, village;
     private final boolean[] entity;
@@ -36,7 +40,7 @@ final class RadarStates {
     private final int[] block;
     private int blocks;
 
-    RadarStates(int size, IntFunction<String> text, IntPredicate hasBlockEntity) {
+    RadarStates(int size, IntFunction<String> text, IntPredicate hasBlockEntity, IntPredicate hidesOthers) {
         this.kind = new byte[size];
         this.age = new byte[size];
         this.made = new boolean[size];
@@ -46,6 +50,8 @@ final class RadarStates {
         this.masked = new boolean[size];
         this.laid = new boolean[size];
         this.gear = new byte[size];
+        this.worth = new byte[size];
+        this.clear = new boolean[size];
         this.cover = new boolean[size];
         this.structure = new boolean[size];
         this.homes = new boolean[size];
@@ -69,6 +75,8 @@ final class RadarStates {
             this.masked[i] = isMasked(name);
             this.laid[i] = isLaid(name);
             this.gear[i] = gear(name);
+            this.worth[i] = worth(name);
+            this.clear[i] = !hidesOthers.test(i);
             this.cover[i] = isCover(name);
             this.structure[i] = isStructure(name);
             this.homes[i] = name.equals("bell") || name.equals("dirt_path");
@@ -166,6 +174,36 @@ final class RadarStates {
         };
     }
 
+    /**
+     * How much a block says that stands below ground: 3 for machines, 1 for what rooms are built and furnished with, 0 for everything nature or a structure of this world has down there
+     * as well, checked against 41,506 chunks of untouched land and all structure files of the game. What people only carry to bridge a gap, to see or to fight stays out too: planks,
+     * end stone, obsidian, crafting tables, glowstone, respawn anchors.
+     */
+    private static byte worth(String name) {
+        return switch (name) {
+            case "observer", "piston", "moving_piston", "dropper", "crafter", "slime_block", "honey_block", "daylight_detector", "detector_rail", "activator_rail", "enchanting_table", "beacon", "conduit", "jukebox",
+                "lodestone" -> 3;
+            case "powered_rail", "ender_chest", "trapped_chest", "anvil", "chipped_anvil", "smoker", "stonecutter", "fletching_table", "iron_block", "diamond_block", "emerald_block", "netherite_block", "lapis_block",
+                "end_rod", "shroomlight", "tinted_glass", "smooth_stone" -> 1;
+            // trial chambers have these
+            case "red_concrete", "white_concrete", "white_stained_glass", "black_stained_glass", "light_gray_stained_glass" -> 0;
+            // trail ruins, ancient cities and igloos have these
+            case "brown_stained_glass", "brown_stained_glass_pane", "gray_wool", "light_blue_wool", "cyan_wool", "blue_wool", "gray_carpet", "light_blue_carpet", "cyan_carpet", "blue_carpet", "light_gray_carpet",
+                "white_carpet", "red_carpet", "moss_carpet", "pale_moss_carpet" -> 0;
+            default -> (byte) (name.endsWith("shulker_box") ? 3 : name.endsWith("_concrete") || name.endsWith("_concrete_powder") || name.endsWith("_stained_glass") || name.endsWith("_stained_glass_pane")
+                || name.endsWith("_wool") || name.endsWith("_carpet") || name.endsWith("_froglight") || name.contains("quartz") && !name.endsWith("_ore") || name.contains("purpur") || name.contains("nether_brick") ? 1 : 0);
+        };
+    }
+
+    /** The same for things that are no blocks. Mineshafts only have carts with chests. */
+    static int worthOf(String entity) {
+        return switch (entity) {
+            case "villager", "hopper_minecart", "copper_golem" -> 3;
+            case "item_frame", "glow_item_frame", "painting" -> 1;
+            default -> 0;
+        };
+    }
+
     private static boolean isCover(String name) {
         return switch (name) {
             case "stone", "deepslate", "granite", "diorite", "andesite", "tuff", "gravel", "dirt", "sand", "red_sand", "sandstone", "red_sandstone", "netherrack", "end_stone" -> true;
@@ -202,6 +240,14 @@ final class RadarStates {
     /** Which kind of machine or storage block this is, {@link #NONE} for everything else. */
     byte gear(int id) {
         return id >= 0 && id < this.gear.length ? this.gear[id] : NONE;
+    }
+
+    int worth(int id) {
+        return id >= 0 && id < this.worth.length ? this.worth[id] : 0;
+    }
+
+    boolean isClear(int id) {
+        return id >= 0 && id < this.clear.length && this.clear[id];
     }
 
     boolean isCover(int id) {

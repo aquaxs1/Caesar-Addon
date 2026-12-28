@@ -78,6 +78,7 @@ import net.minecraft.class_4273;
 import net.minecraft.class_638;
 import net.minecraft.class_6606;
 import net.minecraft.class_746;
+import net.minecraft.class_7923;
 import net.minecraft.class_8042;
 import net.minecraft.class_8589;
 
@@ -102,14 +103,20 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
     private static final long KNOWN_MS = 20_000L;
     private static final int MAX_QUEUE = 3000;
     private static final int LOOK_TICKS = 20, LATE_CHUNKS = 12;
+    /** A place counts after so many looks in a row. */
+    private static final int LOOKS = 3;
     private static final long LAMP_NANOS = 1_200_000L;
     /** Light settles for a moment after a chunk arrived. */
     private static final long SETTLE_MS = 2000L;
-    /** Places this close together are the same base. */
-    private static final double SAME = 96.0;
+    /** Places this close together are the same base, and closer still where both are known to the block. */
+    private static final double SAME = 96.0, SAME_BLOCKS = 48.0;
     private static final double ARRIVED = 12.0;
-    /** So many places are shown at once. */
-    private static final int MOST = 5;
+    /** This close to an exact place you have been there, and this far off you are on your way to another one. */
+    private static final double BEEN = 24.0, GONE = 48.0;
+    /** So many places are looked for by their signs, and so many are shown at once. */
+    private static final int MOST = 5, SHOWN = 8;
+    /** So many shafts are marked in the world, the nearest ones. */
+    private static final int SHAFTS = 5;
     /** Below this a place is only a guess: shown on the radar, not in the world. */
     private static final double GUESS = 0.15;
 
@@ -117,6 +124,8 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
     private final NumberSetting minPercent = this.addSetting("min-percent", new NumberSetting("Ping & Tracer From %", PingLevel.DEFAULT, 20.0f, 99.0f).step(1.0f));
     private final NumberSetting minTime = this.addSetting("min-time", new NumberSetting("Old Base Min Time (min)", 30.0f, 30.0f, 300.0f).step(30.0f));
     private final ModeSetting target = this.addSetting("target", new ModeSetting("Go To", LIKELIEST, LIKELIEST, NEAREST));
+    private final BooleanSetting onlyDeep = this.addSetting("only-deep", new BooleanSetting("Only Under Y 0", false));
+    private final BooleanSetting showShafts = this.addSetting("show-shafts", new BooleanSetting("Show Shafts", true));
     private final BooleanSetting ignoreOwn = this.addSetting("ignore-own", new BooleanSetting("Ignore Own Places", true));
     private final BooleanSetting ignoreTorches = this.addSetting("ignore-torches", new BooleanSetting("Ignore Torches", true));
     private final BooleanSetting panel = this.addSetting("panel", new BooleanSetting("Radar Panel", true));
@@ -128,6 +137,7 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
     private final NumberSetting markerY = this.addSetting("marker-y", new NumberSetting("Chunk Marker Y", 63.0f, -64.0f, 200.0f).step(1.0f));
     private final ColorSetting activeColor = this.addSetting("active-color", new ColorSetting("Active Base Color", 0xFFFF5A4F));
     private final ColorSetting usedColor = this.addSetting("used-color", new ColorSetting("Old Base Color", 0xFF4FD6A8));
+    private final ColorSetting shaftColor = this.addSetting("shaft-color", new ColorSetting("Shaft Color", 0xFF5AB4FF));
     private final BooleanSetting tracer = this.addSetting("tracer", new BooleanSetting("Tracer", true));
     private final BooleanSetting labels = this.addSetting("labels", new BooleanSetting("Labels", true));
     private final BooleanSetting chat = this.addSetting("chat", new BooleanSetting("Chat Alerts", true));
@@ -169,6 +179,22 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         }
     }
 
+    /** A find you know about. first: what it was when it showed up, it is filed under that chunk because the middle moves a little while you walk. */
+    private static final class Place {
+        final RadarCore.Find first;
+        /** For how many looks in a row it was there, up to {@link #LOOKS}, and the last of them. */
+        int looks, last;
+        boolean told;
+
+        Place(RadarCore.Find first) {
+            this.first = first;
+        }
+
+        long chunk() {
+            return class_1923.method_8331((int) Math.floor(this.first.x()) >> 4, (int) Math.floor(this.first.z()) >> 4);
+        }
+    }
+
     private volatile Desk desk;
     private volatile RadarCore.Shot shot = RadarCore.Shot.EMPTY;
 
@@ -190,16 +216,19 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
     private long lampStart;
     private final Map<Integer, double[]> moving = new HashMap<>();
 
-    /** The places to show, newest state; and what was already told. */
+    /** The places to show, newest state. */
     private List<RadarCore.Find> finds = List.of();
     private volatile Map<Long, RadarCore.Find> flagged = Map.of();
     private RadarCore.Find goal;
-    private final List<double[]> told = new ArrayList<>(), skipped = new ArrayList<>();
-    private RadarCore.Find candidate;
-    private int steady;
+    private final List<Place> places = new ArrayList<>();
+    private int look;
+    /** Places you skipped and places you have been to. */
+    private final List<RadarCore.Find> skipped = new ArrayList<>(), been = new ArrayList<>();
+    /** Shafts nobody looked into yet, the nearest first, and those that lead down to a find. */
+    private List<ShaftMap.Shaft> shafts = List.of(), entrances = List.of();
 
     public BaseRadarModule() {
-        super("base-radar", "Base Radar", "Finds bases up to 250 blocks away, even hidden ones, by what they do to the chunks around them. Shows the way and how sure it is.", ModuleCategory.BASE_RAID);
+        super("base-radar", "Base Radar", "Finds bases up to 250 blocks away by what they do to the chunks around them. Where a server hides the ground it leads you to open shafts and sees what is down there when you pass above.", ModuleCategory.BASE_RAID);
         BooleanSetting notifications = this.usesNotifications();
         this.sound.visibleWhen(notifications::get);
         this.minTime.visibleWhen(() -> !this.mode.is(ACTIVE));
@@ -207,6 +236,7 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             s.visibleWhen(this.panel::get);
         }
         this.markerY.visibleWhen(this.showChunks::get);
+        this.shaftColor.visibleWhen(this.showShafts::get);
         this.ignoreTorches.onChange(this.lampSeen::clear);
         this.addSetting("next", new ActionSetting("Next Place", this::skip));
         this.addSetting("check", new ActionSetting("Check Server", this::check));
@@ -227,7 +257,7 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
 
     @Override
     protected void onEnable() {
-        this.reset();
+        this.restart();
         this.desk = new Desk();
         this.level = class_310.method_1551().field_1687;
         this.late = this.level != null;
@@ -265,10 +295,8 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         this.finds = List.of();
         this.flagged = Map.of();
         this.goal = null;
-        this.candidate = null;
-        this.steady = 0;
-        this.told.clear();
-        this.skipped.clear();
+        this.shafts = List.of();
+        this.entrances = List.of();
         this.lampQueue.clear();
         this.lampSeen.clear();
         this.moving.clear();
@@ -276,8 +304,16 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         this.darkChunks = 0;
     }
 
-    private void clear() {
+    /** Forgets as well which places you know already. */
+    private void restart() {
         this.reset();
+        this.places.clear();
+        this.skipped.clear();
+        this.been.clear();
+    }
+
+    private void clear() {
+        this.restart();
         long now = System.currentTimeMillis();
         this.run(c -> c.clear(now));
     }
@@ -287,7 +323,7 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             ModuleChat.send(this, "Nothing found yet.");
             return;
         }
-        this.skipped.add(new double[]{this.goal.area().x(), this.goal.area().z()});
+        this.skipped.add(this.goal);
         RadarRecorder.note("skipped " + Math.round(this.goal.x()) + " " + Math.round(this.goal.z()) + " " + this.goal.percent() + "%");
         this.goal = null;
         this.sort();
@@ -360,7 +396,7 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             String text = String.valueOf((Object) class_2248.field_10651.method_10200(id)); // Block{minecraft:kelp}[age=3]
             int colon = text.indexOf(':'), end = text.indexOf('}');
             return colon < 0 || end < colon ? text : text.substring(colon + 1, end) + text.substring(end + 1);
-        }, id -> class_2248.field_10651.method_10200(id) instanceof class_2680 s && s.method_31709());
+        }, id -> class_2248.field_10651.method_10200(id) instanceof class_2680 s && s.method_31709(), id -> class_2248.field_10651.method_10200(id) instanceof class_2680 s && s.method_26216());
     }
 
     private void onPacket(class_2596<?> packet) {
@@ -383,6 +419,11 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             double x = mob.method_11175(), z = mob.method_11176();
             boolean natural = comesWithChunk(type), counted = isCounted(type);
             this.run(c -> c.mob(id, natural, counted, x, z, now));
+            String name = class_7923.field_41177.method_10221(type).method_12832();
+            if (RadarStates.worthOf(name) > 0) {
+                double y = mob.method_11174();
+                this.run(c -> c.thing(name, x, y, z));
+            }
         } else if (packet instanceof class_2626 block) {
             Changes changes = new Changes(this.lowest);
             changes.add(block.method_11309(), block.method_11308());
@@ -527,9 +568,15 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         double x = me.method_23317(), z = me.method_23321();
         long now = System.currentTimeMillis();
         if (mc.field_1687 != this.level || sq(x - this.lastX) + sq(z - this.lastZ) > TELEPORT * TELEPORT) {
-            // another place: what was found at the last one does not belong here
-            this.level = mc.field_1687;
-            this.reset();
+            // another place: what was found at the last one does not belong here. After a short jump many chunks are still there and do not come again
+            this.late = mc.field_1687 == this.level;
+            this.lateAt = 0;
+            if (this.late) {
+                this.reset();
+            } else {
+                this.level = mc.field_1687;
+                this.restart();
+            }
         }
         this.lastX = x;
         this.lastZ = z;
@@ -570,7 +617,7 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         long now = System.currentTimeMillis();
         for (int n = 0; n < LATE_CHUNKS && this.lateAt < side * side; this.lateAt++) {
             int x = cx - r + this.lateAt % side, z = cz - r + this.lateAt / side;
-            if (!this.level.method_2935().method_12123(x, z)) {
+            if (!this.level.method_2935().method_12123(x, z) || this.shot.marks().containsKey(RadarCore.key(x, z))) {
                 continue;
             }
             class_2818 chunk = this.level.method_8497(x, z);
@@ -674,7 +721,7 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
 
     private boolean wanted(RadarCore.Find f) {
         RadarField.Area a = f.area();
-        if (this.ignoreOwn.get() && f.own()) {
+        if (this.ignoreOwn.get() && f.own() || this.onlyDeep.get() && f.y() >= 0.0) {
             return false;
         }
         if (a.online()) {
@@ -684,59 +731,77 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         return !(f.alone() && this.mode.is(ACTIVE)) && (a.grown() >= this.minTime.get() || !f.spots().isEmpty());
     }
 
-    private static boolean near(List<double[]> places, RadarField.Area a) {
-        for (double[] p : places) {
-            if (sq(p[0] - a.x()) + sq(p[1] - a.z()) < SAME * SAME) {
-                return true;
-            }
-        }
-        return false;
+    private static boolean same(RadarCore.Find a, RadarCore.Find b) {
+        boolean blocks = a.exact() && b.exact();
+        double apart = blocks ? SAME_BLOCKS : SAME;
+        return sq(a.x() - b.x()) + sq(a.z() - b.z()) < apart * apart && (!blocks || a.deep() == b.deep());
     }
 
-    /** Picks what to show out of the newest result, and tells about a place once it stays clear for a second look. */
+    private static boolean isIn(List<RadarCore.Find> places, RadarCore.Find f) {
+        return places.stream().anyMatch(p -> same(p, f));
+    }
+
+    private boolean isSure(RadarCore.Find f) {
+        return f.percent() >= this.minPercent.getInt() && !isIn(this.skipped, f);
+    }
+
+    /** You were there and left again. */
+    private boolean isDone(RadarCore.Find f) {
+        return isIn(this.been, f) && sq(f.x() - this.lastX) + sq(f.z() - this.lastZ) > GONE * GONE;
+    }
+
+    /** Picks what to show out of the newest result, and tells about a place once it has stayed for a few looks. */
     private void sort() {
         class_746 me = class_310.method_1551().field_1724;
         if (me == null) {
             return;
         }
-        List<RadarCore.Find> out = new ArrayList<>();
-        Map<Long, RadarCore.Find> flags = new HashMap<>(), before = this.flagged;
-        for (RadarCore.Find f : this.shot.finds()) {
-            if (f.area().chance() < GUESS || !this.wanted(f)) {
+        double x = me.method_23317(), z = me.method_23321();
+        Comparator<RadarCore.Find> nearest = Comparator.comparingDouble(f -> sq(f.x() - x) + sq(f.z() - z));
+        // what stands on the ground is there for everybody to see, what lies below it is worth more
+        Comparator<RadarCore.Find> order = this.target.is(NEAREST) ? nearest : Comparator.comparing((RadarCore.Find f) -> !(f.deep() && this.isSure(f))).thenComparing(f -> -f.percent()).thenComparing(nearest);
+        this.finds = this.shot.finds().stream().filter(f -> f.area().chance() >= GUESS && this.wanted(f)).sorted(Comparator.comparing((RadarCore.Find f) -> !this.isSure(f)).thenComparing(order)).limit(SHOWN).toList();
+        for (RadarCore.Find f : this.finds) {
+            // from above you see what stands on the ground, but not what lies below it
+            double up = f.deep() ? f.y() - me.method_23318() : 0.0;
+            if (f.exact() && sq(f.x() - x) + sq(f.z() - z) + up * up < BEEN * BEEN && !isIn(this.been, f)) {
+                this.been.add(f);
+            }
+        }
+        this.goal = this.finds.stream().filter(f -> !isIn(this.skipped, f)).min(Comparator.comparing(this::isDone)).orElse(null);
+        Map<Long, RadarCore.Find> flags = new HashMap<>();
+        RadarCore.Find news = null;
+        this.look++;
+        for (RadarCore.Find f : this.finds) {
+            if (!this.isSure(f)) {
                 continue;
             }
-            out.add(f);
-            if (f.percent() >= this.minPercent.getInt() && !near(this.skipped, f.area())) {
-                flags.put(home(before, f), f);
+            Place p = this.places.stream().filter(o -> same(o.first, f)).findFirst().orElse(null);
+            if (p == null) {
+                p = new Place(f);
+                this.places.add(p);
+            }
+            if (p.looks < LOOKS) {
+                p.looks = p.last == this.look - 1 ? p.looks + 1 : 1;
+                p.last = this.look;
+            }
+            // chunks still stream in after a teleport: a place has to stay before it counts
+            if (p.looks < LOOKS) {
+                continue;
+            }
+            flags.putIfAbsent(p.chunk(), f);
+            // where many players built there would be no end to it, so above the ground only the place it leads to is told
+            if (!p.told && news == null && (f.deep() || f == this.goal)) {
+                p.told = true;
+                news = f;
             }
         }
-        this.finds = out;
-        double x = me.method_23317(), z = me.method_23321();
-        Comparator<RadarCore.Find> order = this.target.is(NEAREST) ? Comparator.comparingDouble(f -> sq(f.x() - x) + sq(f.z() - z)) : Comparator.comparingDouble(f -> -f.area().chance());
-        RadarCore.Find best = flags.values().stream().min(order).orElse(null);
-        this.goal = best != null ? best : out.stream().filter(f -> !near(this.skipped, f.area())).max(Comparator.comparingDouble(f -> f.area().chance())).orElse(null);
-        // chunks still stream in after a teleport: a place has to stay before it is reported
-        this.steady = best != null && this.candidate != null && sq(best.area().x() - this.candidate.area().x()) + sq(best.area().z() - this.candidate.area().z()) < SAME * SAME ? this.steady + 1 : 0;
-        this.candidate = best;
-        if (this.steady >= 2) {
-            this.flagged = Map.copyOf(flags);
-            if (!near(this.told, best.area())) {
-                this.told.add(new double[]{best.area().x(), best.area().z()});
-                this.alert(best, Math.sqrt(sq(best.x() - x) + sq(best.z() - z)));
-            }
-        } else if (best == null) {
-            this.flagged = Map.of();
+        this.flagged = Map.copyOf(flags);
+        if (news != null) {
+            this.alert(news, Math.sqrt(sq(news.x() - x) + sq(news.z() - z)));
         }
-    }
-
-    /** The chunk a place is filed under. The middle still moves a little while you walk: it stays the same find. */
-    private static long home(Map<Long, RadarCore.Find> before, RadarCore.Find f) {
-        for (long key : before.keySet()) {
-            if (sq(class_1923.method_8325(key) * 16.0 + 8.0 - f.x()) + sq(class_1923.method_8332(key) * 16.0 + 8.0 - f.z()) < SAME * SAME) {
-                return key;
-            }
-        }
-        return class_1923.method_8331((int) Math.floor(f.x()) >> 4, (int) Math.floor(f.z()) >> 4);
+        this.shafts = !this.showShafts.get() ? List.of() : this.shot.shafts().stream().sorted(Comparator.comparingDouble(s -> s.away(x, z))).toList();
+        this.entrances = !this.showShafts.get() ? List.of() : this.shot.passed().stream().filter(s -> this.finds.stream().anyMatch(f -> f.deep() && this.isSure(f) && s.away(f.x(), f.z()) < SAME_BLOCKS)).toList();
     }
 
     static String title(RadarCore.Find f) {
@@ -786,17 +851,18 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
 
     private void alert(RadarCore.Find f, double distance) {
         int x = (int) Math.floor(f.x()), z = (int) Math.floor(f.z());
+        String height = Double.isNaN(f.y()) ? "" : ", Y " + (int) Math.floor(f.y());
         List<String> why = why(f);
         if (this.chat.get()) {
-            ModuleChat.send(this, ModuleChat.body().warn(title(f) + " (" + f.percent() + "%)").text(" at ").value(x + " " + z).text(", " + Markers.distance(distance) + " away" + (why.isEmpty() ? "" : ": " + String.join("; ", why))));
+            ModuleChat.send(this, ModuleChat.body().warn(title(f) + " (" + f.percent() + "%)").text(" at ").value(x + " " + z + height).text(", " + Markers.distance(distance) + " away" + (why.isEmpty() ? "" : ": " + String.join("; ", why))));
         }
         if (this.notificationsOn()) {
-            ChallengeToast.addOrUpdate(new class_1799((class_1935) class_1802.field_8251), this.name(), class_2561.method_43470(title(f) + " " + f.percent() + "%: " + x + ", " + z), this.sound.get());
+            ChallengeToast.addOrUpdate(new class_1799((class_1935) class_1802.field_8251), this.name(), class_2561.method_43470(title(f) + " " + f.percent() + "%: " + x + ", " + z + height), this.sound.get());
         }
     }
 
-    /** Seen in a recording from such a server: inside rock it uncovers only 16 blocks around you, in caves, long tunnels and rooms below Y 0 up to eight chunks. */
-    private static final String CAVES = "Walk through caves and tunnels below Y 0, there this server shows you the most";
+    /** Seen in a recording from such a server: inside rock it uncovers only 16 blocks around you, in caves, long tunnels and rooms below Y 0 up to eight chunks, and a shaft all the way down. */
+    private static final String CAVES = "Pass above open shafts and walk through caves and tunnels below Y 0, there this server shows you the most";
 
     /** Which of the senses work on this server. */
     private void check() {
@@ -814,7 +880,10 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         ModuleChat.send(this, "Plants: " + (s.plants() == 0 ? "nothing that grows here" : (tricks.ages() ? "their age is made up by the server, only their height is used, " : "works, ") + s.plants() + " chunks tell the time, " + s.grown() + " of them were used for long"));
         int all = this.litChunks + this.darkChunks;
         ModuleChat.send(this, "Light below Y 0: " + (all < 40 ? "still looking" : this.litChunks == 0 ? "hidden by the server" : this.litChunks + " of " + all + " chunks have some"));
-        ModuleChat.send(this, "Machines and storage in sight: " + (s.built() == 0 ? "none so far" : s.built() + (s.built() == 1 ? " place" : " places")) + (tricks.covers() ? ". " + CAVES : ""));
+        ModuleChat.send(this, "Machines and storage in sight: " + (s.built() == 0 ? "none so far" : s.built() + (s.built() == 1 ? " place" : " places")));
+        if (tricks.covers()) {
+            ModuleChat.send(this, "Open shafts nobody looked into yet: " + s.shafts().size() + ". " + CAVES);
+        }
         if (s.fresh() > 0) {
             ModuleChat.send(this, s.fresh() + " chunks were made just now, nobody has ever been there.");
         }
@@ -852,8 +921,9 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         if (this.showChunks.get()) {
             this.drawChunks(eye, y);
         }
+        this.drawShafts(lines, eye);
         for (RadarCore.Find f : this.finds) {
-            if (f.percent() < this.minPercent.getInt() || near(this.skipped, f.area())) {
+            if (!this.isSure(f)) {
                 continue;
             }
             int rgb = this.color(f);
@@ -867,11 +937,40 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
                 lines.box(new class_238(s.x() - r, s.y() - r, s.z() - r, s.x() + r, s.y() + r, s.z() + r), rgb, 2.0f);
             }
             if (here && this.tracer.get()) {
-                class_4184 camera = mc.field_1773.method_19418();
-                class_243 from = eye.method_1019(class_243.method_1030(camera.method_19329(), camera.method_19330()));
-                lines.line(from, new class_243(f.x(), Double.isNaN(f.y()) ? y : f.y(), f.z()), Shapes.withAlpha(rgb, 0.75f), 2.0f);
+                lines.line(ahead(eye), new class_243(f.x(), Double.isNaN(f.y()) ? y : f.y(), f.z()), Shapes.withAlpha(rgb, 0.75f), 2.0f);
             }
         }
+    }
+
+    /** Where the crosshair points, to start a tracer there. */
+    private static class_243 ahead(class_243 eye) {
+        class_4184 camera = class_310.method_1551().field_1773.method_19418();
+        return eye.method_1019(class_243.method_1030(camera.method_19329(), camera.method_19330()));
+    }
+
+    /** A line up from each of the nearest shafts, and around the first of them the ring you have to get into. */
+    private void drawShafts(FoglessLines lines, class_243 eye) {
+        int rgb = this.shaftColor.argb();
+        for (ShaftMap.Shaft s : this.entrances) {
+            lines.line(new class_243(s.x() + 0.5, s.bottom(), s.z() + 0.5), new class_243(s.x() + 0.5, 200.0, s.z() + 0.5), Shapes.withAlpha(rgb, 0.8f), 2.5f);
+        }
+        for (int i = 0; i < Math.min(SHAFTS, this.shafts.size()); i++) {
+            ShaftMap.Shaft s = this.shafts.get(i);
+            double x = s.x() + 0.5, z = s.z() + 0.5;
+            lines.line(new class_243(x, s.bottom(), z), new class_243(x, 200.0, z), Shapes.withAlpha(rgb, i == 0 ? 0.8f : 0.4f), i == 0 ? 2.5f : 1.5f);
+            if (i > 0) {
+                continue;
+            }
+            Shapes.ring(lines, x, Math.max(s.top() + 1.5, Math.min(eye.field_1351 - 3.0, 200.0)), z, ShaftMap.REACH, 0, Shapes.withAlpha(rgb, 0.8f), 2.0f, 40);
+            if (this.tracer.get() && !this.guides()) {
+                lines.line(ahead(eye), new class_243(x, s.top() + 1.0, z), Shapes.withAlpha(rgb, 0.6f), 1.5f);
+            }
+        }
+    }
+
+    /** There is a find to go to, so the shafts have to wait. */
+    private boolean guides() {
+        return this.goal != null && this.isSure(this.goal) && !this.isDone(this.goal);
     }
 
     /** What the radar knows about the chunks around, as tinted squares on the ground. */
@@ -902,8 +1001,14 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         if (!this.labels.get() || eye == null) {
             return;
         }
+        for (int i = 0; i < Math.min(SHAFTS, this.shafts.size()); i++) {
+            this.label(event, eye, this.shafts.get(i), "SHAFT", i == 0 ? 0.8f : 0.6f);
+        }
+        for (ShaftMap.Shaft s : this.entrances) {
+            this.label(event, eye, s, "WAY DOWN", 0.8f);
+        }
         for (RadarCore.Find f : this.finds) {
-            if (f.percent() < this.minPercent.getInt() || near(this.skipped, f.area())) {
+            if (!this.isSure(f)) {
                 continue;
             }
             double y = Double.isNaN(f.y()) ? this.markerY.get() : f.y();
@@ -912,6 +1017,10 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             Markers.draw(event.graphics, mc, eye, at, f.alone() ? "OLD BASE" : "BASE", f.percent() + "%", Markers.distance(distance) + (Double.isNaN(f.y()) ? "" : "  Y " + (int) Math.floor(f.y())) + (f.spots().isEmpty() ? "  +-" + Math.round(f.area().off()) + "m" : ""),
                 this.color(f), f == this.goal ? 1.0f : 0.8f);
         }
+    }
+
+    private void label(Render2DEvent event, class_243 eye, ShaftMap.Shaft s, String title, float scale) {
+        Markers.draw(event.graphics, class_310.method_1551(), eye, new class_243(s.x() + 0.5, s.top() + 3.0, s.z() + 0.5), title, "Y " + s.bottom(), Markers.distance(s.away(eye.field_1352, eye.field_1350)), this.shaftColor.argb() | 0xFF000000, scale);
     }
 
     @Override
@@ -938,7 +1047,7 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
     /** The panel already gives the reasons for this chunk. */
     boolean tells(long chunkKey) {
         RadarCore.Find f = this.findIn(chunkKey), g = this.goal;
-        return f != null && g != null && this.isHudOverlayEnabled() && sq(f.area().x() - g.area().x()) + sq(f.area().z() - g.area().z()) < SAME * SAME;
+        return f != null && g != null && this.isHudOverlayEnabled() && same(f, g);
     }
 
     @Override
@@ -964,6 +1073,16 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         float tx = x + 88.0f * u, right = x + w - 10.0f * u;
         RadarCore.Find f = this.goal;
         RadarCore.Shot s = this.shot;
+        if (!this.shafts.isEmpty() && !this.guides()) {
+            ShaftMap.Shaft shaft = this.shafts.get(0);
+            int rgb = this.shaftColor.argb() & 0xFFFFFF, more = this.shafts.size() - 1;
+            text(dl, tx, y + 9.0f * u, 11.0f * u, 0xF4F0E9, "Shaft down to Y " + shaft.bottom());
+            text(dl, tx, y + 25.0f * u, 10.0f * u, rgb, way(eye, yaw, shaft.x() + 0.5, shaft.z() + 0.5));
+            text(dl, tx, y + 40.0f * u, 8.5f * u, 0xB4B4BE, "Pass above it to see what is inside");
+            text(dl, tx, y + 52.0f * u, 7.5f * u, 0x84848E, more == 0 ? "The last one around here" : more + (more == 1 ? " more shaft" : " more shafts") + " around here");
+            this.senses(dl, tx, y + h - 17.0f * u, u, s, null);
+            return;
+        }
         if (f == null) {
             text(dl, tx, y + 12.0f * u, 12.5f * u, 0xF4F0E9, "Base Radar");
             boolean enough = s.chunks() >= 200;
@@ -980,11 +1099,10 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
         float size = 18.0f * u, bw = ImGui.calcTextSizeX(big) * size / ImGui.getFontSize();
         text(dl, right - bw, y + 8.0f * u, size, rgb, big);
         text(dl, tx, y + 8.0f * u, 11.0f * u, 0xF4F0E9, title(f));
-        double dx = f.x() - eye.field_1352, dz = f.z() - eye.field_1350, flat = Math.sqrt(dx * dx + dz * dz), up = Double.isNaN(f.y()) ? 0.0 : f.y() - eye.field_1351;
-        float turn = wrap((float) Math.toDegrees(Math.atan2(-dx, dz)) - yaw);
+        double flat = Math.sqrt(sq(f.x() - eye.field_1352) + sq(f.z() - eye.field_1350)), up = Double.isNaN(f.y()) ? 0.0 : f.y() - eye.field_1351;
         boolean there = flat <= Math.max(ARRIVED, f.spots().isEmpty() ? f.area().off() : 0.0);
         String way = there ? Double.isNaN(f.y()) || Math.abs(up) < 4.0 ? "You are there" : up < 0.0 ? "Below you, " + Math.round(-up) + "m down" : "Above you, " + Math.round(up) + "m up"
-            : Math.round(flat) + "m " + (Math.abs(turn) < 15.0f ? "straight ahead" : Math.abs(turn) > 150.0f ? "behind you" : turn < 0.0f ? "to the left" : "to the right") + (Double.isNaN(f.y()) ? "" : ", Y " + (int) Math.floor(f.y()));
+            : way(eye, yaw, f.x(), f.z()) + (Double.isNaN(f.y()) ? "" : ", Y " + (int) Math.floor(f.y()));
         text(dl, tx, y + 23.0f * u, 10.0f * u, rgb, way);
         List<String> why = why(f);
         for (int i = 0; i < Math.min(3, why.size()); i++) {
@@ -992,10 +1110,29 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             float small = 8.0f * u, wide = ImGui.calcTextSizeX(line) * small / ImGui.getFontSize();
             text(dl, tx, y + (36.0f + 10.0f * i) * u, wide <= right - tx ? small : (float) Math.floor(small * (right - tx) / wide), 0xA6A6B0, line);
         }
+        String down = this.down(f, eye, yaw);
+        if (down != null && why.size() < 3) {
+            text(dl, tx, y + (36.0f + 10.0f * why.size()) * u, 8.0f * u, this.shaftColor.argb() & 0xFFFFFF, down);
+        }
         this.senses(dl, tx, y + h - 17.0f * u, u, s, f);
         float by = y + h - 5.0f * u, full = right - tx;
         dl.addRectFilled(tx, by, tx + full, by + 2.0f * u, abgr(0xFFFFFF, 0.12f), u);
         dl.addRectFilled(tx, by, tx + full * f.percent() / 100.0f, by + 2.0f * u, abgr(rgb, 1.0f), u);
+    }
+
+    /** The shaft that leads down to this find, or the next one to look into. */
+    private String down(RadarCore.Find f, class_243 eye, float yaw) {
+        if (f.deep()) {
+            return this.entrances.stream().filter(s -> s.away(f.x(), f.z()) < SAME_BLOCKS).min(Comparator.comparingDouble(s -> s.away(f.x(), f.z()))).map(s -> "Way down: shaft " + way(eye, yaw, s.x() + 0.5, s.z() + 0.5)).orElse(null);
+        }
+        return this.shafts.isEmpty() ? null : "Next shaft: " + way(eye, yaw, this.shafts.get(0).x() + 0.5, this.shafts.get(0).z() + 0.5) + ", down to Y " + this.shafts.get(0).bottom();
+    }
+
+    /** How far it is and which way to turn. */
+    private static String way(class_243 eye, float yaw, double x, double z) {
+        double dx = x - eye.field_1352, dz = z - eye.field_1350;
+        float turn = wrap((float) Math.toDegrees(Math.atan2(-dx, dz)) - yaw);
+        return Math.round(Math.sqrt(dx * dx + dz * dz)) + "m " + (Math.abs(turn) < 15.0f ? "straight ahead" : Math.abs(turn) > 150.0f ? "behind you" : turn < 0.0f ? "to the left" : "to the right");
     }
 
     /** The four senses, lit when they speak for the place, and struck out when the server makes up what they would hear. */
@@ -1040,6 +1177,13 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
             float size = rgb == 0 ? dot * 0.6f : dot;
             dl.addRectFilled(cx + sx - size, cy + sy - size, cx + sx + size, cy + sy + size, abgr(rgb == 0 ? 0x4FD6A8 : rgb, rgb == 0 ? 0.13f : 0.85f));
         }
+        for (ShaftMap.Shaft s : this.shafts) {
+            double dx = s.x() + 0.5 - eye.field_1352, dz = s.z() + 0.5 - eye.field_1350;
+            float sx = (float) (-dx * cos - dz * sin) * scale, sy = (float) (dx * sin - dz * cos) * scale;
+            if (sx * sx + sy * sy < (r - 3.0f) * (r - 3.0f)) {
+                dl.addCircle(cx + sx, cy + sy, s == this.shafts.get(0) ? 3.2f : 2.2f, abgr(this.shaftColor.argb() & 0xFFFFFF, s == this.shafts.get(0) ? 1.0f : 0.75f), 12, 1.4f);
+            }
+        }
         for (RadarCore.Find f : this.finds) {
             double dx = f.x() - eye.field_1352, dz = f.z() - eye.field_1350;
             float sx = (float) (-dx * cos - dz * sin) * scale, sy = (float) (dx * sin - dz * cos) * scale, far = (float) Math.sqrt(sx * sx + sy * sy), most = r - 3.0f;
@@ -1047,7 +1191,7 @@ public final class BaseRadarModule extends ClientModule implements HudOverlayPro
                 sx *= most / far;
                 sy *= most / far;
             }
-            boolean sure = f.percent() >= this.minPercent.getInt() && !near(this.skipped, f.area());
+            boolean sure = this.isSure(f);
             int rgb = this.color(f) & 0xFFFFFF;
             float wave = System.currentTimeMillis() % 1400L / 1400.0f;
             if (sure) {

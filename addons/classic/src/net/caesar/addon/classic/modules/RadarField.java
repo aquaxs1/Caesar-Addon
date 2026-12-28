@@ -75,6 +75,14 @@ final class RadarField {
      * changed and old are 0 as well when there are no more of them than anywhere else.
      */
     record Area(double x, double z, double off, double chance, boolean online, double minutes, int changed, int seen, int old, int mobs, double grown, int plants, double trace) {
+        /** A place known by nothing but what is in this chunk. */
+        static Area of(Cell c, double chance, double trace) {
+            return new Area(c.cx * 16 + 8.0, c.cz * 16 + 8.0, 8.0, chance, false, 0.0, 0, 0, 0, 0, 0.0, 0, trace);
+        }
+
+        Area likely(double chance) {
+            return new Area(this.x, this.z, this.off, chance, this.online, this.minutes, this.changed, this.seen, this.old, this.mobs, this.grown, this.plants, this.trace);
+        }
     }
 
     private static final int T = GrowthClock.N;
@@ -407,6 +415,15 @@ final class RadarField {
         return Math.min(MAX_TRACE, this.traceMap[place]) + Math.min(MAX_HINT, this.hintMap[place]);
     }
 
+    /** Chance for a base around a chunk where nothing but these traces speaks for one. */
+    static double alone(double trace) {
+        double odds = 0.0;
+        for (int d = 0; d < REACH.length; d++) {
+            odds += (d == 0 ? 1 : 8 * d) * 2.0 * PRIOR * Math.exp(REACH[d] * Math.min(MAX_TRACE, trace));
+        }
+        return odds / (1.0 + odds);
+    }
+
     /** How much better a square of plants fits a stay than wild land does. */
     private static double fit(double sum) {
         return Math.exp(Math.min(300.0, TRUST * sum));
@@ -518,8 +535,10 @@ final class RadarField {
             }
         }
         int changed = in(this.changedSum, near), seen = in(this.seenSum, near), old = in(this.oldSum, far), mobs = in(this.mobSum, far);
-        return new Area((this.x0 + sx - r) * 16.0 + 8.0, (this.z0 + sz - r) * 16.0 + 8.0, Math.max(8.0, Math.sqrt(sq / mass) * 16.0), mass / total, here * 2.0 > mass, minutes,
-            excess(changed, seen, this.allChanged, this.allSeen, CHANGED_IN, CHANGED_OUT) > 0.0 ? changed : 0, seen,
-            excess(old, mobs, this.allOld, this.allMobs, OLD_IN, OLD_OUT) > 0.0 ? old : 0, mobs, grown, in(this.plantSum, near), this.traces((cz + r) * wide + cx + r));
+        changed = excess(changed, seen, this.allChanged, this.allSeen, CHANGED_IN, CHANGED_OUT) > 0.0 ? changed : 0;
+        old = excess(old, mobs, this.allOld, this.allMobs, OLD_IN, OLD_OUT) > 0.0 ? old : 0;
+        // what stands there says nothing about anybody being there now
+        return new Area((this.x0 + sx - r) * 16.0 + 8.0, (this.z0 + sz - r) * 16.0 + 8.0, Math.max(8.0, Math.sqrt(sq / mass) * 16.0), mass / total, here * 2.0 > mass && changed + old > 0, minutes,
+            changed, seen, old, mobs, grown, in(this.plantSum, near), this.traces((cz + r) * wide + cx + r));
     }
 }

@@ -1,6 +1,6 @@
 # Tests for Base Radar
 
-The core of the module (`RadarStates`, `ChunkPrint`, `GrowthClock`, `IdClock`, `RadarField`, `RadarCore`) knows nothing about the game's classes. So real packets of a
+The core of the module (`RadarStates`, `ChunkPrint`, `GrowthClock`, `IdClock`, `ShaftMap`, `RadarField`, `RadarCore`) knows nothing about the game's classes. So real packets of a
 server can be recorded once and played back to it as often as needed, in seconds.
 
 **Recording** (local Paper 1.21.11 server in offline mode, never a foreign server)
@@ -14,8 +14,9 @@ server can be recorded once and played back to it as often as needed, in seconds
 - `again.py <name>`: the occupied places once more, first from a spot where another player stood a few minutes earlier, then from one where nobody was
 
 **Playing back**
-- `states.txt` has the texts of all block states in the order of their numbers, one per line (`kelp[age=3]`)
-- `javac -d out <modules>/{RadarStates,ChunkPrint,GrowthClock,RadarField,IdClock,RadarCore}.java *.java`
+- `states.txt` has the texts of all block states in the order of their numbers, one per line (`kelp[age=3]`), `solid.txt` one character for each of them in the same order, `1` for a closed cube (the game's `isSolidRender`).
+  Both come from the game's own list of block states
+- `javac -d out <modules>/{RadarStates,ChunkPrint,GrowthClock,ShaftMap,RadarField,IdClock,RadarCore}.java *.java`
 - `java -Xmx4g -cp out net.caesar.addon.advanced.modules.CoreTest <recording> <visits.json> 99 <what the server hides>`. The last argument changes the recorded chunks first: `none`, `hide` (one block below Y 0),
   `remap` (one block below Y 0, but the old list is still sent), `ages` and `agesd` (ages of kelp and cave vines, amethyst); several with commas
 - `WhyMap <recording> <visits.json> <label> <place>` prints what is known about each chunk
@@ -37,14 +38,16 @@ server can be recorded once and played back to it as often as needed, in seconds
   only show on the radar with 30 to 59 %. None was missed completely
 - Later visits in the same session are judged more carefully, because the mobs and changes there may be your own doing: 4 of 6 bases still raise an alert
 - From 200 blocks away 4 of 6 bases raise an alert, from 240 blocks 2 of 6 (kelp and spruce coast), a third shows on the radar
-- 60 wild places: no alert and no guess. With everything below Y 0 hidden one guess of 10 %, which the radar does not show
+- 60 wild places: no alert, one guess of 10 % (eight chests that stand together), which the radar does not show. With everything below Y 0 hidden another one like it
 - 120 places at the edge of explored land: no alert and no guess. Chunks there were saved half made or never worked before, so trees, patches of stone and flowing water are new in them although nobody is there.
   Before `RadarStates.isLaid` these gave wrong hints ("somebody is there", up to 50 %) at 32 of 60 such places with engine mode 2 and at 46 of 60 without anti-xray
 - Left bases: only found where kelp, cane, cactus, cocoa or vines grow close by, not in plain grassland
 - Places made while the recorder arrives: every new chunk is recognised, no find. This also holds for the half made chunks at the edge of what others explored
 - With everything below Y 0 hidden (`hide`): 17 alerts of 30. The taiga base, which shows mostly by kelp ages, is found in 1 of 5 visits only when the ages are masked as well; the others stay about the same
 - A server that makes up mob numbers and plant ages and hides everything below Y 0 (recording of a player, 11 minutes): the first core raised false alerts of 92 and 80 % there, resting on nothing but those
-  numbers. `RadarCore.Tricks` recognises them now. The raided farm at the end of the recording shows with 95 %, by its hoppers, chests, pistons and observers
+  numbers. `RadarCore.Tricks` recognises them now. The raided farm at the end of the recording shows with 98 %, by its hoppers, chests, pistons, observers and concrete, 25 seconds before the player is down there
+- Open shafts (`ShaftMap`): 26 narrow holes of 25 blocks and more that end below Y 20 in 41,506 natural chunks, 88 in the 13,781 chunks of that recording. The server shows all of a shaft as soon as the
+  player is within 16 blocks sideways, also when flying past high above it
 - "Machines and storage in sight" needs amounts that none of 41,506 natural chunks reaches (`RadarCore.Gear`), counted in worlds of this version with structures
 - Paper's own anti-xray adds its ores behind the states read from disk (engine mode 2 and 3) or plain stone (mode 1) and swaps the ground. That is why ores and plain ground do not take part in reading the history
 - Known limit: chunks stay in the server's memory while anybody is within 21 chunks. Where another player stood on your spot a few minutes before you and the base is close enough to keep those chunks loaded,

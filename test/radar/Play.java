@@ -59,7 +59,7 @@ public class Play {
                 switch (kind) {
                     case 1 -> { int id = d.readInt(); view = d.readInt(); sim = d.readInt(); core.distances(sim, view); if (id >= 0) core.login(id, now); System.out.printf(Locale.ROOT, "%6.1f login %d view %d simulation %d%n", t, id, view, sim); }
                     case 2 -> { Replay.Chunk c = Replay.chunk(d); core.chunk(c.cx, c.cz, c.data, lowest, sections, CoreTest.dark(c), List.of(), now); world.chunk(c.cx, c.cz, c.data, lowest, sections); }
-                    case 3 -> { int id = d.readInt(); double ex = d.readDouble(); d.readDouble(); double ez = d.readDouble(); String type = new String(d.readNBytes(d.readInt())); core.mob(id, CoreTest.NATURAL.contains(type), !CoreTest.FAKE.contains(type), ex, ez, now); }
+                    case 3 -> { int id = d.readInt(); double ex = d.readDouble(), ey = d.readDouble(), ez = d.readDouble(); String type = new String(d.readNBytes(d.readInt())); core.mob(id, CoreTest.NATURAL.contains(type), !CoreTest.FAKE.contains(type), ex, ez, now); if (RadarStates.worthOf(type) > 0) core.thing(type, ex, ey, ez); }
                     case 4 -> { double nx = d.readDouble(), ny = d.readDouble(), nz = d.readDouble(); if (Math.hypot(nx - x, nz - z) > 64) { core.arrive(nx, nz, now); world.clear(); next = t + 5.0; System.out.printf(Locale.ROOT, "%6.1f teleported to %.0f %.0f %.0f%n", t, nx, ny, nz); } x = nx; z = nz; }
                     case 5 -> { int bx = d.readInt(), by = d.readInt(), bz = d.readInt(), state = d.readInt(), y = by - lowest * 16; core.blocks(bx >> 4, bz >> 4, new int[]{y << 8 | (bz & 15) << 4 | bx & 15, world.set(bx, y, bz, state), state}, now); }
                     case 6 -> {
@@ -85,7 +85,7 @@ public class Play {
 
     static void look(RadarCore core, double t, double x, double z) {
         RadarCore.Shot s = core.look((long) (t * 1000.0), 0.05, 5);
-        StringBuilder b = new StringBuilder(String.format(Locale.ROOT, "%6.1f at %.0f %.0f: chunks %d changed %d old %d/%d grown %d/%d fresh %d built %d%s%s%s", t, x, z, s.chunks(), s.changed(), s.old(), s.mobs(), s.grown(), s.plants(), s.fresh(), s.built(),
+        StringBuilder b = new StringBuilder(String.format(Locale.ROOT, "%6.1f at %.0f %.0f: chunks %d changed %d old %d/%d grown %d/%d fresh %d built %d shafts %d%s%s%s", t, x, z, s.chunks(), s.changed(), s.old(), s.mobs(), s.grown(), s.plants(), s.fresh(), s.built(), s.shafts().size(),
             s.tricks().covers() ? " covers" : "", s.tricks().numbers() ? " numbers" : "", s.tricks().ages() ? " ages" : ""));
         for (RadarCore.Find f : s.finds()) b.append(String.format(Locale.ROOT, "%n         %d%% (%.0f) %s at %.0f %.0f, %.0f away, +-%.0f, minutes %.0f grown %.0f changed %d old %d spots %d y %.0f %s", f.percent(), f.area().chance() * 100, f.area().online() ? "ON" : "off", f.x(), f.z(), Math.hypot(f.x() - x, f.z() - z), f.area().off(), f.area().minutes(), f.area().grown(), f.area().changed(), f.area().old(), f.spots().size(), f.y(), f.built()));
         System.out.println(b);
