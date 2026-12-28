@@ -46,9 +46,9 @@ server can be recorded once and played back to it as often as needed, in seconds
 - With everything below Y 0 hidden (`hide`): 17 alerts of 30. The taiga base, which shows mostly by kelp ages, is found in 1 of 5 visits only when the ages are masked as well; the others stay about the same
 - A server that makes up mob numbers and plant ages and hides everything below Y 0 (recording of a player, 11 minutes): the first core raised false alerts of 92 and 80 % there, resting on nothing but those
   numbers. `RadarCore.Tricks` recognises them now. The raided farm at the end of the recording shows with 98 %, by its hoppers, chests, pistons, observers and concrete, 25 seconds before the player is down there
-- Open shafts (`ShaftMap`): 26 narrow holes of 25 blocks and more that end below Y 20 in 41,506 natural chunks, 88 in the 13,781 chunks of that recording. The server shows all of a shaft as soon as the
+- Open shafts (`ShaftMap`): 22 narrow holes of 25 blocks and more that end below Y 20 in 31,760 natural chunks, 78 in the 11,623 chunks of that recording. The server shows all of a shaft as soon as the
   player is within 16 blocks sideways, also when flying past high above it
-- "Machines and storage in sight" needs amounts that none of 41,506 natural chunks reaches (`RadarCore.Gear`), counted in worlds of this version with structures
+- "Machines and storage in sight" needs amounts that none of 31,760 natural chunks reaches (`RadarCore.Gear`), counted in worlds of this version with structures
 - Paper's own anti-xray adds its ores behind the states read from disk (engine mode 2 and 3) or plain stone (mode 1) and swaps the ground. That is why ores and plain ground do not take part in reading the history
 - Known limit: chunks stay in the server's memory while anybody is within 21 chunks. Where another player stood on your spot a few minutes before you and the base is close enough to keep those chunks loaded,
   their mobs look old as well: the place is found, but 70 to 200 blocks off in 5 of 6 cases (from a spot nobody had used the same bases were 9 to 47 blocks off). Models with a ring of remembered chunks or with several times of moving in were tried and did not help

@@ -11,8 +11,8 @@ import java.util.Set;
  * Narrow, deep holes that are open to the sky, for {@link RadarCore}. A server that covers up the ground sends them from far away all the same, and as soon as you pass close by
  * also what lies open at the bottom. So each of them is a window into the ground.
  *
- * Players dig them to get down to a base or a mine, nature hardly ever makes one: in 41,506 chunks of untouched land there were 26, in as many chunks of a server where such
- * a recording was made about 270.
+ * Players dig them to get down to a base or a mine, nature hardly ever makes one: in 31,760 chunks of untouched land there were 22, in as many chunks of a server where such
+ * a recording was made about 210.
  */
 final class ShaftMap {
     /** A hole counts when it is this deep, its floor has no more blocks than this and lies at or below this height. */

@@ -825,7 +825,7 @@ final class RadarCore {
     }
 
     /**
-     * Machines and storage in plain sight: from how many blocks of a kind on they count, how much they say then (log odds), and what they are called. In 41,506 chunks without players
+     * Machines and storage in plain sight: from how many blocks of a kind on they count, how much they say then (log odds), and what they are called. In 31,760 chunks without players
      * three by three of them, away from structures and villages, had at most 5 chests (once 8), 2 furnaces, 1 hopper and nothing of the others.
      */
     private static final double[] LEAST = {0.0, 4.0, 6.0, 4.0, 1.0, 5.0, 4.0, 5.0, 5.0, 4.0, 1.0, 1.0, 1.0}, SAYS = {0.0, 4.5, 3.5, 5.0, 6.0, 4.5, 5.0, 4.5, 4.5, 4.5, 5.0, 9.0, 5.0};

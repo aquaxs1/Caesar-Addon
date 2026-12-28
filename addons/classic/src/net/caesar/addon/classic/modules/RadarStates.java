@@ -176,7 +176,7 @@ final class RadarStates {
 
     /**
      * How much a block says that stands below ground: 3 for machines, 1 for what rooms are built and furnished with, 0 for everything nature or a structure of this world has down there
-     * as well, checked against 41,506 chunks of untouched land and all structure files of the game. What people only carry to bridge a gap, to see or to fight stays out too: planks,
+     * as well, checked against 31,760 chunks of untouched land and all structure files of the game. What people only carry to bridge a gap, to see or to fight stays out too: planks,
      * end stone, obsidian, crafting tables, glowstone, respawn anchors.
      */
     private static byte worth(String name) {
