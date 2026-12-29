@@ -134,6 +134,16 @@ public final class LiveProbe implements ClientModInitializer {
                 log("UNCAUGHT " + t.getName() + " " + text.toString().replace("\n", " / "));
             });
             case "size" -> on(() -> GLFW.glfwSetWindowSize(window(), (int) number(w, 0), (int) number(w, 1)));
+            // breaks the framebuffers behind the menus once, as a driver may do while the window changes to full screen
+            case "breakgl" -> on(() -> {
+                Object picture = ((Object[]) field(modules("LiveScenes"), "SCREEN").get(null))[0];
+                field(picture.getClass(), "buffer").set(picture, 999999);
+                field(picture.getClass(), "w").set(picture, 0);
+                field(modules("TitleBackdrop"), "fbo").set(null, 999999);
+                field(modules("Glass"), "source").set(null, 999999);
+            });
+            case "window" -> on(() -> log("window full " + mc().method_22683().method_4498() + ", own video mode " + (GLFW.glfwGetWindowMonitor(window()) != 0)
+                + ", frame " + GLFW.glfwGetWindowAttrib(window(), GLFW.GLFW_DECORATED)));
             case "fps" -> on(() -> log("fps " + mc().method_47599()));
             case "say" -> log(rest);
             case "quit" -> {

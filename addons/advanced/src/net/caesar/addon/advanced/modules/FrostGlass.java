@@ -18,6 +18,7 @@ final class FrostGlass {
     private static int source;
     private static int lastFrame = -1;
     private static boolean ready, broken;
+    private static final GlKeep.Tries TRIES = new GlKeep.Tries();
 
     private FrostGlass() {
     }
@@ -62,8 +63,11 @@ final class FrostGlass {
                 blit(FBO[i], W[i], H[i], FBO[i - 1], W[i - 1], H[i - 1]);
             }
             ready = true;
+            TRIES.worked();
         } catch (Throwable t) {
-            broken = true;
+            broken = TRIES.failed("The blur behind the menus", t);
+            source = 0; // new framebuffers in the next frame
+            java.util.Arrays.fill(W, 0);
         } finally {
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDraw);
             GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
@@ -79,10 +83,7 @@ final class FrostGlass {
         if (source == 0) {
             source = GL30.glGenFramebuffers();
         }
-        // attached anew every time: after a resize the game's picture is another texture, often with the same number
-        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, source);
-        GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, texture, 0);
-        check();
+        GlKeep.aim(source, texture);
     }
 
     private static void resize(int w, int h) {

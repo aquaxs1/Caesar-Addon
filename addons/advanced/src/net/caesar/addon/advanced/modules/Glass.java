@@ -49,6 +49,7 @@ public final class Glass {
     private static float light;
     private static final long START = System.nanoTime();
     private static final GlKeep KEEP = new GlKeep();
+    private static final GlKeep.Tries TRIES = new GlKeep.Tries();
 
     private Glass() {
     }
@@ -381,8 +382,11 @@ public final class Glass {
             armed = true;
             GL20.glUseProgram(program);
             uniforms(screenW, screenH);
+            TRIES.worked();
         } catch (Throwable t) {
-            fail(t);
+            broken = TRIES.failed("Liquid glass", t);
+            source = 0; // new framebuffers in the next frame
+            java.util.Arrays.fill(W, 0);
         } finally {
             GL20.glUseProgram(used);
             GL13.glActiveTexture(unit);
@@ -583,10 +587,7 @@ public final class Glass {
         if (source == 0) {
             source = GL30.glGenFramebuffers();
         }
-        // attached anew every time: after a resize the game's picture is another texture, often with the same number
-        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, source);
-        GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, texture, 0);
-        complete();
+        GlKeep.aim(source, texture);
     }
 
     private static void resize(int w, int h) {

@@ -34,6 +34,7 @@ final class LiveScenes {
 
     private static final Map<String, Scene> LOADED = new HashMap<>();
     private static final GlKeep KEEP = new GlKeep();
+    private static final GlKeep.Tries TRIES = new GlKeep.Tries();
     private static final Picture[] SCREEN = {new Picture(), new Picture()};
     private static final Map<String, Picture> SMALL = new HashMap<>();
     private static int vertex, vao;
@@ -93,7 +94,7 @@ final class LiveScenes {
         if (!paint(SCREEN[0], name, Math.round(w * size), Math.round(h * size), lookX, lookY, view, palette, true)) {
             return false;
         }
-        if (fade < 1) {
+        if (fade < 1 && SCREEN[1].texture != 0) {
             dl.addImage(SCREEN[1].texture, 0, 0, w, h, 0, 1, 1, 0);
         }
         float a = fade * fade * (3 - 2 * fade);
@@ -145,13 +146,20 @@ final class LiveScenes {
     private static final class Picture {
         private int texture, buffer, w, h;
 
+        /** Forgets the texture, so that the next frame makes a new one. */
+        private void drop() {
+            GL11.glDeleteTextures(this.texture);
+            GL30.glDeleteFramebuffers(this.buffer);
+            this.texture = this.buffer = this.w = this.h = 0;
+        }
+
         private void size(int w, int h) {
             if (this.texture == 0) {
                 this.texture = GL11.glGenTextures();
                 this.buffer = GL30.glGenFramebuffers();
             }
-            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, this.buffer);
             if (this.w == w && this.h == h) {
+                GlKeep.aim(this.buffer, this.texture);
                 return;
             }
             this.w = w;
@@ -163,10 +171,7 @@ final class LiveScenes {
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, 0x812F);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, 0x812F);
             GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, w, h, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, (ByteBuffer) null);
-            GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, this.texture, 0);
-            if (GL30.glCheckFramebufferStatus(GL30.GL_FRAMEBUFFER) != GL30.GL_FRAMEBUFFER_COMPLETE) {
-                throw new IllegalStateException("framebuffer incomplete");
-            }
+            GlKeep.aim(this.buffer, this.texture);
         }
     }
 
@@ -207,10 +212,11 @@ final class LiveScenes {
             if (clock) {
                 Clock.stop();
             }
+            TRIES.worked();
             return true;
         } catch (Throwable t) {
-            broken = true;
-            System.err.println("[Caesar] Animated backgrounds are off: " + t.getMessage());
+            broken = TRIES.failed("The animated background", t);
+            to.drop();
             return false;
         } finally {
             KEEP.restore();

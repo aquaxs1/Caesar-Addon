@@ -42,7 +42,10 @@ once need two folders. More variables: `MAXS` seconds to wait, `N` lines to prin
 | `mouse x y`, `down x y [button]`, `up x y [button]`, `click x y [button]`, `drag x y x2 y2 [steps]`, `wheel n` | mouse in window pixels; `drag` keeps the button down, end it with `up` |
 | `type text`, `key code [mods]` | GLFW codes. ImGui does not see these mods, use `keys.py key ctrl+a` for them. It takes one key per frame, so wait before a picture |
 | `mod Name on\|off`, `set Name\|id\|value` | module, setting |
-| `size w h` | resizes the window, as Windows does at the start and with F11 |
+| `size w h` | resizes the window, as Windows does at the start |
+| `key 300` | F11, full screen and back; test it on the title screen and in a world |
+| `window` | full screen or not, and in which way |
+| `breakgl` | breaks the framebuffers behind the menus once; they have to come back by themselves |
 | `third 0\|1\|2`, `hud on\|off` | camera, HUD |
 | `stat Class\|field\|value`, `get Class\|field` | static field of an addon class |
 | `catch` | prints exceptions of all threads, use it first |

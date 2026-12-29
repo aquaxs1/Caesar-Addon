@@ -1,5 +1,6 @@
 package net.caesar.addon.advanced.modules;
 
+import com.sun.jna.Platform;
 import net.anubis.client.module.ClientModule;
 import net.anubis.client.module.ModuleCategory;
 import net.anubis.client.module.ModuleRegistry;
@@ -25,6 +26,7 @@ public final class PerformanceModeModule extends ClientModule {
     private final BooleanSetting cleanMemory = this.addSetting("clean-memory", new BooleanSetting("Clean Memory On Leave", true));
     private final BooleanSetting heavyOff = this.addSetting("heavy-off", new BooleanSetting("Turn Off Heavy Visuals", false));
     private final BooleanSetting titleButton = this.addSetting("title-button", new BooleanSetting("Title Screen Button", true));
+    private final BooleanSetting borderless = this.addSetting("borderless-fullscreen", new BooleanSetting("Borderless Fullscreen (F11)", true));
     private final StringListSetting paused = this.addSetting("paused-visuals", new StringListSetting("Paused Visuals"));
     private boolean hadWorld;
 
@@ -33,6 +35,7 @@ public final class PerformanceModeModule extends ClientModule {
         this.heavyOff.onChange(this::applyHeavy);
         this.optimize.onChange(this::applyOptimize);
         this.paused.visibleWhen(() -> false);
+        this.borderless.visibleWhen(Platform::isWindows);
         instance = this;
     }
 
@@ -53,6 +56,12 @@ public final class PerformanceModeModule extends ClientModule {
     public static boolean showTitleButton() {
         PerformanceModeModule m = instance;
         return m != null && m.titleButton.get();
+    }
+
+    /** Full screen as a window without a frame; works whether the module is on or not. */
+    public static boolean borderless() {
+        PerformanceModeModule m = instance;
+        return Platform.isWindows() && (m == null || m.borderless.get());
     }
 
     @Override

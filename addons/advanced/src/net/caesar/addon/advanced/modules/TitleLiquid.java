@@ -60,7 +60,7 @@ public final class TitleLiquid {
     static void render(MenuContext ctx) {
         ImDrawList dl = ctx.bg();
         float w = ctx.width(), h = ctx.height(), u = ctx.scale(), t = ctx.time();
-        if (!TitleScreens.behind) {
+        if (!TitleScreens.behind || TitleScreens.sceneOnly) {
             // no shader on this computer: quiet colours instead of the silk
             TitleScreens.grad(dl, 0, 0, w, h, 0xFF341019, 0xFF0B0508);
             TitleScreens.glow(dl, w * 0.72f, h * 0.24f, 620 * u, 0xFFB0302A, 0.30f);

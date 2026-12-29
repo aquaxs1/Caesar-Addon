@@ -25,7 +25,7 @@ import org.lwjgl.opengl.GL30;
  * scene cannot go into that frame. It is drawn right away instead, when Minecraft asks for the menu background: a second
  * ImGui context that shares the client's fonts records only the scene, and the client's own ImGui GL3 renderer draws
  * it straight into Minecraft's main render target. Minecraft then draws its widgets (and its blur) on top, exactly as
- * it does over the vanilla panorama. Any failure switches this off for the session and the picture comes back.
+ * it does over the vanilla panorama. When it fails again and again it is switched off and the picture comes back.
  *
  * The title screen itself uses the same way ({@link #show}): with the scene inside Minecraft's frame the glass on top can
  * blur and bend it. A camera glides to another spot for every menu, so all of them seem to be in one place.
@@ -36,6 +36,7 @@ public final class TitleBackdrop {
     private static MenuContext frame;
     private static ImGuiImplGl3 renderer;
     private static boolean failed;
+    private static final GlKeep.Tries TRIES = new GlKeep.Tries();
     private static int fbo;
     private static long lastNanos;
     private static final Spring RIGHT = new Spring(0), UP = new Spring(0), CLOSER = new Spring(0), ROLL = new Spring(0);
@@ -155,10 +156,11 @@ public final class TitleBackdrop {
             } finally {
                 ImGui.setCurrentContext(main);
             }
+            TRIES.worked();
             return drawn;
         } catch (Throwable e) {
-            failed = true;
-            System.err.println("[Caesar] The menu background is off: " + e);
+            failed = TRIES.failed("The menu background", e);
+            fbo = 0; // a new one in the next frame
             ImGui.setCurrentContext(main);
             return false;
         }
@@ -170,13 +172,8 @@ public final class TitleBackdrop {
         if (fbo == 0) {
             fbo = GL30.glGenFramebuffers();
         }
-        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo);
         try {
-            // attached anew every time: after a resize the game's picture is another texture, often with the same number
-            GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, texture, 0);
-            if (GL30.glCheckFramebufferStatus(GL30.GL_FRAMEBUFFER) != GL30.GL_FRAMEBUFFER_COMPLETE) {
-                throw new IllegalStateException("menu background framebuffer incomplete");
-            }
+            GlKeep.aim(fbo, texture);
             gl3.renderDrawData(ImGui.getDrawData());
         } finally {
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDraw);

@@ -34,6 +34,9 @@ New look, inspired by a free example client. That client has no license, so it w
   - New setting "Only Under Y 0" (off). "Someone is there" only where something tells so. After a short jump, for example with an ender pearl, the chunks that are still there are read again
 - Base Finder: the percentage no longer depends on "Alert Score". With a high Alert Score 129 chests only made 74 percent
 - Search fields in the menus have a button that clears them
+- Full screen (F11):
+  - The title screen and the menus could stay black until the next start when the graphics driver refused a single frame during the change. The pictures behind the menus, the glass and the blur are checked in every frame now, made anew when something is missing, and only given up after 120 failures in a row (GlKeep.aim, GlKeep.Tries)
+  - On Windows F11 makes a window without a frame over the whole screen instead of taking over the screen, so the driver does not change its mode (BorderlessMixin; before only for "Stream Only"). "Borderless Fullscreen (F11)" in Performance Mode switches back to the old way, also while that module is off
 - Fixes of older bugs:
   - Classic addon: Anubis never loaded it since 2.2.0, and with 2.2.5 the game crashed at the start. The addon called a protected method of the client (ClientModule.addSetting); the class is opened now before it is used (SwapPlugin, OpenMixin)
   - Advanced addon on Anubis: the menu styles of 2.2.2 and later never did anything, because the addon exchanged the client's classes after the mixins had been put in. It exchanges them before now (SwapPlugin)

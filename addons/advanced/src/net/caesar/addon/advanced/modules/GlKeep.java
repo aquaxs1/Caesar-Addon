@@ -24,6 +24,45 @@ final class GlKeep {
 
     private static final int[] PACKING = {GL11.GL_UNPACK_ALIGNMENT, GL11.GL_UNPACK_ROW_LENGTH, GL11.GL_UNPACK_SKIP_ROWS, GL11.GL_UNPACK_SKIP_PIXELS};
 
+    /**
+     * How often something may fail before it is switched off for good. While the window changes to full screen or back the
+     * driver can refuse single frames; giving up after the first one left the title screen black until the next start.
+     */
+    static final class Tries {
+        private static final int MOST = 120;
+        private int failed;
+
+        /** Counts a failure in the log once per row; true when it is time to give up. */
+        boolean failed(String what, Throwable t) {
+            if (++this.failed == 1) {
+                System.err.println("[Caesar] " + what + " failed, trying again: " + t);
+            } else if (this.failed == MOST) {
+                System.err.println("[Caesar] " + what + " is off, it failed " + MOST + " times in a row: " + t);
+            }
+            return this.failed >= MOST;
+        }
+
+        void worked() {
+            this.failed = 0;
+        }
+    }
+
+    /**
+     * Binds a framebuffer with this texture in it, or throws. Done for every frame: after a change of the window a texture
+     * can be another one with the same number, and a framebuffer the driver has lost would swallow the picture silently.
+     */
+    static void aim(int buffer, int texture) {
+        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, buffer);
+        if (GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING) != buffer) {
+            throw new IllegalStateException("framebuffer lost");
+        }
+        GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, texture, 0);
+        int status = GL30.glCheckFramebufferStatus(GL30.GL_FRAMEBUFFER);
+        if (status != GL30.GL_FRAMEBUFFER_COMPLETE) {
+            throw new IllegalStateException("framebuffer incomplete, status " + status);
+        }
+    }
+
     /** Runs work that hands pixels to a texture in slot 0: plain packing, no unpack buffer; everything is put back afterwards. */
     static void upload(Runnable work) {
         int unit = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
