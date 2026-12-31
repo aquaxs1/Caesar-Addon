@@ -319,6 +319,14 @@ public final class LiveProbe implements ClientModInitializer {
         on(() -> {
             for (Object s : (List<?>) call(module(module), "settings")) {
                 if (id.equals(call(s, "id"))) {
+                    if (s.getClass().getSimpleName().equals("StringListSetting")) {
+                        s.getClass().getMethod("clear").invoke(s);
+                        for (String entry : value.split(",")) {
+                            s.getClass().getMethod("addValue", String.class).invoke(s, entry);
+                        }
+                        log("set " + module + "|" + id + "=" + call(s, "get"));
+                        return;
+                    }
                     Method set = setter(s);
                     set.invoke(s, parse(set.getParameterTypes()[0], value));
                     log("set " + module + "|" + id + "=" + value);
